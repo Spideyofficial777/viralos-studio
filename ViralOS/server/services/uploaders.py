@@ -78,7 +78,7 @@ class CloudUploaders:
             token_uri="https://oauth2.googleapis.com/token",
             client_id=self.drive_client_id,
             client_secret=self.drive_client_secret,
-            scopes=["https://www.googleapis.com/auth/drive.readonly"],
+            scopes=["https://www.googleapis.com/auth/drive"],
         )
         creds.refresh(GoogleAuthRequest())
         return creds
@@ -133,6 +133,12 @@ class CloudUploaders:
             while not done:
                 _, done = downloader.next_chunk()
         return dest
+
+    def delete_drive_file(self, file_id: str) -> bool:
+        """Permanently delete a file from Google Drive (bypasses Trash)."""
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        drive.files().delete(fileId=file_id, supportsAllDrives=True).execute()
+        return True
 
     def download_from_url(self, url: str, dest: Path) -> Path:
         with requests.get(url, stream=True, timeout=300) as resp:
