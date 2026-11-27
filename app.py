@@ -279,7 +279,7 @@ def _background_scheduler():
 @app.route("/register", methods=["GET", "POST"])
 def register_page():
     if g.user and g.user["is_verified"]:
-        return redirect(url_for("index"))
+        return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
@@ -307,7 +307,7 @@ def verify_email_page():
     if not g.user:
         return redirect(url_for("login_page"))
     if g.user["is_verified"]:
-        return redirect(url_for("index"))
+        return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
         code = (request.form.get("code") or "").strip()
@@ -315,7 +315,7 @@ def verify_email_page():
             db.mark_user_verified(g.user["id"])
             db.log_event("auth.verified", f"Email verified for {g.user['email']}", user_id=g.user["id"])
             flash("Email verified! Welcome to your ViralOS Studio workspace.", "success")
-            return redirect(url_for("index"))
+            return redirect(url_for("dashboard"))
         error = "Invalid or expired 6-digit verification code."
     return render_template("verify_email.html", user=g.user, error=error)
 
@@ -334,7 +334,7 @@ def resend_verification():
 @app.route("/login", methods=["GET", "POST"])
 def login_page():
     if g.user and g.user["is_verified"]:
-        return redirect(url_for("index"))
+        return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()
@@ -350,7 +350,7 @@ def login_page():
             db.log_event("auth.login", f"User logged in ({u['role']})", user_id=u["id"])
             if not u["is_verified"]:
                 return redirect(url_for("verify_email_page"))
-            return redirect(url_for("index"))
+            return redirect(url_for("dashboard"))
     return render_template("login.html", error=error)
 
 
@@ -360,10 +360,16 @@ def logout():
     return redirect(url_for("login_page"))
 
 
-# ======================== USER DASHBOARD ========================
+# ======================== PUBLIC HOME PAGE ========================
 @app.route("/")
+def home_page():
+    return render_template("home.html", user=g.user)
+
+
+# ======================== USER DASHBOARD ========================
+@app.route("/dashboard")
 @require_login
-def index():
+def dashboard():
     uid = g.user["id"]
     status = {
         "youtube": uploaders.youtube_ready,
