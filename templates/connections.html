@@ -2,250 +2,278 @@
 {% block title %}Integrations &amp; Accounts · ViralOS Studio{% endblock %}
 
 {% block content %}
-<!-- Clean Page Header -->
-<section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-  <div>
-    <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Per-Account Setup</span>
-    <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Connected Accounts &amp; Preferences</h1>
-    <p class="text-xs text-slate-400 mt-1">Connect separate Google accounts for YouTube &amp; Drive, plus your own Instagram Reels live.</p>
+<div class="space-y-6 sm:space-y-8 pb-6">
+  <!-- Clean Page Header -->
+  <section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/20">
+    <div class="space-y-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Setup</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">Persistent Storage ✓</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Connected Accounts &amp; Schedule</h1>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+        Connect your YouTube channel and Google Drive separately, link Instagram Reels, and control Auto-Schedule. Saved credentials persist safely across restarts.
+      </p>
+    </div>
+    <a href="{{ url_for('dashboard') }}"
+      class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700 transition shrink-0">
+      ← Back to Studio
+    </a>
+  </section>
+
+  <!-- ROW 1: SEPARATE YOUTUBE ACCOUNT + SEPARATE GOOGLE DRIVE ACCOUNT -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 1. YOUTUBE SHORTS (GOOGLE ACCOUNT #1) -->
+    <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
+      <div class="space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center font-extrabold text-xs shrink-0">YT</div>
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-white">YouTube Shorts Account</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Sign in with the Google account that owns your channel</p>
+            </div>
+          </div>
+          <span id="ytBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+            {{ 'Connected' if status.youtube else 'Not Connected' }}
+          </span>
+        </div>
+
+        <div id="ytEmailBanner" class="{{ '' if status.yt_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-3 text-xs">
+          <div class="min-w-0">
+            <span class="text-emerald-300 font-bold">Signed in:</span>
+            <span id="ytEmailText" class="text-white font-semibold ml-1 break-all">{{ status.yt_email }}</span>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-1.5 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400 font-semibold">YouTube Redirect URI</span>
+            <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold transition shrink-0">Copy</button>
+          </div>
+          <code id="ytRedirectUri" class="block text-violet-300 break-all font-mono text-[11px] leading-relaxed">{{ status.yt_redirect_uri }}</code>
+        </div>
+
+        <form id="ytForm" onsubmit="saveYouTubeCreds(event)" class="space-y-4 text-xs">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client ID</label>
+            <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
+              class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+          </div>
+
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
+            <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (leave blank to keep saved)"
+              class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+          </div>
+
+          <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
+            <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Refresh Token Manually <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
+            <input id="credYtRefresh" type="password" placeholder="1//0g... (auto-saved after Google Sign-In)"
+              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+          </details>
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-2">
+            <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save YT</button>
+            <button type="button" onclick="connectGoogleOAuth('youtube')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+              Sign in YouTube
+            </button>
+            <button type="button" onclick="testYouTube()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
+            <button type="button" onclick="clearYouTube()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 2. GOOGLE DRIVE (SEPARATE GOOGLE ACCOUNT #2) -->
+    <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
+      <div class="space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-extrabold text-xs shrink-0">GD</div>
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-white">Google Drive Account</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Connect a separate Gmail for your Drive clips folder</p>
+            </div>
+          </div>
+          <span id="driveBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+            {{ 'Connected' if status.drive else 'Not Connected' }}
+          </span>
+        </div>
+
+        <div id="driveEmailBanner" class="{{ '' if status.drive_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-3 text-xs">
+          <div class="min-w-0">
+            <span class="text-emerald-300 font-bold">Signed in:</span>
+            <span id="driveEmailText" class="text-white font-semibold ml-1 break-all">{{ status.drive_email }}</span>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-1.5 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400 font-semibold">Drive Redirect URI</span>
+            <button type="button" onclick="copyText('driveRedirectUri', 'Copied Drive Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition shrink-0">Copy</button>
+          </div>
+          <code id="driveRedirectUri" class="block text-emerald-300 break-all font-mono text-[11px] leading-relaxed">{{ status.drive_redirect_uri }}</code>
+        </div>
+
+        <form id="driveForm" onsubmit="saveDriveCreds(event)" class="space-y-4 text-xs">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1.5">Google Drive Folder ID</label>
+            <input id="credDriveFolder" type="text" placeholder="1uj6Gpt7Eisa6W7..."
+              class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-slate-300 font-semibold mb-1.5">Drive Client ID <span class="text-slate-500 font-normal">(optional)</span></label>
+              <input id="credDriveClientId" type="text" placeholder="Blank = reuse YT App ID"
+                class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
+            </div>
+            <div>
+              <label class="block text-slate-300 font-semibold mb-1.5">Drive Client Secret <span id="driveSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
+              <input id="credDriveClientSecret" type="password" placeholder="Blank = reuse YT Secret"
+                class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
+            </div>
+          </div>
+
+          <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
+            <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Drive Refresh Token <span id="driveRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
+            <input id="credDriveRefresh" type="password" placeholder="1//0g... (auto-saved after Google Sign-In)"
+              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+          </details>
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-2">
+            <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition">Save Drive</button>
+            <button type="button" onclick="connectGoogleOAuth('drive')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+              Sign in Drive
+            </button>
+            <button type="button" onclick="testDrive()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
+            <button type="button" onclick="clearDrive()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </div>
-  <a href="{{ url_for('dashboard') }}" class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to Studio</a>
-</section>
 
-<!-- ROW 1: SEPARATE YOUTUBE ACCOUNT + SEPARATE GOOGLE DRIVE ACCOUNT -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-  <!-- 1. YOUTUBE SHORTS (GOOGLE ACCOUNT #1) -->
-  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div>
-        <h2 class="text-base font-bold text-white">1. YouTube Shorts Account</h2>
-        <p class="text-[11px] text-slate-400">Sign in with the Google email that owns your YouTube channel</p>
-      </div>
-      <span id="ytBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-        {{ 'Connected' if status.youtube else 'Not Connected' }}
-      </span>
-    </div>
-
-    <div id="ytEmailBanner" class="{{ '' if status.yt_email else 'hidden' }} p-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-2 text-xs">
-      <div class="min-w-0">
-        <span class="text-emerald-300 font-bold">YouTube Email:</span>
-        <span id="ytEmailText" class="text-white font-semibold ml-1 break-all">{{ status.yt_email }}</span>
-      </div>
-      <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
-    </div>
-
-    <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-[11px]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-slate-400 font-semibold">YouTube Redirect URI:</span>
-        <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold shrink-0">Copy</button>
-      </div>
-      <code id="ytRedirectUri" class="block text-violet-300 break-all font-mono text-[11px]">{{ status.yt_redirect_uri }}</code>
-    </div>
-
-    <form onsubmit="saveYouTubeCreds(event)" class="space-y-3 text-xs">
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">YouTube Google Client ID</label>
-        <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">YouTube Google Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal"></span></label>
-        <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (blank = keep saved)"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-      </div>
-
-      <details class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
-        <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste YouTube Refresh Token <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
-        <input id="credYtRefresh" type="password" placeholder="1//0g... (auto-filled after Google sign-in)"
-          class="mt-2.5 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-      </details>
-
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save YT</button>
-        <button type="button" onclick="connectGoogleOAuth('youtube')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
-          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
-          Sign in YouTube Email
-        </button>
-        <button type="button" onclick="testYouTube()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
-        <button type="button" onclick="clearYouTube()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- 2. GOOGLE DRIVE (SEPARATE GOOGLE ACCOUNT #2) -->
-  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div>
-        <h2 class="text-base font-bold text-white">2. Google Drive Account (Separate)</h2>
-        <p class="text-[11px] text-slate-400">Sign in with your Drive Gmail — can be a completely different Google account!</p>
-      </div>
-      <span id="driveBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-        {{ 'Connected' if status.drive else 'Not Connected' }}
-      </span>
-    </div>
-
-    <div id="driveEmailBanner" class="{{ '' if status.drive_email else 'hidden' }} p-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-2 text-xs">
-      <div class="min-w-0">
-        <span class="text-emerald-300 font-bold">Drive Email:</span>
-        <span id="driveEmailText" class="text-white font-semibold ml-1 break-all">{{ status.drive_email }}</span>
-      </div>
-      <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
-    </div>
-
-    <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-[11px]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-slate-400 font-semibold">Drive Redirect URI:</span>
-        <button type="button" onclick="copyText('driveRedirectUri', 'Copied Drive Redirect URI!')" class="px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold shrink-0">Copy</button>
-      </div>
-      <code id="driveRedirectUri" class="block text-emerald-300 break-all font-mono text-[11px]">{{ status.drive_redirect_uri }}</code>
-    </div>
-
-    <form onsubmit="saveDriveCreds(event)" class="space-y-3 text-xs">
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Google Drive Folder ID</label>
-        <input id="credDriveFolder" type="text" placeholder="1uj6Gpt7Eisa6W7..."
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Drive Client ID <span class="text-slate-500 font-normal">(optional)</span></label>
-          <input id="credDriveClientId" type="text" placeholder="Blank = reuse YT App ID"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Drive Client Secret <span id="driveSecHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credDriveClientSecret" type="password" placeholder="Blank = reuse YT Secret"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
-        </div>
-      </div>
-
-      <details class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
-        <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Drive Refresh Token <span id="driveRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
-        <input id="credDriveRefresh" type="password" placeholder="1//0g... (auto-filled after Drive Google sign-in)"
-          class="mt-2.5 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
-      </details>
-
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition">Save Drive</button>
-        <button type="button" onclick="connectGoogleOAuth('drive')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
-          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
-          Sign in Drive Email
-        </button>
-        <button type="button" onclick="testDrive()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
-        <button type="button" onclick="clearDrive()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-      </div>
-    </form>
-  </section>
-</div>
-
-<!-- ROW 2: INSTAGRAM REELS + PERSONAL STUDIO PREFERENCES (NO MAILSETU FOR REGULAR USERS!) -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-  <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
-  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div>
-        <h2 class="text-base font-bold text-white">3. Instagram Reels (Meta Graph API)</h2>
-        <p class="text-[11px] text-slate-400">Connect your own Instagram Business or Creator account</p>
-      </div>
-      <span id="igBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-        {{ 'Connected' if status.instagram else 'Not Connected' }}
-      </span>
-    </div>
-
-    <form onsubmit="saveInstagramCreds(event)" class="space-y-3 text-xs">
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Instagram Business / Creator User ID</label>
-        <input id="credIgUserId" type="text" placeholder="17841400..."
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal"></span></label>
-        <input id="credMetaToken" type="password" placeholder="EAA... (blank = keep saved)"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Meta Graph API Version</label>
-        <input id="credMetaVersion" type="text" value="v21.0" placeholder="v21.0"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition">Save Instagram</button>
-        <button type="button" onclick="testInstagram()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Connection</button>
-        <button type="button" onclick="clearInstagram()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- 4. AUTO-SCHEDULE & UPLOAD SETTINGS -->
-  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div>
-        <h2 class="text-base font-bold text-white">4. Auto-Schedule &amp; Upload Settings</h2>
-        <p class="text-[11px] text-slate-400">Turn automatic Drive sync and upload scheduling ON or OFF anytime</p>
-      </div>
-      <span id="schedBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-slate-800 text-slate-300 border-slate-700 shrink-0">Manual</span>
-    </div>
-
-    <form onsubmit="saveUserPreferences(event)" class="space-y-3.5 text-xs">
-      <!-- Clean ON/OFF Toggles -->
-      <div class="space-y-2">
-        <label class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer">
-          <div>
-            <p class="font-bold text-white">Auto-Sync Google Drive</p>
-            <p class="text-[11px] text-slate-400">Automatically detect &amp; pull new MP4 clips from Drive</p>
+  <!-- ROW 2: INSTAGRAM REELS + AUTO-SCHEDULE & UPLOAD SETTINGS -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
+    <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-400 flex items-center justify-center font-extrabold text-xs shrink-0">IG</div>
+          <div class="min-w-0">
+            <h2 class="text-base font-bold text-white">Instagram Reels</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Connect your Business or Creator account via Meta Graph API</p>
           </div>
-          <input id="sysAutoPoll" type="checkbox" class="accent-emerald-500 w-5 h-5 shrink-0" />
-        </label>
+        </div>
+        <span id="igBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+          {{ 'Connected' if status.instagram else 'Not Connected' }}
+        </span>
+      </div>
 
-        <label class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer">
-          <div>
-            <p class="font-bold text-white">Auto-Schedule Uploads</p>
-            <p class="text-[11px] text-slate-400">ON = space clips automatically · OFF = upload immediately</p>
+      <form onsubmit="saveInstagramCreds(event)" class="space-y-4 text-xs">
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1.5">Instagram Business / Creator User ID</label>
+          <input id="credIgUserId" type="text" placeholder="17841400..."
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+        </div>
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1.5">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal ml-1"></span></label>
+          <input id="credMetaToken" type="password" placeholder="EAA... (leave blank to keep saved)"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+        </div>
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1.5">Meta Graph API Version</label>
+          <input id="credMetaVersion" type="text" value="v21.0" placeholder="v21.0"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-2">
+          <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition">Save Instagram</button>
+          <button type="button" onclick="testInstagram()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
+          <button type="button" onclick="clearInstagram()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. AUTO-SCHEDULE & UPLOAD SETTINGS -->
+    <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center font-extrabold text-xs shrink-0">⏱</div>
+          <div class="min-w-0">
+            <h2 class="text-base font-bold text-white">Auto-Schedule &amp; Uploads</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Turn background Drive sync and upload scheduling ON or OFF</p>
           </div>
-          <input id="sysAutoSched" type="checkbox" class="accent-violet-500 w-5 h-5 shrink-0" />
-        </label>
+        </div>
+        <span id="schedBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border bg-slate-800 text-slate-300 border-slate-700 shrink-0">Instant</span>
       </div>
 
-      <!-- Auto-Upload Platforms -->
-      <div class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
-        <span class="text-slate-400 font-semibold">Auto-Upload Platforms:</span>
-        <div class="flex items-center gap-4">
-          <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" checked class="accent-violet-500 w-4 h-4" /> YouTube</label>
-          <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" class="accent-fuchsia-500 w-4 h-4" /> Instagram</label>
-        </div>
-      </div>
+      <form onsubmit="saveUserPreferences(event)" class="space-y-4 text-xs">
+        <div class="space-y-2.5">
+          <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <div>
+              <p class="font-bold text-white">Auto-Sync Google Drive</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Automatically detect &amp; pull new MP4 clips from Drive</p>
+            </div>
+            <input id="sysAutoPoll" type="checkbox" class="accent-emerald-500 w-5 h-5 shrink-0" />
+          </label>
 
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Schedule Gap (min)</label>
-          <input id="sysSchedGap" type="number" min="5" max="1440" value="120" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <div>
+              <p class="font-bold text-white">Auto-Schedule Uploads</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">ON = space clips automatically · OFF = upload immediately</p>
+            </div>
+            <input id="sysAutoSched" type="checkbox" class="accent-violet-500 w-5 h-5 shrink-0" />
+          </label>
         </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Poll Interval (sec)</label>
-          <input id="sysPoll" type="number" min="60" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Daily Goal</label>
-          <input id="sysGoal" type="number" min="1" max="50" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Max Retries</label>
-          <input id="sysRetries" type="number" min="0" max="5" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div class="col-span-2">
-          <label class="block text-slate-400 font-semibold mb-1">Default Video Privacy</label>
-          <select id="sysPrivacy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
-            <option value="public">Public</option>
-            <option value="unlisted">Unlisted</option>
-            <option value="private">Private</option>
-          </select>
-        </div>
-      </div>
 
-      <button type="submit" class="w-full sm:w-auto px-5 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save Schedule Settings</button>
-    </form>
-  </section>
+        <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
+          <span class="text-slate-300 font-semibold">Auto-Upload Platforms</span>
+          <div class="flex items-center gap-5">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" checked class="accent-violet-500 w-4 h-4" /> YouTube</label>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" class="accent-fuchsia-500 w-4 h-4" /> Instagram</label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-slate-400 font-semibold mb-1.5">Schedule Gap (min)</label>
+            <input id="sysSchedGap" type="number" min="5" max="1440" value="120" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 font-semibold mb-1.5">Poll Interval (sec)</label>
+            <input id="sysPoll" type="number" min="60" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 font-semibold mb-1.5">Daily Goal</label>
+            <input id="sysGoal" type="number" min="1" max="50" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 font-semibold mb-1.5">Max Retries</label>
+            <input id="sysRetries" type="number" min="0" max="5" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-slate-400 font-semibold mb-1.5">Default Video Privacy</label>
+            <select id="sysPrivacy" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+              <option value="public">Public</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="private">Private</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-1">
+          <button type="submit" class="w-full sm:w-auto px-5 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save Schedule Settings</button>
+        </div>
+      </form>
+    </section>
+  </div>
 </div>
 {% endblock %}
 
@@ -272,7 +300,7 @@
   function setBadge(id, ok, okLabel = 'Connected', noLabel = 'Not Connected') {
     const el = document.getElementById(id);
     if (!el) return;
-    el.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ' +
+    el.className = 'px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 ' +
       (ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30');
     el.textContent = ok ? okLabel : noLabel;
   }
@@ -342,7 +370,7 @@
     if (!r.ok) { toast(d.error || 'Could not save YouTube credentials', false); return false; }
     document.getElementById('credYtClientSecret').value = '';
     document.getElementById('credYtRefresh').value = '';
-    if (!silent) toast('YouTube credentials saved!');
+    if (!silent) toast('YouTube credentials saved permanently!');
     await loadAllCredentials();
     return true;
   }
@@ -362,7 +390,7 @@
     if (!r.ok) { toast(d.error || 'Could not save Drive credentials', false); return false; }
     document.getElementById('credDriveClientSecret').value = '';
     document.getElementById('credDriveRefresh').value = '';
-    if (!silent) toast('Google Drive credentials saved!');
+    if (!silent) toast('Google Drive credentials saved permanently!');
     await loadAllCredentials();
     return true;
   }
@@ -415,7 +443,7 @@
     const d = await r.json();
     if (!r.ok) return toast(d.error || 'Could not save Instagram credentials', false);
     document.getElementById('credMetaToken').value = '';
-    toast('Instagram credentials saved!');
+    toast('Instagram credentials saved permanently!');
     loadAllCredentials();
   }
 
@@ -449,8 +477,8 @@
         auto_instagram: document.getElementById('sysAutoIg').checked,
       })
     });
-    if (!r.ok) return toast('Could not save preferences', false);
-    toast('Preferences saved!');
+    if (!r.ok) return toast('Could not save schedule settings', false);
+    toast('Schedule settings saved permanently!');
     loadAllCredentials();
   }
 </script>

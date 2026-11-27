@@ -37,11 +37,12 @@ DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@ViralOS2026"
 ADMIN_OTP_TTL_SEC = 300       # 5 minutes to enter OTP
 ADMIN_SESSION_TTL_SEC = 1800  # 30 minutes unlocked admin session
 
-DATA_DIR = Path(os.getenv("DATA_DIR", "/tmp/viralos_v3"))
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 MEDIA_DIR = DATA_DIR / "media"
 UPLOAD_DIR = DATA_DIR / "uploads"
 THUMB_DIR = DATA_DIR / "thumbs"
-for d in (MEDIA_DIR, UPLOAD_DIR, THUMB_DIR):
+for d in (DATA_DIR, MEDIA_DIR, UPLOAD_DIR, THUMB_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 db = Database(DATA_DIR / "viralos.db")
@@ -52,7 +53,18 @@ uploaders = CloudUploaders()
 default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, name="Vignesh Admin")
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", secrets.token_hex(32))
+def _load_or_create_secret() -> str:
+    env_sec = os.getenv("FLASK_SECRET_KEY", "").strip()
+    if env_sec:
+        return env_sec
+    sec_file = DATA_DIR / ".flask_secret"
+    if sec_file.exists():
+        return sec_file.read_text(encoding="utf-8").strip()
+    val = secrets.token_hex(32)
+    sec_file.write_text(val, encoding="utf-8")
+    return val
+
+app.secret_key = _load_or_create_secret()
 app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
