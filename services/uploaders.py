@@ -96,10 +96,15 @@ class CloudUploaders:
             info["drive_folder_name"] = meta.get("name", folder_id)
         return info
 
+    @property
+    def _ig_graph_base(self) -> str:
+        host = "graph.instagram.com" if self.meta_token.startswith("IGA") else "graph.facebook.com"
+        return f"https://{host}/{self.meta_version}"
+
     def verify_instagram(self) -> Dict:
         if not self.instagram_ready:
             raise RuntimeError("Enter your Instagram User ID and Meta Access Token first.")
-        base = f"https://graph.facebook.com/{self.meta_version}"
+        base = self._ig_graph_base
         r = requests.get(
             f"{base}/{self.ig_user_id}",
             params={"fields": "id,username", "access_token": self.meta_token},
@@ -165,7 +170,7 @@ class CloudUploaders:
     def upload_instagram_reels(self, public_video_url: str, caption: str) -> str:
         if not self.instagram_ready:
             raise RuntimeError("Connect your Instagram User ID and Meta Access Token in Integrations first.")
-        base = f"https://graph.facebook.com/{self.meta_version}"
+        base = self._ig_graph_base
         create_resp = requests.post(
             f"{base}/{self.ig_user_id}/media",
             data={
