@@ -68,6 +68,11 @@
             Integrations
           </a>
 
+          <a href="{{ url_for('settings_page') }}"
+            class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            Settings
+          </a>
+
           {% if is_admin_user %}
           <a href="{{ url_for('admin_otp_page') }}"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition shadow-lg shadow-rose-500/20 {{ 'bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white ring-1 ring-white/25' if ep in ('admin_otp_page', 'admin_dashboard') else 'bg-gradient-to-r from-amber-500/90 via-rose-500/90 to-fuchsia-600/90 hover:brightness-110 text-white' }}">
@@ -169,6 +174,11 @@
           <a href="{{ url_for('connections_page') }}"
             class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
             Integrations (YT · Drive · IG)
+          </a>
+
+          <a href="{{ url_for('settings_page') }}"
+            class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:bg-slate-900' }}">
+            My Settings &amp; Schedule
           </a>
 
           {% if is_admin_user %}

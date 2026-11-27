@@ -256,3 +256,28 @@ class MailSetuClient:
             ),
             recipients=[recipient] if recipient else None,
         )
+
+    def send_approval_request(self, recipient: str, name: str, title: str, review_url: str):
+        safe_name = html_lib.escape(name)
+        safe_title = html_lib.escape(title)
+        body = (
+            "<div style='width:100%;padding:18px 0;border-top:1px solid #334155;border-bottom:1px solid #334155;margin:16px 0'>"
+            "<div style='font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#fbbf24;margin-bottom:6px'>Clip Ready For Your Approval</div>"
+            f"<div style='font-size:18px;font-weight:800;color:#ffffff'>{safe_title}</div>"
+            "</div>"
+            "<p style='font-size:14px;color:#cbd5e1;margin:0'>Log in to ViralOS Studio, choose whether to post on <b>YouTube Shorts</b>, <b>Instagram Reels</b>, or both, and tap <b>Approve &amp; Post</b>.</p>"
+        )
+        return self.send(
+            subject=f"[Approval Needed] {title}",
+            text_body=f"Hi {name}, your clip '{title}' is ready! Log in to approve and choose platforms: {review_url}",
+            html_body=_render_email(
+                badge="Approval Needed",
+                title="Clip Ready — Please Approve",
+                subtitle=f"Hi <b style='color:#e2e8f0'>{safe_name}</b>, your clip is ready in the queue and waiting for your permission before posting.",
+                body_html=body,
+                accent="#f59e0b",
+                cta_label="Review & Approve Clip →",
+                cta_url=review_url,
+            ),
+            recipients=[recipient],
+        )

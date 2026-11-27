@@ -1,6 +1,7 @@
 """
 ViralOS Studio v3 — Multi-User Flask + Tailwind Pro + Email Verification + OTP-Gated Admin Panel
 """
+import hashlib
 import json
 import logging
 import os
@@ -48,6 +49,8 @@ for d in (DATA_DIR, MEDIA_DIR, UPLOAD_DIR, THUMB_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 db = Database(DATA_DIR / "viralos.db")
+_active_jobs_lock = threading.Lock()
+_active_jobs = set()
 mailsetu = MailSetuClient()
 uploaders = CloudUploaders()
 
@@ -206,6 +209,10 @@ def user_daily_goal(uid: int) -> int:
         return 6
 
 
+def user_require_approval(uid: int) -> bool:
+    return db.get_setting(uid, "require_approval_before_post", "false").lower() == "true"
+
+
 def user_auto_schedule(uid: int) -> bool:
     return db.get_setting(uid, "auto_schedule_enabled", "false").lower() == "true"
 
@@ -235,6 +242,18 @@ def user_auto_platforms(uid: int, up: CloudUploaders) -> List[str]:
 
 # --- Core Background Upload Worker ---
 def execute_job(job_id: str):
+    with _active_jobs_lock:
+        if job_id in _active_jobs:
+            return
+        _active_jobs.add(job_id)
+    try:
+        _execute_job_inner(job_id)
+    finally:
+        with _active_jobs_lock:
+            _active_jobs.discard(job_id)
+
+
+def _execute_job_inner(job_id: str):
     job = db.get_job(job_id)
     if not job:
         return
@@ -346,7 +365,8 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         if sched <= time.time() and user_auto_schedule(uid):
             gap_sec = user_schedule_gap_mins(uid) * 60
             sched = time.time() + (len(queued) * gap_sec) + 60
-        status = "scheduled" if sched > time.time() else "queued"
+        needs_app = user_require_approval(uid)
+        status = "pending_approval" if needs_app else ("scheduled" if sched > time.time() else "queued")
         enabled_plats = user_auto_platforms(uid, user_up)
         raw_plats = meta.get("platforms") or enabled_plats
         final_plats = [pl for pl in raw_plats if pl in enabled_plats] or enabled_plats
@@ -362,6 +382,12 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         })
         if status == "queued":
             spawn_job(job_id)
+        elif status == "pending_approval":
+            owner = db.get_user_by_id(uid)
+            if owner:
+                get_global_mailsetu().send_approval_request(
+                    owner["email"], owner["name"], yt_title, f"{get_global_base_url()}/dashboard?tab=jobs"
+                )
         queued.append(job_id)
     if queued:
         db.log_event("drive.synced", f"Queued {len(queued)} clip(s) from Drive folder {folder_id}", user_id=uid)
@@ -528,6 +554,12 @@ def connections_page():
         "drive_redirect_uri": f"{base_url}/oauth/google/callback/drive",
     }
     return render_template("connections.html", user=g.user, status=status)
+
+
+@app.route("/settings")
+@require_login
+def settings_page():
+    return render_template("settings.html", user=g.user)
 
 
 @app.route("/oauth/google/start/<service>")
@@ -891,6 +923,27 @@ def api_crosspost_ig(job_id: str):
     return jsonify({"error": (updated or {}).get("error") or "Instagram cross-post failed."}), 502
 
 
+@app.route("/api/jobs/<job_id>/approve", methods=["POST"])
+@require_api_user
+def api_approve_job(job_id: str):
+    """Approve a pending clip with user-selected YouTube/Instagram checkboxes and post it."""
+    uid = g.api_user["id"]
+    job = db.get_job(job_id, user_id=uid)
+    if not job:
+        return jsonify({"error": "Clip not found."}), 404
+    d = request.get_json(silent=True) or {}
+    plats = [pl for pl in (d.get("platforms") or []) if pl in ("youtube", "instagram")]
+    if not plats:
+        return jsonify({"error": "Select at least YouTube or Instagram to approve."}), 400
+    db.update_job(job_id, platforms_json=json.dumps(plats), status="queued", scheduled_for=0, retry_count=0, error="Approved! Starting upload...")
+    db.log_event("job.approved", f"Approved {job_id} for {','.join(plats)}", user_id=uid)
+    execute_job(job_id)
+    updated = db.get_job(job_id, user_id=uid)
+    if updated and updated["status"] == "done":
+        return jsonify({"status": "done", "youtube_url": updated.get("youtube_url") or "", "instagram_id": updated.get("instagram_id") or ""})
+    return jsonify({"error": (updated or {}).get("error") or "Upload failed after approval.", "status": (updated or {}).get("status") or "failed"}), 502
+
+
 @app.route("/api/jobs/<job_id>/reschedule", methods=["POST"])
 @require_api_user
 def api_reschedule_job(job_id: str):
@@ -999,14 +1052,20 @@ def api_trigger():
     sched_ts = float(data.get("scheduled_for") or 0)
     if sched_iso:
         sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp()
+    plats = data.get("platforms") or ["youtube", "instagram"]
+    plat_sig = ",".join(sorted(plats))
+    source_key = f"drive:{drive_id}:{plat_sig}" if drive_id else f"url:{video_url}:{plat_sig}"
+    if not data.get("force") and (db.is_source_processed(uid, source_key) or (drive_id and db.is_source_processed(uid, f"drive:{drive_id}"))):
+        return jsonify({"error": "Duplicate prevented: this clip was already queued or uploaded!"}), 409
     job_id = secrets.token_hex(8)
-    status = "scheduled" if sched_ts > time.time() else "queued"
+    needs_app = user_require_approval(uid) and not data.get("skip_approval")
+    status = "pending_approval" if needs_app else ("scheduled" if sched_ts > time.time() else "queued")
     db.create_job({
-        "job_id": job_id, "user_id": uid, "source_key": f"api:{job_id}", "title": yt_title,
+        "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
         "yt_description": data.get("yt_description") or yt_title,
         "ig_caption": data.get("ig_caption") or yt_title,
         "tags": data.get("tags") or ["gta6", "shorts", "gaming"],
-        "platforms": data.get("platforms") or ["youtube", "instagram"],
+        "platforms": plats,
         "privacy": data.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
         "source_type": "drive" if drive_id else "url", "source_ref": drive_id or video_url,
         "status": status, "scheduled_for": sched_ts, "max_retries": user_max_retries(uid),
@@ -1014,6 +1073,10 @@ def api_trigger():
     db.log_event("api.trigger", f"Queued {job_id} ({status}): {yt_title}", user_id=uid)
     if status == "queued":
         spawn_job(job_id)
+    elif status == "pending_approval":
+        get_global_mailsetu().send_approval_request(
+            g.api_user["email"], g.api_user["name"], yt_title, f"{get_global_base_url()}/dashboard?tab=jobs"
+        )
     return jsonify({"status": status, "job_id": job_id})
 
 
@@ -1028,12 +1091,21 @@ def api_upload_file():
     job_id = secrets.token_hex(8)
     saved_path = UPLOAD_DIR / f"{job_id}.mp4"
     f.save(saved_path)
+    h = hashlib.sha256()
+    with open(saved_path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    plats = [p.strip().lower() for p in (request.form.get("platforms") or "youtube,instagram").split(",") if p.strip()]
+    source_key = f"sha256:{h.hexdigest()[:24]}:{','.join(sorted(plats))}"
+    if not request.form.get("force") and db.is_source_processed(uid, source_key):
+        saved_path.unlink(missing_ok=True)
+        return jsonify({"error": "Duplicate prevented: this exact video was already uploaded to these platform(s)!"}), 409
     sched_iso = (request.form.get("scheduled_for_iso") or "").strip()
     sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp() if sched_iso else 0.0
-    plats = [p.strip().lower() for p in (request.form.get("platforms") or "youtube,instagram").split(",") if p.strip()]
-    status = "scheduled" if sched_ts > time.time() else "queued"
+    needs_app = user_require_approval(uid) and not request.form.get("skip_approval")
+    status = "pending_approval" if needs_app else ("scheduled" if sched_ts > time.time() else "queued")
     db.create_job({
-        "job_id": job_id, "user_id": uid, "source_key": f"file:{job_id}", "title": yt_title,
+        "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
         "yt_description": request.form.get("yt_description") or yt_title,
         "ig_caption": request.form.get("ig_caption") or yt_title,
         "tags": ["gta6", "shorts", "gaming"], "platforms": plats,
@@ -1044,6 +1116,10 @@ def api_upload_file():
     db.log_event("api.upload_file", f"Uploaded {job_id} ({status}): {yt_title}", user_id=uid)
     if status == "queued":
         spawn_job(job_id)
+    elif status == "pending_approval":
+        get_global_mailsetu().send_approval_request(
+            g.api_user["email"], g.api_user["name"], yt_title, f"{get_global_base_url()}/dashboard?tab=jobs"
+        )
     return jsonify({"status": status, "job_id": job_id})
 
 
@@ -1140,7 +1216,7 @@ def api_settings():
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
+    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
@@ -1181,6 +1257,7 @@ def api_get_credentials():
         "schedule_gap_minutes": user_schedule_gap_mins(uid),
         "auto_youtube": db.get_setting(uid, "auto_youtube", "true").lower() == "true",
         "auto_instagram": db.get_setting(uid, "auto_instagram", "false").lower() == "true",
+        "require_approval_before_post": user_require_approval(uid),
     })
 
 

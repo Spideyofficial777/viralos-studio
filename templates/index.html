@@ -238,6 +238,7 @@
     </div>
     <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
       <button onclick="loadJobs('all')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
+      <button onclick="loadJobs('pending_approval')" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold">Needs Approval</button>
       <button onclick="loadJobs('scheduled')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
       <button onclick="loadJobs('running')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
       <button onclick="loadJobs('done')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
@@ -347,7 +348,7 @@
   let reschedJobId = null;
   const USER_API_SECRET = {{ user.api_secret|tojson }};
   function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
-  setTimeout(refreshAll, 100);
+  setTimeout(() => { refreshAll(); if (new URLSearchParams(location.search).get('tab') === 'jobs') openTab('jobs'); }, 100);
   setInterval(() => { if (!document.getElementById('tab-jobs').classList.contains('hidden')) refreshAll(); }, 10000);
 
   function toast(msg, ok = true) {
@@ -498,24 +499,55 @@
     return d;
   }
 
+  let isSubmittingClip = false;
+
   async function submitPlatform(mode) {
-    const ytSched = document.getElementById('ytSchedTime').value;
-    const igSched = document.getElementById('igSchedTime').value;
-    if (mode === 'youtube') {
-      const d = await dispatchSingle(['youtube'], ytSched);
-      if (d) { toast(`YouTube clip ${d.status}!`); refreshAll(); }
-    } else if (mode === 'instagram') {
-      const d = await dispatchSingle(['instagram'], igSched);
-      if (d) { toast(`Instagram clip ${d.status}!`); refreshAll(); }
-    } else {
-      if (ytSched === igSched) {
-        const d = await dispatchSingle(['youtube', 'instagram'], ytSched);
-        if (d) { toast(`YouTube + Instagram ${d.status}!`); refreshAll(); }
+    if (isSubmittingClip) return;
+    isSubmittingClip = true;
+    const btns = document.querySelectorAll('#tab-publish button');
+    btns.forEach(b => b.disabled = true);
+    try {
+      const ytSched = document.getElementById('ytSchedTime').value;
+      const igSched = document.getElementById('igSchedTime').value;
+      if (mode === 'youtube') {
+        const d = await dispatchSingle(['youtube'], ytSched);
+        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube clip ${d.status}!`); refreshAll(); }
+      } else if (mode === 'instagram') {
+        const d = await dispatchSingle(['instagram'], igSched);
+        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `Instagram clip ${d.status}!`); refreshAll(); }
       } else {
-        const d1 = await dispatchSingle(['youtube'], ytSched);
-        const d2 = await dispatchSingle(['instagram'], igSched);
-        if (d1 && d2) { toast('Scheduled YouTube & Instagram separately!'); refreshAll(); }
+        if (ytSched === igSched) {
+          const d = await dispatchSingle(['youtube', 'instagram'], ytSched);
+          if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube + Instagram ${d.status}!`); refreshAll(); }
+        } else {
+          const d1 = await dispatchSingle(['youtube'], ytSched);
+          const d2 = await dispatchSingle(['instagram'], igSched);
+          if (d1 && d2) { toast('Scheduled YouTube & Instagram separately!'); refreshAll(); }
+        }
       }
+    } finally {
+      isSubmittingClip = false;
+      btns.forEach(b => b.disabled = false);
+    }
+  }
+
+  async function approveJob(id, btn) {
+    const plats = [];
+    if (document.getElementById(`app-yt-${id}`)?.checked) plats.push('youtube');
+    if (document.getElementById(`app-ig-${id}`)?.checked) plats.push('instagram');
+    if (!plats.length) return toast('Check at least YouTube or Instagram first.', false);
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+    toast(`Approved! Posting to ${plats.join(' + ')}...`);
+    try {
+      const r = await fetch(`/api/jobs/${id}/approve`, {
+        method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platforms: plats })
+      });
+      const d = await r.json();
+      if (!r.ok) toast(d.error || 'Upload failed after approval', false);
+      else toast('Approved clip published live!');
+    } finally {
+      refreshAll();
     }
   }
 
@@ -632,6 +664,7 @@
     const badge = {
       done: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
       running: 'bg-sky-500/15 text-sky-300 border-sky-500/30 animate-pulse',
+      pending_approval: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
       scheduled: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
       failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
     };
@@ -674,8 +707,16 @@
             <button onclick="copyClipLink('${shareTarget}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
             <a href="/s/${j.job_id}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
             ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
+          ` : j.status === 'pending_approval' ? `
+            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
+              <input id="app-yt-${j.job_id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
+              <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-fuchsia-500 w-3.5 h-3.5" /> IG
+            </label>
+            <button onclick="approveJob('${j.job_id}', this)" class="px-3 py-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
           ` : `
-            <button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post Now</button>
+            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
             ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Reschedule</button>` : ''}
           `}
           <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% block title %}My Settings &amp; Schedule · ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="w-full min-w-0 space-y-6 pb-8">
+  <!-- Header -->
+  <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Live Control Center</span>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">My Settings, Schedule &amp; Posting Mode</h1>
+      <p class="text-xs sm:text-sm text-slate-400 mt-1">See everything that is currently ON or OFF in your account and control Auto-Post vs. Email Approval live.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <a href="{{ url_for('connections_page') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Integrations</a>
+      <a href="{{ url_for('dashboard') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">← Studio</a>
+    </div>
+  </section>
+
+  <!-- LIVE STATUS OVERVIEW: WHAT IS ON / OFF RIGHT NOW -->
+  <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+    <h2 class="text-sm font-bold text-white">Live System Status Overview</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">YouTube Shorts</p>
+        <p id="stYt" class="font-extrabold text-white">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Google Drive</p>
+        <p id="stDrive" class="font-extrabold text-white">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Instagram Reels</p>
+        <p id="stIg" class="font-extrabold text-white">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Posting Mode</p>
+        <p id="stMode" class="font-extrabold text-violet-300">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Auto-Sync Drive</p>
+        <p id="stPoll" class="font-extrabold text-white">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Daily Schedule</p>
+        <p id="stSched" class="font-extrabold text-white">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Daily Clip Goal</p>
+        <p id="stGoal" class="font-extrabold text-emerald-400">Checking...</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+        <p class="text-[11px] text-slate-400">Duplicate Protection</p>
+        <p class="font-extrabold text-emerald-400">Always ON ✓</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- POSTING MODE + SCHEDULE SETTINGS FORM -->
+  <form onsubmit="saveAllSettings(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Left Card: Posting Mode (Auto-Post vs Approval Required) -->
+    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-white">1. Posting Permission Mode</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Choose whether clips publish automatically or wait for your email approval first</p>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <label class="flex items-start gap-3 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer hover:border-emerald-500/40 transition">
+          <input type="radio" name="postMode" id="modeAuto" value="auto" class="mt-0.5 accent-emerald-500 w-4 h-4 shrink-0" />
+          <div>
+            <p class="font-bold text-white">Automatic Post (Hands-Free)</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Ready clips upload immediately (or on your schedule) without waiting for manual approval.</p>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer hover:border-amber-500/40 transition">
+          <input type="radio" name="postMode" id="modeApproval" value="approval" class="mt-0.5 accent-amber-500 w-4 h-4 shrink-0" />
+          <div>
+            <p class="font-bold text-amber-300">Require My Approval Before Posting (Email Alert)</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">When clips are ready, ViralOS emails you. Log in, check/uncheck YouTube or Instagram, and tap <b>Approve &amp; Post</b>.</p>
+          </div>
+        </label>
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/90 space-y-2 text-xs">
+        <p class="text-slate-300 font-semibold">Default Platforms for Auto-Sync / Approval</p>
+        <div class="flex items-center gap-6">
+          <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="setAutoYt" type="checkbox" class="accent-rose-500 w-4 h-4" /> YouTube Shorts</label>
+          <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="setAutoIg" type="checkbox" class="accent-fuchsia-500 w-4 h-4" /> Instagram Reels</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Card: Daily Schedule & Automation Controls -->
+    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-white">2. Daily Schedule &amp; Automation</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Control Drive auto-sync, upload spacing, daily clip target, and retries</p>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+          <div>
+            <p class="font-bold text-white">Auto-Sync Google Drive</p>
+            <p class="text-[11px] text-slate-400">Automatically check Drive folder for new clips</p>
+          </div>
+          <input id="setAutoPoll" type="checkbox" class="accent-emerald-500 w-5 h-5 shrink-0" />
+        </label>
+
+        <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+          <div>
+            <p class="font-bold text-white">Auto-Schedule Spacing</p>
+            <p class="text-[11px] text-slate-400">Space multiple clips apart automatically</p>
+          </div>
+          <input id="setAutoSched" type="checkbox" class="accent-violet-500 w-5 h-5 shrink-0" />
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Gap (minutes)</label>
+          <input id="setGap" type="number" min="5" max="1440" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Poll (seconds)</label>
+          <input id="setPoll" type="number" min="60" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Daily Goal</label>
+          <input id="setGoal" type="number" min="1" max="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Max Retries</label>
+          <input id="setRetries" type="number" min="0" max="5" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-slate-400 font-semibold mb-1">Default Privacy</label>
+          <select id="setPrivacy" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option value="public">Public</option>
+            <option value="unlisted">Unlisted</option>
+            <option value="private">Private</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" id="saveSetBtn"
+        class="w-full py-3 text-xs sm:text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/25 transition disabled:opacity-60">
+        Save All Settings Live
+      </button>
+    </section>
+  </form>
+
+  <!-- Account Summary -->
+  <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+    <div class="space-y-1 min-w-0">
+      <p class="font-bold text-white">{{ user.name }} <span class="text-slate-400 font-normal">({{ user.email }})</span></p>
+      <p class="text-slate-400">Personal API Secret: <code class="text-violet-300">{{ user.api_secret[:8] }}••••••••••••</code></p>
+    </div>
+    <button type="button" onclick="copySecret()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 shrink-0">
+      Copy API Secret
+    </button>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+  function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
+  setTimeout(loadSettingsPage, 80);
+
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4500);
+  }
+
+  function copySecret() {
+    navigator.clipboard.writeText(USER_API_SECRET);
+    toast('API Secret copied!');
+  }
+
+  async function loadSettingsPage() {
+    const r = await fetch('/api/credentials', { headers: hdrs() });
+    if (!r.ok) return;
+    const c = await r.json();
+
+    const setTxt = (id, text, ok) => {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'font-extrabold ' + (ok ? 'text-emerald-400' : 'text-amber-300');
+    };
+
+    setTxt('stYt', c.youtube_ready ? 'Connected ✓' : 'Not Connected', c.youtube_ready);
+    setTxt('stDrive', c.drive_ready ? 'Connected ✓' : 'Not Connected', c.drive_ready);
+    setTxt('stIg', c.instagram_ready ? 'Connected ✓' : 'Not Connected', c.instagram_ready);
+    setTxt('stMode', c.require_approval_before_post ? 'Approval Required' : 'Auto-Post ON', !c.require_approval_before_post);
+    setTxt('stPoll', c.auto_poll_drive ? `ON (${Math.round((c.poll_interval_seconds||600)/60)}m)` : 'OFF (Manual)', c.auto_poll_drive);
+    setTxt('stSched', c.auto_schedule_enabled ? `Spaced (${c.schedule_gap_minutes}m)` : 'Instant', c.auto_schedule_enabled);
+    document.getElementById('stGoal').textContent = `${c.daily_goal || 6} clips / day`;
+
+    document.getElementById('modeApproval').checked = Boolean(c.require_approval_before_post);
+    document.getElementById('modeAuto').checked = !c.require_approval_before_post;
+    document.getElementById('setAutoYt').checked = c.auto_youtube !== false;
+    document.getElementById('setAutoIg').checked = Boolean(c.auto_instagram);
+    document.getElementById('setAutoPoll').checked = Boolean(c.auto_poll_drive);
+    document.getElementById('setAutoSched').checked = Boolean(c.auto_schedule_enabled);
+    document.getElementById('setGap').value = c.schedule_gap_minutes || 120;
+    document.getElementById('setPoll').value = c.poll_interval_seconds || 600;
+    document.getElementById('setGoal').value = c.daily_goal || 6;
+    document.getElementById('setRetries').value = c.max_retries ?? 2;
+    document.getElementById('setPrivacy').value = c.default_privacy || 'public';
+  }
+
+  async function saveAllSettings(e) {
+    e.preventDefault();
+    const btn = document.getElementById('saveSetBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      const r = await fetch('/api/settings', {
+        method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          require_approval_before_post: document.getElementById('modeApproval').checked,
+          auto_youtube: document.getElementById('setAutoYt').checked,
+          auto_instagram: document.getElementById('setAutoIg').checked,
+          auto_poll_drive: document.getElementById('setAutoPoll').checked,
+          auto_schedule_enabled: document.getElementById('setAutoSched').checked,
+          schedule_gap_minutes: Number(document.getElementById('setGap').value),
+          poll_interval_seconds: Number(document.getElementById('setPoll').value),
+          daily_goal: Number(document.getElementById('setGoal').value),
+          max_retries: Number(document.getElementById('setRetries').value),
+          default_privacy: document.getElementById('setPrivacy').value,
+        })
+      });
+      if (!r.ok) return toast('Failed to save settings', false);
+      toast('All settings updated live!');
+      await loadSettingsPage();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save All Settings Live';
+    }
+  }
+</script>
+{% endblock %}

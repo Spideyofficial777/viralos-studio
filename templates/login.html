@@ -1,36 +1,81 @@
 {% extends "base.html" %}
-{% block title %}Login · ViralOS Studio{% endblock %}
+{% block title %}Sign In · ViralOS Studio{% endblock %}
+
 {% block content %}
-<div class="w-full max-w-md mx-auto min-w-0 overflow-hidden mt-8 rounded-3xl glass border border-slate-800 p-7 shadow-2xl shadow-black/40 space-y-6">
-  <div class="text-center space-y-1.5">
-    <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-black text-white shadow-lg shadow-violet-500/30">VO</div>
-    <h2 class="text-xl font-extrabold text-white pt-1">Welcome Back</h2>
-    <p class="text-xs text-slate-400">Sign in to access your isolated ViralOS workspace</p>
+<!-- Full-Page Non-Card Login Layout -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+    <!-- Left Column: Brand Value -->
+    <div class="lg:col-span-6 space-y-5">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        Creator Studio Access
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+        Welcome back to <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">ViralOS Studio</span>.
+      </h1>
+
+      <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg">
+        Sign in to manage your Shorts &amp; Reels schedule, approve pending clips, and monitor your automated uploads.
+      </p>
+
+      <div class="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400 pt-1">
+        <span>✓ Separate YouTube &amp; Drive Accounts</span>
+        <span>✓ Duplicate Protection</span>
+        <span>✓ Email Approval Mode</span>
+      </div>
+    </div>
+
+    <!-- Right Column: Spacious Full-Width Form -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
+      {% if error %}
+      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST" onsubmit="lockSubmit(this)" class="space-y-5">
+        <div>
+          <label for="loginEmail" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Email Address</label>
+          <input id="loginEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com"
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label for="loginPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
+            <button type="button" onclick="togglePass('loginPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
+          </div>
+          <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <button type="submit"
+          class="submit-btn w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-60">
+          Sign In to Studio →
+        </button>
+      </form>
+
+      <p class="text-xs text-slate-400">
+        New creator? <a href="{{ url_for('register_page') }}" class="text-violet-400 font-bold hover:underline">Create a free account</a>
+      </p>
+    </div>
   </div>
+</section>
+{% endblock %}
 
-  {% if error %}
-  <div class="p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-medium">{{ error }}</div>
-  {% endif %}
-
-  <form method="POST" class="space-y-4">
-    <div>
-      <label class="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
-      <input name="email" type="email" required placeholder="you@example.com"
-        class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20" />
-    </div>
-    <div>
-      <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-      <input name="password" type="password" required placeholder="••••••••"
-        class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20" />
-    </div>
-    <button type="submit"
-      class="w-full py-3 text-xs font-extrabold rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/30 transition">
-      Sign In to Workspace
-    </button>
-  </form>
-
-  <p class="text-center text-xs text-slate-400">
-    New creator? <a href="{{ url_for('register_page') }}" class="text-violet-400 font-bold hover:underline">Create an account</a>
-  </p>
-</div>
+{% block scripts %}
+<script>
+  function togglePass(id, btn) {
+    const el = document.getElementById(id);
+    const isPw = el.type === 'password';
+    el.type = isPw ? 'text' : 'password';
+    btn.textContent = isPw ? 'Hide' : 'Show';
+  }
+  function lockSubmit(form) {
+    const b = form.querySelector('.submit-btn');
+    if (b) { b.disabled = true; b.textContent = 'Signing in...'; }
+  }
+</script>
 {% endblock %}
