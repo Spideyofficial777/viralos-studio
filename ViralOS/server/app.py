@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 socket.setdefaulttimeout(90)
@@ -87,7 +88,7 @@ def load_current_user():
     uid = session.get("user_id")
     if uid:
         u = db.get_user_by_id(int(uid))
-        if u and u["is_active"]:
+        if u and u["is_active"] and float(u.get("blocked_until") or 0) <= time.time():
             g.user = u
         else:
             session.clear()
@@ -424,6 +425,31 @@ def _background_scheduler():
 
 
 # ======================== AUTH ROUTES ========================
+@app.route("/api/check-username", methods=["GET"])
+def api_check_username():
+    raw = (request.args.get("u") or "").strip().lower().lstrip("@")
+    if not re.match(r"^[a-z0-9_]{3,24}$", raw):
+        return jsonify({"available": False, "message": "Username must be 3–24 chars (letters, numbers, underscore)."})
+    avail = db.is_username_available(raw)
+    return jsonify({
+        "available": avail,
+        "username": raw,
+        "message": f"@{raw} is available!" if avail else f"@{raw} is already taken. Try another.",
+    })
+
+
+@app.route("/api/check-email", methods=["GET"])
+def api_check_email():
+    raw = (request.args.get("email") or "").strip().lower()
+    if "@" not in raw or "." not in raw.split("@")[-1]:
+        return jsonify({"available": False, "message": "Enter a valid email address."})
+    avail = db.get_user_by_email(raw) is None
+    return jsonify({
+        "available": avail,
+        "message": "Email is available!" if avail else "This email is already registered. Please sign in.",
+    })
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register_page():
     if g.user and g.user["is_verified"]:
@@ -431,14 +457,19 @@ def register_page():
     error = None
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
+        username = (request.form.get("username") or "").strip().lower().lstrip("@")
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
         if not name or not email or len(password) < 6:
             error = "Enter your name, valid email, and a password of at least 6 characters."
+        elif not re.match(r"^[a-z0-9_]{3,24}$", username):
+            error = "Username must be 3–24 characters (letters, numbers, or underscore)."
+        elif not db.is_username_available(username):
+            error = f"Username @{username} is already taken. Please choose another."
         elif db.get_user_by_email(email):
             error = "An account with this email already exists. Please log in."
         else:
-            uid = db.create_user(name=name, email=email, password=password, role="user", is_verified=False)
+            uid = db.create_user(name=name, email=email, password=password, role="user", is_verified=False, username=username)
             code = db.create_otp(uid, "email_verify", email, ttl_seconds=900)
             get_global_mailsetu().send_email_verification(email, name, code)
             log.info("[EMAIL_VERIFY] user=%s code=%s", email, code)
@@ -485,13 +516,18 @@ def login_page():
         return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
-        email = (request.form.get("email") or "").strip().lower()
+        ident = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
-        u = db.get_user_by_email(email)
+        u = db.get_user_by_identifier(ident)
         if not u or not db.verify_password(u, password):
-            error = "Invalid email or password."
+            error = "Invalid email/username or password."
         elif not u["is_active"]:
-            error = "This account has been suspended by an administrator."
+            reason = f" Reason: {u['block_reason']}" if u.get("block_reason") else ""
+            error = f"This account has been suspended by an administrator.{reason}"
+        elif float(u.get("blocked_until") or 0) > time.time():
+            until_str = datetime.fromtimestamp(float(u["blocked_until"])).strftime("%d %b %Y, %I:%M %p")
+            reason = f" ({u['block_reason']})" if u.get("block_reason") else ""
+            error = f"Account temporarily blocked until {until_str}{reason}."
         else:
             session["user_id"] = u["id"]
             session.pop("admin_otp_verified_at", None)
@@ -685,7 +721,11 @@ def admin_otp_page():
 @require_admin_otp
 def admin_dashboard():
     global_stats = db.stats(user_id=None)
+    now_ts = time.time()
     users = db.list_users_admin()
+    for _u in users:
+        bu = float(_u.get("blocked_until") or 0)
+        _u["blocked_until_str"] = datetime.fromtimestamp(bu).strftime("%d %b, %I:%M %p") if bu > now_ts else ""
     global_jobs = db.list_jobs(user_id=None, limit=25)
     global_logs = db.recent_logs(user_id=None, limit=40)
     ms = get_global_mailsetu()
@@ -707,6 +747,7 @@ def admin_dashboard():
         logs=global_logs,
         default_admin_email=DEFAULT_ADMIN_EMAIL,
         ms_cfg=ms_cfg,
+        now_ts=now_ts,
     )
 
 
@@ -747,6 +788,52 @@ def admin_test_mailsetu():
         return jsonify({"error": res["error"]}), 502
     db.log_event("admin.mailsetu_test", f"Admin test email sent to {target}", user_id=g.user["id"])
     return jsonify({"status": "sent", "mailsetu_response": res})
+
+
+@app.route("/admin/api/users/<int:target_id>/block", methods=["POST"])
+@require_admin_otp
+def admin_block_user(target_id: int):
+    target = db.get_user_by_id(target_id)
+    if not target:
+        return jsonify({"error": "User not found"}), 404
+    if target["email"] == DEFAULT_ADMIN_EMAIL:
+        return jsonify({"error": "Cannot block default super admin."}), 400
+    d = request.get_json(silent=True) or {}
+    if d.get("unblock"):
+        db.set_user_block(target_id, blocked_until=0.0, reason="", permanent=False)
+        db.log_event("admin.user_unblocked", f"Unblocked {target['email']}", user_id=g.user["id"])
+        return jsonify({"status": "unblocked"})
+    reason = (d.get("reason") or "").strip()
+    if d.get("permanent"):
+        db.set_user_block(target_id, blocked_until=0.0, reason=reason, permanent=True)
+        db.log_event("admin.user_suspended", f"Permanently suspended {target['email']} ({reason})", user_id=g.user["id"])
+        return jsonify({"status": "suspended"})
+    until_iso = (d.get("until_iso") or "").strip()
+    mins = int(d.get("duration_minutes") or 0)
+    if until_iso:
+        until_ts = datetime.fromisoformat(until_iso.replace("Z", "+00:00")).timestamp()
+    elif mins > 0:
+        until_ts = time.time() + (mins * 60)
+    else:
+        return jsonify({"error": "Provide duration_minutes, until_iso, or permanent=true."}), 400
+    db.set_user_block(target_id, blocked_until=until_ts, reason=reason, permanent=False)
+    db.log_event("admin.user_time_blocked", f"Blocked {target['email']} until {datetime.fromtimestamp(until_ts).isoformat()} ({reason})", user_id=g.user["id"])
+    return jsonify({"status": "blocked", "blocked_until": until_ts})
+
+
+@app.route("/admin/api/users/<int:target_id>/reset-password", methods=["POST"])
+@require_admin_otp
+def admin_reset_user_pw(target_id: int):
+    target = db.get_user_by_id(target_id)
+    if not target or target["email"] == DEFAULT_ADMIN_EMAIL:
+        return jsonify({"error": "Cannot reset default super admin password here."}), 400
+    d = request.get_json(silent=True) or {}
+    pw = (d.get("password") or "").strip()
+    if len(pw) < 6:
+        return jsonify({"error": "Password must be at least 6 characters."}), 400
+    db.reset_user_password(target_id, pw)
+    db.log_event("admin.password_reset", f"Reset password for {target['email']}", user_id=g.user["id"])
+    return jsonify({"status": "updated"})
 
 
 @app.route("/admin/api/users/<int:target_id>/toggle-role", methods=["POST"])

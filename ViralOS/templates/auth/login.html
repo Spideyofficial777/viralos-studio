@@ -2,48 +2,55 @@
 {% block title %}Sign In · ViralOS Studio{% endblock %}
 
 {% block content %}
-<!-- Full-Page Non-Card Login Layout -->
-<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
-  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-    <!-- Left Column: Brand Value -->
-    <div class="lg:col-span-6 space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
+<!-- Desktop: 2 Panels (Left Text, Right Fields) | Mobile: Single Clean Page -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-4 sm:py-10">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
+    <!-- Left Column: Visible ONLY on Desktop (lg+) -->
+    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-6">
+      <div class="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
         Creator Studio Access
       </div>
 
-      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+      <h1 class="text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
         Welcome back to <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">ViralOS Studio</span>.
       </h1>
 
-      <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg">
-        Sign in to manage your Shorts &amp; Reels schedule, approve pending clips, and monitor your automated uploads.
+      <p class="text-base text-slate-300 leading-relaxed max-w-lg">
+        Sign in with your email or <span class="text-violet-300 font-semibold">@username</span> to manage your Shorts &amp; Reels queue, approve clips, and monitor live uploads.
       </p>
 
-      <div class="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400 pt-1">
-        <span>✓ Separate YouTube &amp; Drive Accounts</span>
-        <span>✓ Duplicate Protection</span>
-        <span>✓ Email Approval Mode</span>
+      <div class="space-y-2.5 text-sm text-slate-400 pt-2">
+        <p>✓ Separate YouTube &amp; Google Drive connections</p>
+        <p>✓ 1-tap Share, Cross-Post IG &amp; Duplicate Protection</p>
+        <p>✓ Live Email Approval &amp; Auto-Schedule controls</p>
       </div>
     </div>
 
-    <!-- Right Column: Spacious Full-Width Form -->
-    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
-      {% if error %}
-      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
-        {{ error }}
+    <!-- Right Column: Form Fields (Full Width on Mobile, Right Side on Desktop) -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-5 min-w-0">
+      <div class="space-y-1">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Sign In</h2>
+        <p class="text-xs text-slate-400">Enter your registered email or @username</p>
       </div>
-      {% endif %}
 
-      <form method="POST" onsubmit="lockSubmit(this)" class="space-y-5">
+      <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-semibold border {{ 'bg-rose-950/80 border-rose-700 text-rose-200' if error else '' }}">
+        {{ error or '' }}
+      </div>
+
+      <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
         <div>
-          <label for="loginEmail" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Email Address</label>
-          <input id="loginEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com"
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="loginIdent" class="text-xs font-bold uppercase tracking-wider text-slate-400">Email or Username</label>
+            <span id="identHint" class="text-[11px] font-bold"></span>
+          </div>
+          <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
+            oninput="checkIdentLive()"
             class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center justify-between mb-1.5">
             <label for="loginPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
             <button type="button" onclick="togglePass('loginPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
           </div>
@@ -51,8 +58,8 @@
             class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
         </div>
 
-        <button type="submit"
-          class="submit-btn w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-60">
+        <button type="submit" id="loginBtn"
+          class="w-full py-3.5 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-50">
           Sign In to Studio →
         </button>
       </form>
@@ -73,9 +80,28 @@
     el.type = isPw ? 'text' : 'password';
     btn.textContent = isPw ? 'Hide' : 'Show';
   }
-  function lockSubmit(form) {
-    const b = form.querySelector('.submit-btn');
-    if (b) { b.disabled = true; b.textContent = 'Signing in...'; }
+
+  function checkIdentLive() {
+    const v = document.getElementById('loginIdent').value.trim();
+    const h = document.getElementById('identHint');
+    if (!v) { h.textContent = ''; return; }
+    if (v.includes('@') && v.includes('.')) {
+      h.className = 'text-[11px] font-bold text-emerald-400';
+      h.textContent = 'Email detected ✓';
+    } else if (/^@?[a-zA-Z0-9_]{3,24}$/.test(v)) {
+      h.className = 'text-[11px] font-bold text-violet-300';
+      h.textContent = 'Username detected ✓';
+    } else {
+      h.className = 'text-[11px] font-bold text-amber-300';
+      h.textContent = 'Enter email or @username';
+    }
+  }
+
+  function onLoginSubmit() {
+    const b = document.getElementById('loginBtn');
+    b.disabled = true;
+    b.textContent = 'Signing in...';
+    return true;
   }
 </script>
 {% endblock %}

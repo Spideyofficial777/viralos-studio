@@ -2,63 +2,89 @@
 {% block title %}Create Account · ViralOS Studio{% endblock %}
 
 {% block content %}
-<!-- Full-Page Non-Card Registration Layout -->
-<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
-  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-    <!-- Left Column: Onboarding Highlights -->
-    <div class="lg:col-span-6 space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold">
+<!-- Desktop: 2 Panels (Left Text, Right Fields) | Mobile: Single Clean Page -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-4 sm:py-10">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
+    <!-- Left Column: Visible ONLY on Desktop (lg+) -->
+    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-6">
+      <div class="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold">
         <span class="w-2 h-2 rounded-full bg-fuchsia-400"></span>
         Free Isolated Creator Workspace
       </div>
 
-      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
-        Start publishing Shorts &amp; Reels on <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">autopilot</span>.
+      <h1 class="text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+        Publish Shorts &amp; Reels on <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">autopilot</span>.
       </h1>
 
-      <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-lg">
-        Every account gets its own private YouTube, Google Drive &amp; Instagram integrations, approval controls, and duplicate protection.
+      <p class="text-base text-slate-300 leading-relaxed max-w-lg">
+        Connect your own YouTube channel, separate Google Drive folder, and Instagram account with built-in duplicate protection and email approval controls.
       </p>
 
-      <div class="space-y-2 text-xs text-slate-400 pt-1">
-        <p>✓ Instant 6-digit email verification</p>
-        <p>✓ Separate schedules for YouTube Shorts &amp; Instagram Reels</p>
+      <div class="space-y-2.5 text-sm text-slate-400 pt-2">
+        <p>✓ Unique <span class="text-slate-200 font-semibold">@username</span> creator handle</p>
+        <p>✓ Separate manual &amp; automatic schedules for YT + IG</p>
         <p>✓ Optional email approval before any clip goes live</p>
       </div>
     </div>
 
-    <!-- Right Column: Spacious Full-Width Form -->
-    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
-      {% if error %}
-      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
-        {{ error }}
+    <!-- Right Column: Form Fields (Full Width on Mobile, Right Side on Desktop) -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-5 min-w-0">
+      <div class="space-y-1">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Create Account</h2>
+        <p class="text-xs text-slate-400">Real-time username &amp; email check enabled</p>
       </div>
-      {% endif %}
 
-      <form method="POST" onsubmit="lockSubmit(this)" class="space-y-4">
+      <!-- Server or Live Real-Time Status Banner -->
+      <div id="liveBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-semibold border {{ 'bg-rose-950/80 border-rose-700 text-rose-200' if error else '' }}">
+        {{ error or '' }}
+      </div>
+
+      <form id="regForm" method="POST" onsubmit="return onRegSubmit(this)" class="space-y-4">
         <div>
-          <label for="regName" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Full Name</label>
+          <label for="regName" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Full Name</label>
           <input id="regName" name="name" type="text" required autocomplete="name" placeholder="Vignesh Mudhale"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+            oninput="validateLiveForm()"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
         </div>
 
         <div>
-          <label for="regEmail" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Email Address</label>
-          <input id="regEmail" name="email" type="email" required autocomplete="email" placeholder="creator@example.com"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <label for="regPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password (min 6 chars)</label>
-            <button type="button" onclick="togglePass('regPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="regUser" class="text-xs font-bold uppercase tracking-wider text-slate-400">Username</label>
+            <span id="userStatus" class="text-[11px] font-bold"></span>
           </div>
-          <input id="regPass" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Create a strong password"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-sm">@</span>
+            <input id="regUser" name="username" type="text" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]{3,24}"
+              autocomplete="username" placeholder="spidey_official" oninput="scheduleUsernameCheck()"
+              class="w-full pl-9 pr-4 py-3 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+          </div>
         </div>
 
-        <button type="submit"
-          class="submit-btn w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-60">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="regEmail" class="text-xs font-bold uppercase tracking-wider text-slate-400">Email Address</label>
+            <span id="emailStatus" class="text-[11px] font-bold"></span>
+          </div>
+          <input id="regEmail" name="email" type="email" required autocomplete="email" placeholder="creator@example.com"
+            oninput="scheduleEmailCheck()"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="regPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
+            <div class="flex items-center gap-3">
+              <span id="pwStrength" class="text-[11px] font-bold"></span>
+              <button type="button" onclick="togglePass('regPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
+            </div>
+          </div>
+          <input id="regPass" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters"
+            oninput="checkPasswordStrength()"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <button type="submit" id="regBtn"
+          class="w-full py-3.5 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-50">
           Create Account &amp; Verify Email →
         </button>
       </form>
@@ -73,15 +99,98 @@
 
 {% block scripts %}
 <script>
+  let uTimer = null, eTimer = null;
+  let usernameOk = false, emailOk = false;
+
+  function showBanner(msg, ok) {
+    const b = document.getElementById('liveBanner');
+    if (!msg) { b.classList.add('hidden'); return; }
+    b.textContent = msg;
+    b.className = 'px-4 py-3 rounded-xl text-xs font-semibold border ' +
+      (ok ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200' : 'bg-rose-950/80 border-rose-700 text-rose-200');
+    b.classList.remove('hidden');
+  }
+
   function togglePass(id, btn) {
     const el = document.getElementById(id);
     const isPw = el.type === 'password';
     el.type = isPw ? 'text' : 'password';
     btn.textContent = isPw ? 'Hide' : 'Show';
   }
-  function lockSubmit(form) {
-    const b = form.querySelector('.submit-btn');
-    if (b) { b.disabled = true; b.textContent = 'Creating account...'; }
+
+  function scheduleUsernameCheck() {
+    clearTimeout(uTimer);
+    const raw = document.getElementById('regUser').value.trim().toLowerCase();
+    const st = document.getElementById('userStatus');
+    usernameOk = false;
+    if (!raw) { st.textContent = ''; return; }
+    if (!/^[a-z0-9_]{3,24}$/.test(raw)) {
+      st.className = 'text-[11px] font-bold text-rose-400';
+      st.textContent = '3–24 chars (a-z, 0-9, _)';
+      showBanner('Username must be 3–24 characters using only letters, numbers, or underscore.', false);
+      return;
+    }
+    st.className = 'text-[11px] font-bold text-slate-400';
+    st.textContent = 'Checking...';
+    uTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/check-username?u=${encodeURIComponent(raw)}`);
+        const d = await r.json();
+        usernameOk = Boolean(d.available);
+        st.className = 'text-[11px] font-bold ' + (usernameOk ? 'text-emerald-400' : 'text-rose-400');
+        st.textContent = usernameOk ? '✓ Available' : '✕ Already taken';
+        showBanner(d.message, usernameOk);
+      } catch (e) {}
+    }, 280);
+  }
+
+  function scheduleEmailCheck() {
+    clearTimeout(eTimer);
+    const raw = document.getElementById('regEmail').value.trim().toLowerCase();
+    const st = document.getElementById('emailStatus');
+    emailOk = false;
+    if (!raw) { st.textContent = ''; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+      st.className = 'text-[11px] font-bold text-amber-400';
+      st.textContent = 'Invalid email';
+      return;
+    }
+    st.className = 'text-[11px] font-bold text-slate-400';
+    st.textContent = 'Checking...';
+    eTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/check-email?email=${encodeURIComponent(raw)}`);
+        const d = await r.json();
+        emailOk = Boolean(d.available);
+        st.className = 'text-[11px] font-bold ' + (emailOk ? 'text-emerald-400' : 'text-rose-400');
+        st.textContent = emailOk ? '✓ Available' : '✕ Already registered';
+        if (!emailOk) showBanner(d.message, false);
+        else if (usernameOk) showBanner('Username & email look great — ready to create your account!', true);
+      } catch (e) {}
+    }, 320);
+  }
+
+  function checkPasswordStrength() {
+    const pw = document.getElementById('regPass').value;
+    const el = document.getElementById('pwStrength');
+    if (!pw) { el.textContent = ''; return; }
+    if (pw.length < 6) { el.className = 'text-[11px] font-bold text-rose-400'; el.textContent = 'Too short'; }
+    else if (pw.length < 10) { el.className = 'text-[11px] font-bold text-amber-300'; el.textContent = 'Good'; }
+    else { el.className = 'text-[11px] font-bold text-emerald-400'; el.textContent = 'Strong ✓'; }
+  }
+
+  function validateLiveForm() {}
+
+  function onRegSubmit(form) {
+    const u = document.getElementById('regUser').value.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(u)) {
+      showBanner('Choose a valid username (3–24 letters, numbers, or underscore).', false);
+      return false;
+    }
+    const b = document.getElementById('regBtn');
+    b.disabled = true;
+    b.textContent = 'Creating account...';
+    return true;
   }
 </script>
 {% endblock %}

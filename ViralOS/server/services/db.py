@@ -1,5 +1,6 @@
 """Multi-user SQLite persistence layer for ViralOS Studio v3 (Auth + Per-User Isolation + Admin OTP)."""
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -101,6 +102,22 @@ class Database:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "username" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN username TEXT DEFAULT ''")
+            if "blocked_until" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN blocked_until REAL DEFAULT 0")
+            if "block_reason" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN block_reason TEXT DEFAULT ''")
+            # Backfill missing usernames for existing accounts
+            for row in conn.execute("SELECT id, email, username FROM users").fetchall():
+                if not (row["username"] or "").strip():
+                    base = re.sub(r"[^a-z0-9_]", "_", row["email"].split("@")[0].lower())[:18] or f"user{row['id']}"
+                    cand = base if len(base) >= 3 else f"{base}_{row['id']}"
+                    taken = conn.execute("SELECT 1 FROM users WHERE lower(username)=? AND id!=?", (cand, row["id"])).fetchone()
+                    if taken:
+                        cand = f"{cand[:18]}_{row['id']}"
+                    conn.execute("UPDATE users SET username=? WHERE id=?", (cand, row["id"]))
 
     # --- Users & Auth ---
     def ensure_default_admin(self, email: str, password: str, name: str = "Super Admin") -> Dict[str, Any]:
@@ -114,16 +131,24 @@ class Database:
         uid = self.create_user(name=name, email=email, password=password, role="admin", is_verified=True)
         return self.get_user_by_id(uid)
 
-    def create_user(self, name: str, email: str, password: str, role: str = "user", is_verified: bool = False) -> int:
+    def create_user(self, name: str, email: str, password: str, role: str = "user",
+                    is_verified: bool = False, username: str = "") -> int:
         email = email.strip().lower()
+        uname = re.sub(r"[^a-z0-9_]", "", (username or "").strip().lower().lstrip("@"))[:24]
+        if len(uname) < 3:
+            uname = re.sub(r"[^a-z0-9_]", "_", email.split("@")[0].lower())[:18] or f"user_{secrets.token_hex(3)}"
+            if len(uname) < 3:
+                uname = f"usr_{uname}"
+        if not self.is_username_available(uname):
+            uname = f"{uname[:18]}_{secrets.token_hex(2)}"
         api_secret = f"vos_{secrets.token_urlsafe(24)}"
         with self._conn() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO users (name, email, password_hash, role, is_verified, is_active, api_secret, created_at)
-                VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                INSERT INTO users (name, username, email, password_hash, role, is_verified, is_active, blocked_until, block_reason, api_secret, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, 0, '', ?, ?)
                 """,
-                (name.strip(), email, generate_password_hash(password), role, 1 if is_verified else 0, api_secret, time.time()),
+                (name.strip(), uname, email, generate_password_hash(password), role, 1 if is_verified else 0, api_secret, time.time()),
             )
             uid = int(cur.lastrowid)
         self._seed_user_templates(uid)
@@ -158,6 +183,36 @@ class Database:
                 ],
             )
 
+    def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
+        u = (username or "").strip().lower().lstrip("@")
+        if not u:
+            return None
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM users WHERE lower(username) = ?", (u,)).fetchone()
+            return dict(row) if row else None
+
+    def get_user_by_identifier(self, ident: str) -> Optional[Dict[str, Any]]:
+        raw = (ident or "").strip().lower()
+        if "@" in raw and not raw.startswith("@"):
+            return self.get_user_by_email(raw)
+        return self.get_user_by_username(raw) or self.get_user_by_email(raw)
+
+    def is_username_available(self, username: str) -> bool:
+        return self.get_user_by_username(username) is None
+
+    def set_user_block(self, user_id: int, blocked_until: float = 0.0, reason: str = "", permanent: bool = False):
+        with self._conn() as conn:
+            if permanent:
+                conn.execute("UPDATE users SET is_active=0, blocked_until=0, block_reason=? WHERE id=?", (reason.strip(), user_id))
+            elif blocked_until > time.time():
+                conn.execute("UPDATE users SET is_active=1, blocked_until=?, block_reason=? WHERE id=?", (float(blocked_until), reason.strip(), user_id))
+            else:
+                conn.execute("UPDATE users SET is_active=1, blocked_until=0, block_reason='' WHERE id=?", (user_id,))
+
+    def reset_user_password(self, user_id: int, new_password: str):
+        with self._conn() as conn:
+            conn.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_password), user_id))
+
     def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         with self._conn() as conn:
             row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
@@ -186,7 +241,7 @@ class Database:
         with self._conn() as conn:
             rows = conn.execute(
                 """
-                SELECT u.id, u.name, u.email, u.role, u.is_verified, u.is_active, u.created_at,
+                SELECT u.id, u.name, u.username, u.email, u.role, u.is_verified, u.is_active, u.blocked_until, u.block_reason, u.created_at,
                        (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id) AS total_jobs,
                        (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id AND j.status = 'done') AS done_jobs
                 FROM users u ORDER BY u.id ASC

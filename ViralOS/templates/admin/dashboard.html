@@ -37,109 +37,80 @@
   </div>
 </section>
 
-<!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
-<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2">
+<!-- FULL USER MANAGEMENT SYSTEM + CUSTOM TIME-BLOCK -->
+<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
-      <div class="flex items-center gap-2">
-        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Admin Only</span>
-        <h3 class="text-sm sm:text-base font-bold text-white">MailSetu &amp; Global System Settings</h3>
-      </div>
-      <p class="text-[11px] text-slate-400 mt-0.5">Hidden from regular users. Live changes apply immediately to email verification, Admin OTP &amp; alerts.</p>
+      <h3 class="text-base font-bold text-white">User Management &amp; Custom Time-Block</h3>
+      <p class="text-[11px] text-slate-400">Search accounts, apply custom timed blocks, reset passwords, or manage roles</p>
     </div>
-    <span id="adminMsBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if ms_cfg.configured else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-      {{ 'MailSetu Ready' if ms_cfg.configured else 'Needs Setup' }}
-    </span>
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="adminUserSearch" oninput="filterAdminUsers()" placeholder="Search name, @user, email..."
+        class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+      <select id="adminUserFilter" onchange="filterAdminUsers()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-slate-200">
+        <option value="all">All Users</option>
+        <option value="active">Active</option>
+        <option value="blocked">Blocked / Suspended</option>
+        <option value="pending">Pending Email</option>
+      </select>
+    </div>
   </div>
 
-  <form onsubmit="saveAdminMailSetu(event)" class="space-y-3 text-xs">
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <div class="sm:col-span-2">
-        <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
-        <input id="admMsUrl" type="url" value="{{ ms_cfg.base_url }}" placeholder="https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">MailSetu SMTP ID</label>
-        <input id="admMsSmtp" type="number" min="1" value="{{ ms_cfg.smtp_id }}"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">MailSetu API Key {% if ms_cfg.has_key %}<span class="text-emerald-400 font-normal">(Saved ✓)</span>{% endif %}</label>
-        <input id="admMsKey" type="password" placeholder="ms_live_... (blank = keep saved)"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Sender Email (From)</label>
-        <input id="admMsFrom" type="email" value="{{ ms_cfg.sender }}" placeholder="sender@yourdomain.com"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-      </div>
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Default Notify Email (To)</label>
-        <input id="admMsTo" type="email" value="{{ ms_cfg.default_to }}" placeholder="{{ default_admin_email }}"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-      </div>
-    </div>
-
-    <div>
-      <label class="block text-slate-400 font-semibold mb-1">Global Public Base URL (used for OAuth Redirects &amp; Instagram Reels)</label>
-      <input id="admBaseUrl" type="url" value="{{ ms_cfg.public_base_url }}" placeholder="https://viralos.apps.bot-hosting.cloud"
-        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-    </div>
-
-    <div class="flex flex-wrap items-center gap-2 pt-1">
-      <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
-      <button type="button" onclick="testAdminMailSetu()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
-      <button type="button" onclick="resetAdminMailSetu()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset to .env</button>
-    </div>
-  </form>
-</section>
-
-<!-- User Management Table -->
-<section class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <h3 class="text-sm font-bold text-white">Registered Accounts &amp; Role Management</h3>
-    <span class="text-xs text-slate-400">Per-user isolated workspaces</span>
-  </div>
   <div class="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-    <table class="w-full min-w-[620px] text-left border-collapse text-xs">
+    <table class="w-full min-w-[740px] text-left border-collapse text-xs">
       <thead>
         <tr class="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-          <th class="py-2 pr-3">User</th>
-          <th class="py-2 px-2">Role</th>
-          <th class="py-2 px-2">Status</th>
-          <th class="py-2 px-2">Clips</th>
-          <th class="py-2 pl-2 text-right">Admin Actions</th>
+          <th class="py-2.5 pr-3">User / @Username</th>
+          <th class="py-2.5 px-2">Role</th>
+          <th class="py-2.5 px-2">Status &amp; Block</th>
+          <th class="py-2.5 px-2">Clips</th>
+          <th class="py-2.5 pl-2 text-right">Admin Actions</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-800/70">
+      <tbody id="adminUsersBody" class="divide-y divide-slate-800/70">
         {% for u in users %}
-        <tr class="hover:bg-slate-800/40">
+        {% set is_time_blocked = u.blocked_until and u.blocked_until > now_ts %}
+        <tr class="admin-user-row hover:bg-slate-800/40"
+          data-search="{{ (u.name ~ ' ' ~ (u.username or '') ~ ' ' ~ u.email)|lower }}"
+          data-state="{{ 'blocked' if (not u.is_active or is_time_blocked) else ('pending' if not u.is_verified else 'active') }}">
           <td class="py-3 pr-3">
-            <p class="font-bold text-white">{{ u.name }}</p>
+            <div class="flex items-center gap-1.5">
+              <p class="font-bold text-white">{{ u.name }}</p>
+              {% if u.username %}<span class="text-[11px] text-violet-300 font-mono">@{{ u.username }}</span>{% endif %}
+            </div>
             <p class="text-[11px] text-slate-400">{{ u.email }}</p>
           </td>
           <td class="py-3 px-2 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border {{ 'bg-amber-500/15 text-amber-300 border-amber-500/30' if u.role == 'admin' else 'bg-slate-800 text-slate-300 border-slate-700' }}">{{ u.role }}</span>
           </td>
-          <td class="py-3 px-2 whitespace-nowrap space-x-1">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-500/15 text-emerald-300' if u.is_verified else 'bg-amber-500/15 text-amber-300' }}">{{ 'Verified' if u.is_verified else 'Pending Email' }}</span>
-            {% if not u.is_active %}
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300">Suspended</span>
+          <td class="py-3 px-2 space-y-1">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-500/15 text-emerald-300' if u.is_verified else 'bg-amber-500/15 text-amber-300' }}">{{ 'Verified' if u.is_verified else 'Pending' }}</span>
+              {% if not u.is_active %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300">Suspended</span>
+              {% elif is_time_blocked %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-500/30">⏱ Timed Block</span>
+              {% endif %}
+            </div>
+            {% if is_time_blocked %}
+              <p class="text-[10px] text-amber-300/90">Until: {{ u.blocked_until_str }}{% if u.block_reason %} · {{ u.block_reason }}{% endif %}</p>
+            {% elif not u.is_active and u.block_reason %}
+              <p class="text-[10px] text-rose-300/80">{{ u.block_reason }}</p>
             {% endif %}
           </td>
           <td class="py-3 px-2 font-mono text-slate-300 whitespace-nowrap">{{ u.done_jobs }} / {{ u.total_jobs }}</td>
-          <td class="py-3 pl-2 text-right whitespace-nowrap space-x-1.5">
+          <td class="py-3 pl-2 text-right whitespace-nowrap space-x-1">
             {% if not u.is_verified %}
             <button onclick="adminAct('/admin/api/users/{{ u.id }}/verify', 'POST')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-semibold">Verify</button>
             {% endif %}
             {% if u.email != default_admin_email %}
-            <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-2.5 py-1 rounded-lg bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Make Admin' }}</button>
-            <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-active', 'POST')" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 font-semibold">{{ 'Suspend' if u.is_active else 'Activate' }}</button>
-            <button onclick="adminAct('/admin/api/users/{{ u.id }}', 'DELETE')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 font-semibold">Delete</button>
+              {% if is_time_blocked or not u.is_active %}
+              <button onclick="unblockUser({{ u.id }})" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-200 font-bold">Unblock</button>
+              {% endif %}
+              <button onclick="openBlockModal({{ u.id }}, '{{ u.name|e }}')" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 font-semibold">⏱ Block</button>
+              <button onclick="openResetPwModal({{ u.id }}, '{{ u.name|e }}')" class="px-2.5 py-1 rounded-lg bg-sky-600/20 text-sky-300 font-semibold">Reset PW</button>
+              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-2.5 py-1 rounded-lg bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
+              <button onclick="deleteUser({{ u.id }}, '{{ u.email|e }}')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 font-semibold">Del</button>
             {% else %}
             <span class="text-[11px] text-slate-500">Super Admin</span>
             {% endif %}
@@ -151,9 +122,64 @@
   </div>
 </section>
 
+<!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
+<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Admin Only</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">MailSetu &amp; Global System Settings</h3>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-0.5">Hidden from regular users. Live changes apply immediately to email verification, Admin OTP &amp; alerts.</p>
+    </div>
+    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if ms_cfg.configured else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+      {{ 'MailSetu Ready' if ms_cfg.configured else 'Needs Setup' }}
+    </span>
+  </div>
+
+  <form onsubmit="saveAdminMailSetu(event)" class="space-y-3 text-xs">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="sm:col-span-2">
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
+        <input id="admMsUrl" type="url" value="{{ ms_cfg.base_url }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu SMTP ID</label>
+        <input id="admMsSmtp" type="number" min="1" value="{{ ms_cfg.smtp_id }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu API Key {% if ms_cfg.has_key %}<span class="text-emerald-400 font-normal">(Saved ✓)</span>{% endif %}</label>
+        <input id="admMsKey" type="password" placeholder="ms_live_... (blank = keep saved)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Sender Email (From)</label>
+        <input id="admMsFrom" type="email" value="{{ ms_cfg.sender }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Default Notify Email (To)</label>
+        <input id="admMsTo" type="email" value="{{ ms_cfg.default_to }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-slate-400 font-semibold mb-1">Global Public Base URL</label>
+      <input id="admBaseUrl" type="url" value="{{ ms_cfg.public_base_url }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 pt-1">
+      <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
+      <button type="button" onclick="testAdminMailSetu()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
+      <button type="button" onclick="resetAdminMailSetu()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset to .env</button>
+    </div>
+  </form>
+</section>
+
 <!-- Global Recent Jobs + System Audit Logs -->
 <section class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
+  <div class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
     <h3 class="text-sm font-bold text-white">Recent Clips Across All Accounts</h3>
     <div class="space-y-2 text-xs max-h-80 overflow-y-auto">
       {% for j in jobs %}
@@ -170,7 +196,7 @@
     </div>
   </div>
 
-  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
+  <div class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
     <h3 class="text-sm font-bold text-white">Global Security &amp; System Audit Log</h3>
     <div class="space-y-1.5 font-mono text-[11px] max-h-80 overflow-y-auto">
       {% for l in logs %}
@@ -183,10 +209,77 @@
     </div>
   </div>
 </section>
+
+<!-- CUSTOM TIME-BLOCK MODAL -->
+<div id="blockModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md rounded-3xl bg-slate-950 border border-amber-500/30 p-5 space-y-4 shadow-2xl text-xs">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold text-white">Custom Time-Block User</h3>
+        <p id="blockTargetName" class="text-[11px] text-amber-300"></p>
+      </div>
+      <button onclick="closeBlockModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+    </div>
+
+    <div class="space-y-2">
+      <p class="text-slate-400 font-semibold">Quick Duration Presets</p>
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="setBlockPreset(30)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">30 Mins</button>
+        <button type="button" onclick="setBlockPreset(60)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">1 Hour</button>
+        <button type="button" onclick="setBlockPreset(360)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">6 Hours</button>
+        <button type="button" onclick="setBlockPreset(1440)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">24 Hours</button>
+        <button type="button" onclick="setBlockPreset(10080)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">7 Days</button>
+        <button type="button" onclick="setBlockPermanent()" class="py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900/80 border border-rose-700 text-rose-200 font-bold">Permanent</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Custom Minutes</label>
+        <input id="blockMinutes" type="number" min="1" placeholder="e.g. 90" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Or Block Until Date/Time</label>
+        <input id="blockUntil" type="datetime-local" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-slate-400 font-semibold mb-1">Reason (shown to user on login)</label>
+      <input id="blockReason" type="text" placeholder="e.g. Spam uploads / Policy violation" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+    </div>
+
+    <div class="flex justify-end gap-2 pt-1">
+      <button onclick="closeBlockModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold">Cancel</button>
+      <button onclick="applyUserBlock(false)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Apply Block</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESET PASSWORD MODAL -->
+<div id="pwModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-sky-500/30 p-5 space-y-4 shadow-2xl text-xs">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold text-white">Reset User Password</h3>
+        <p id="pwTargetName" class="text-[11px] text-sky-300"></p>
+      </div>
+      <button onclick="closePwModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+    </div>
+    <input id="newUserPw" type="text" minlength="6" placeholder="Enter new temporary password (min 6 chars)"
+      class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+    <div class="flex justify-end gap-2">
+      <button onclick="closePwModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300">Cancel</button>
+      <button onclick="submitResetPw()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">Update Password</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+  let activeTargetId = null;
+
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
     t.textContent = msg;
@@ -196,6 +289,16 @@
     setTimeout(() => t.classList.add('hidden'), 4500);
   }
 
+  function filterAdminUsers() {
+    const q = (document.getElementById('adminUserSearch').value || '').toLowerCase();
+    const st = document.getElementById('adminUserFilter').value;
+    document.querySelectorAll('.admin-user-row').forEach(tr => {
+      const mQ = !q || tr.dataset.search.includes(q);
+      const mS = st === 'all' || tr.dataset.state === st;
+      tr.classList.toggle('hidden', !(mQ && mS));
+    });
+  }
+
   async function adminAct(url, method) {
     const r = await fetch(url, { method });
     const d = await r.json();
@@ -203,11 +306,75 @@
     location.reload();
   }
 
+  async function deleteUser(id, email) {
+    if (!confirm(`Permanently delete ${email} and all their data?`)) return;
+    await adminAct(`/admin/api/users/${id}`, 'DELETE');
+  }
+
+  function openBlockModal(id, name) {
+    activeTargetId = id;
+    document.getElementById('blockTargetName').textContent = `Target: ${name}`;
+    document.getElementById('blockMinutes').value = '60';
+    document.getElementById('blockUntil').value = '';
+    document.getElementById('blockReason').value = '';
+    document.getElementById('blockModal').classList.remove('hidden');
+  }
+  function closeBlockModal() { document.getElementById('blockModal').classList.add('hidden'); }
+  function setBlockPreset(mins) { document.getElementById('blockMinutes').value = String(mins); document.getElementById('blockUntil').value = ''; }
+  function setBlockPermanent() { applyUserBlock(true); }
+
+  async function applyUserBlock(permanent) {
+    if (!activeTargetId) return;
+    const untilVal = document.getElementById('blockUntil').value;
+    const payload = {
+      permanent: Boolean(permanent),
+      duration_minutes: Number(document.getElementById('blockMinutes').value || 0),
+      until_iso: untilVal ? new Date(untilVal).toISOString() : '',
+      reason: document.getElementById('blockReason').value.trim(),
+    };
+    const r = await fetch(`/admin/api/users/${activeTargetId}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not block user', false);
+    closeBlockModal();
+    toast(permanent ? 'User permanently suspended.' : 'Timed block applied!');
+    setTimeout(() => location.reload(), 600);
+  }
+
+  async function unblockUser(id) {
+    const r = await fetch(`/admin/api/users/${id}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unblock: true })
+    });
+    if (!r.ok) return toast('Could not unblock user', false);
+    toast('User unblocked!');
+    setTimeout(() => location.reload(), 600);
+  }
+
+  function openResetPwModal(id, name) {
+    activeTargetId = id;
+    document.getElementById('pwTargetName').textContent = `Target: ${name}`;
+    document.getElementById('newUserPw').value = '';
+    document.getElementById('pwModal').classList.remove('hidden');
+  }
+  function closePwModal() { document.getElementById('pwModal').classList.add('hidden'); }
+
+  async function submitResetPw() {
+    const pw = document.getElementById('newUserPw').value.trim();
+    if (pw.length < 6) return toast('Password must be at least 6 characters.', false);
+    const r = await fetch(`/admin/api/users/${activeTargetId}/reset-password`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Reset failed', false);
+    closePwModal();
+    toast('User password updated!');
+  }
+
   async function saveAdminMailSetu(e) {
     e.preventDefault();
     const r = await fetch('/admin/api/mailsetu', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mailsetu_base_url: document.getElementById('admMsUrl').value.trim(),
         mailsetu_api_key: document.getElementById('admMsKey').value.trim(),
@@ -233,11 +400,7 @@
   }
 
   async function resetAdminMailSetu() {
-    const r = await fetch('/admin/api/mailsetu', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clear: true })
-    });
+    const r = await fetch('/admin/api/mailsetu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
     if (!r.ok) return toast('Reset failed', false);
     toast('Reset MailSetu to server .env defaults.');
     setTimeout(() => location.reload(), 800);
