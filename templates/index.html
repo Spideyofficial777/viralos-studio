@@ -426,7 +426,10 @@
           <p class="font-bold text-white truncate">${f.name}</p>
           <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${f.already_uploaded ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-300'}">${f.already_uploaded ? 'Already Synced' : 'New Clip'}</span>
         </div>
-        <button onclick='pickDriveClip(${JSON.stringify(f)})' class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold shrink-0">Select</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick='pickDriveClip(${JSON.stringify(f)})' class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Fill</button>
+          <button onclick='instantPostDriveClip(${JSON.stringify(f)}, this)' class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post YT</button>
+        </div>
       </div>`).join('');
   }
 
@@ -642,13 +645,12 @@
           <div class="flex flex-wrap items-center gap-2 pt-0.5">
             ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
             ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel: ${j.instagram_id}</span>` : ''}
-            ${j.error ? `<span class="text-rose-400 truncate max-w-full">${j.error}</span>` : ''}
+            ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-words">${j.error}</span>` : ''}
           </div>
         </div>
         <div class="flex flex-col gap-1.5 shrink-0">
-          ${j.status === 'scheduled' ? `<button onclick="runJobNow('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-semibold">Run Now</button>` : ''}
+          ${j.status !== 'done' ? `<button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold whitespace-nowrap">⚡ Post Now</button>` : ''}
           ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Time</button>` : ''}
-          ${j.status === 'failed' ? `<button onclick="retryJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-semibold">Retry</button>` : ''}
           <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-rose-300">Del</button>
         </div>
       </div>`;
@@ -680,6 +682,56 @@
     await fetch(`/api/jobs/${id}/run-now`, { method: 'POST', headers: hdrs() });
     toast('Starting upload right now!');
     refreshAll();
+  }
+
+  async function postJobNow(id, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+    toast('Uploading clip right now — please wait ~15s...');
+    try {
+      const r = await fetch(`/api/jobs/${id}/post-now`, { method: 'POST', headers: hdrs() });
+      const d = await r.json();
+      if (!r.ok) {
+        toast(d.error || 'Upload failed', false);
+      } else {
+        toast(d.youtube_url ? `Live on YouTube! ${d.youtube_url}` : 'Clip published!');
+      }
+    } catch (err) {
+      toast('Network timeout while uploading — check Queue status.', false);
+    } finally {
+      refreshAll();
+    }
+  }
+
+  async function instantPostDriveClip(f, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+    let title = f.title_guess, desc = f.title_guess + ' #shorts', ig = f.title_guess + ' #reels';
+    if (f.json_id) {
+      try {
+        const mr = await fetch(`/api/drive/meta/${f.json_id}`, { headers: hdrs() });
+        if (mr.ok) {
+          const meta = await mr.json();
+          if (meta.yt_title) title = meta.yt_title;
+          if (meta.yt_description) desc = meta.yt_description;
+          if (meta.ig_caption) ig = meta.ig_caption;
+        }
+      } catch (e) {}
+    }
+    toast(`Posting "${title.slice(0, 32)}..." to YouTube now...`);
+    const tr = await fetch('/api/trigger', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        drive_file_id: f.id, yt_title: title, yt_description: desc, ig_caption: ig,
+        platforms: ['youtube'], privacy: document.getElementById('privacy')?.value || 'public',
+      })
+    });
+    const td = await tr.json();
+    closeDriveBrowser();
+    openTab('jobs');
+    if (tr.ok && td.job_id) {
+      await postJobNow(td.job_id, null);
+    } else {
+      toast(td.error || 'Could not start instant post', false);
+    }
   }
 
   async function retryJob(id) {

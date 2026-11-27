@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import secrets
+import socket
+socket.setdefaulttimeout(90)
 import threading
 import time
 from datetime import datetime
@@ -51,6 +53,10 @@ uploaders = CloudUploaders()
 
 # Ensure Default Admin Account exists on startup
 default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, name="Vignesh Admin")
+
+# Recover any jobs left stuck in "running" after a server restart/redeploy
+for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
+    db.update_job(_stuck["job_id"], status="failed", error="Interrupted by server restart — tap Post Now to upload.")
 
 app = Flask(__name__)
 def _load_or_create_secret() -> str:
@@ -258,6 +264,7 @@ def execute_job(job_id: str):
                 raise FileNotFoundError("Uploaded video file no longer exists on disk.")
             media_path.write_bytes(src_path.read_bytes())
         elif src_type == "drive":
+            db.update_job(job_id, error="Step 1/2: Downloading clip from Google Drive...")
             user_up.download_from_drive(src_ref, media_path)
         elif src_type == "url":
             user_up.download_from_url(src_ref, media_path)
@@ -270,10 +277,12 @@ def execute_job(job_id: str):
         db.update_job(job_id, duration_sec=info["duration_sec"], thumbnail=f"/thumbs/{thumb_name}" if has_thumb else "")
 
         if "youtube" in platforms and not yt_url:
+            db.update_job(job_id, error="Step 2/2: Uploading to YouTube Shorts...")
             yt_url = user_up.upload_youtube_shorts(media_path, yt_title, yt_desc, tags, privacy)
             db.log_event("youtube.uploaded", f"{yt_title} -> {yt_url}", user_id=uid)
 
         if "instagram" in platforms and not ig_id:
+            db.update_job(job_id, error="Uploading to Instagram Reels...")
             base_url = user_public_base_url(uid)
             ig_id = user_up.upload_instagram_reels(f"{base_url}/media/{token}.mp4", ig_cap)
             db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
@@ -821,6 +830,30 @@ def api_run_job_now(job_id: str):
     db.log_event("job.run_now", f"Manually triggered scheduled job {job_id}", user_id=g.api_user["id"])
     spawn_job(job_id)
     return jsonify({"status": "queued", "job_id": job_id})
+
+
+@app.route("/api/jobs/<job_id>/post-now", methods=["POST"])
+@require_api_user
+def api_post_job_now(job_id: str):
+    """Immediately execute a job synchronously and return the live result or exact error."""
+    uid = g.api_user["id"]
+    job = db.get_job(job_id, user_id=uid)
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    db.update_job(job_id, status="queued", scheduled_for=0, retry_count=0, error="Starting immediate upload...")
+    execute_job(job_id)
+    updated = db.get_job(job_id, user_id=uid)
+    if updated and updated["status"] == "done":
+        return jsonify({
+            "status": "done",
+            "job_id": job_id,
+            "youtube_url": updated.get("youtube_url") or "",
+            "instagram_id": updated.get("instagram_id") or "",
+        })
+    return jsonify({
+        "error": (updated or {}).get("error") or "Upload failed. Check your YouTube/Drive connection.",
+        "status": (updated or {}).get("status") or "failed",
+    }), 502
 
 
 @app.route("/api/jobs/<job_id>/reschedule", methods=["POST"])
