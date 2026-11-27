@@ -1,13 +1,17 @@
 services:
   - type: web
-    name: viralos-flask-pro
+    name: viralos-studio-v3
     runtime: docker
     plan: free
     healthCheckPath: /health
     envVars:
-      - key: API_SECRET_CODE
+      - key: FLASK_SECRET_KEY
         generateValue: true
       - key: PUBLIC_BASE_URL
+        sync: false
+      - key: DEFAULT_ADMIN_EMAIL
+        value: "vigneshmudhale777@gmail.com"
+      - key: DEFAULT_ADMIN_PASSWORD
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false

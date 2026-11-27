@@ -1,9 +1,12 @@
-"""SQLite persistence layer for ViralOS Flask Pro."""
+"""Multi-user SQLite persistence layer for ViralOS Studio v3 (Auth + Per-User Isolation + Admin OTP)."""
 import json
+import secrets
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 class Database:
@@ -21,9 +24,33 @@ class Database:
         with self._conn() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    role TEXT DEFAULT 'user',           -- 'user' | 'admin'
+                    is_verified INTEGER DEFAULT 0,
+                    is_active INTEGER DEFAULT 1,
+                    api_secret TEXT UNIQUE NOT NULL,
+                    created_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS otp_codes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    purpose TEXT NOT NULL,              -- 'email_verify' | 'admin_otp'
+                    code_hash TEXT NOT NULL,
+                    target_email TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    used INTEGER DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS jobs (
                     job_id TEXT PRIMARY KEY,
-                    source_key TEXT UNIQUE,
+                    user_id INTEGER NOT NULL,
+                    source_key TEXT NOT NULL,
                     title TEXT NOT NULL,
                     yt_description TEXT DEFAULT '',
                     ig_caption TEXT DEFAULT '',
@@ -42,11 +69,13 @@ class Database:
                     instagram_id TEXT DEFAULT '',
                     error TEXT DEFAULT '',
                     created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    UNIQUE(user_id, source_key)
                 );
 
                 CREATE TABLE IF NOT EXISTS caption_templates (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
                     name TEXT NOT NULL,
                     creator TEXT DEFAULT 'General',
                     yt_title_prefix TEXT DEFAULT '',
@@ -55,13 +84,16 @@ class Database:
                     hashtags TEXT DEFAULT '#gta6 #shorts #reels #indiangaming'
                 );
 
-                CREATE TABLE IF NOT EXISTS app_settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
+                CREATE TABLE IF NOT EXISTS user_settings (
+                    user_id INTEGER NOT NULL,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    PRIMARY KEY (user_id, key)
                 );
 
                 CREATE TABLE IF NOT EXISTS activity_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER DEFAULT 0,
                     level TEXT DEFAULT 'INFO',
                     event TEXT NOT NULL,
                     detail TEXT DEFAULT '',
@@ -69,100 +101,215 @@ class Database:
                 );
                 """
             )
-            # Seed starter creator templates if empty
-            cnt = conn.execute("SELECT COUNT(*) FROM caption_templates").fetchone()[0]
-            if cnt == 0:
-                conn.executemany(
-                    """
-                    INSERT INTO caption_templates (name, creator, yt_title_prefix, yt_description, ig_caption, hashtags)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    [
-                        (
-                            "Shreeman Legend GTA 6 Viral",
-                            "Shreeman Legend Live",
-                            "Shreeman Legend GTA 6 😂🔥 | ",
-                            "Shreeman Legend's funniest GTA 6 moment! Subscribe for daily viral clips.",
-                            "Shreeman Legend going full desi mode in Vice City! 😂🔥 Comment your favorite moment 👇",
-                            "#gta6 #gtavi #shreemanlegend #indiangaming #shorts #reelsindia",
-                        ),
-                        (
-                            "CarryisLive GTA 6 Roast",
-                            "CarryisLive",
-                            "CarryMinati GTA 6 💀🔥 | ",
-                            "CarryisLive savage moment from GTA 6 livestream! Daily viral gaming clips.",
-                            "Carry in GTA 6 is pure chaos 💀😂 Tag a Carry fan 👇",
-                            "#gta6 #gtavi #carryminati #carryislive #indiangaming #shorts #reelsindia",
-                        ),
-                        (
-                            "General Gaming Viral Short",
-                            "General",
-                            "Insane GTA 6 Moment 🔥 | ",
-                            "Daily top viral GTA 6 clips in 1080p vertical format!",
-                            "Watch till the end! 🔥🎮 Follow for 6 daily viral gaming clips 👇",
-                            "#gta6 #gaming #viralclips #shorts #reels",
-                        ),
-                    ],
-                )
 
-    # --- Settings ---
-    def get_setting(self, key: str, default: str = "") -> str:
-        with self._conn() as conn:
-            row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
-            return row["value"] if row else default
+    # --- Users & Auth ---
+    def ensure_default_admin(self, email: str, password: str, name: str = "Super Admin") -> Dict[str, Any]:
+        email = email.strip().lower()
+        existing = self.get_user_by_email(email)
+        if existing:
+            if existing["role"] != "admin" or not existing["is_verified"]:
+                with self._conn() as conn:
+                    conn.execute("UPDATE users SET role='admin', is_verified=1, is_active=1 WHERE id=?", (existing["id"],))
+            return self.get_user_by_id(existing["id"])
+        uid = self.create_user(name=name, email=email, password=password, role="admin", is_verified=True)
+        return self.get_user_by_id(uid)
 
-    def set_setting(self, key: str, value: str):
+    def create_user(self, name: str, email: str, password: str, role: str = "user", is_verified: bool = False) -> int:
+        email = email.strip().lower()
+        api_secret = f"vos_{secrets.token_urlsafe(24)}"
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO app_settings (key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, str(value)),
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, email, password_hash, role, is_verified, is_active, api_secret, created_at)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (name.strip(), email, generate_password_hash(password), role, 1 if is_verified else 0, api_secret, time.time()),
+            )
+            uid = int(cur.lastrowid)
+        self._seed_user_templates(uid)
+        return uid
+
+    def _seed_user_templates(self, user_id: int):
+        with self._conn() as conn:
+            conn.executemany(
+                """
+                INSERT INTO caption_templates (user_id, name, creator, yt_title_prefix, yt_description, ig_caption, hashtags)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        user_id,
+                        "Shreeman Legend GTA 6 Viral",
+                        "Shreeman Legend Live",
+                        "Shreeman Legend GTA 6 😂🔥 | ",
+                        "Shreeman Legend's funniest GTA 6 moment! Subscribe for daily viral clips.",
+                        "Shreeman Legend going full desi mode in Vice City! 😂🔥 Comment below 👇",
+                        "#gta6 #gtavi #shreemanlegend #indiangaming #shorts #reelsindia",
+                    ),
+                    (
+                        user_id,
+                        "CarryisLive GTA 6 Roast",
+                        "CarryisLive",
+                        "CarryMinati GTA 6 💀🔥 | ",
+                        "CarryisLive savage moment from GTA 6 livestream! Daily viral gaming clips.",
+                        "Carry in GTA 6 is pure chaos 💀😂 Tag a Carry fan 👇",
+                        "#gta6 #gtavi #carryminati #carryislive #indiangaming #shorts #reelsindia",
+                    ),
+                ],
             )
 
-    def get_all_settings(self) -> Dict[str, str]:
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         with self._conn() as conn:
-            rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
-            return {r["key"]: r["value"] for r in rows}
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
+            return dict(row) if row else None
 
-    # --- Activity Logs ---
-    def log_event(self, event: str, detail: str = "", level: str = "INFO"):
+    def get_user_by_id(self, user_id: int) -> Optional[Dict[str, Any]]:
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO activity_logs (level, event, detail, created_at) VALUES (?, ?, ?, ?)",
-                (level, event, detail[:1000], time.time()),
-            )
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            return dict(row) if row else None
 
-    def recent_logs(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_user_by_api_secret(self, secret: str) -> Optional[Dict[str, Any]]:
+        if not secret:
+            return None
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM users WHERE api_secret = ? AND is_active = 1", (secret,)).fetchone()
+            return dict(row) if row else None
+
+    def verify_password(self, user: Dict[str, Any], password: str) -> bool:
+        return check_password_hash(user["password_hash"], password)
+
+    def mark_user_verified(self, user_id: int):
+        with self._conn() as conn:
+            conn.execute("UPDATE users SET is_verified = 1 WHERE id = ?", (user_id,))
+
+    def list_users_admin(self) -> List[Dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT id, level, event, detail, created_at FROM activity_logs ORDER BY id DESC LIMIT ?",
-                (limit,),
+                """
+                SELECT u.id, u.name, u.email, u.role, u.is_verified, u.is_active, u.created_at,
+                       (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id) AS total_jobs,
+                       (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id AND j.status = 'done') AS done_jobs
+                FROM users u ORDER BY u.id ASC
+                """
             ).fetchall()
             return [dict(r) for r in rows]
 
-    # --- Templates ---
-    def list_templates(self) -> List[Dict[str, Any]]:
+    def update_user_admin(self, user_id: int, **fields):
+        allowed = {k: v for k, v in fields.items() if k in ("role", "is_verified", "is_active")}
+        if not allowed:
+            return
+        cols = ", ".join(f"{k} = ?" for k in allowed)
         with self._conn() as conn:
-            rows = conn.execute("SELECT * FROM caption_templates ORDER BY id DESC").fetchall()
+            conn.execute(f"UPDATE users SET {cols} WHERE id = ?", list(allowed.values()) + [user_id])
+
+    def delete_user_admin(self, user_id: int):
+        with self._conn() as conn:
+            conn.execute("DELETE FROM jobs WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM caption_templates WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM user_settings WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM otp_codes WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+    # --- OTP / Email Verification Codes ---
+    def create_otp(self, user_id: int, purpose: str, target_email: str, ttl_seconds: int = 600) -> str:
+        code = f"{secrets.randbelow(900000) + 100000}"
+        now = time.time()
+        with self._conn() as conn:
+            # Invalidate previous unused codes for same user & purpose
+            conn.execute("UPDATE otp_codes SET used = 1 WHERE user_id = ? AND purpose = ? AND used = 0", (user_id, purpose))
+            conn.execute(
+                """
+                INSERT INTO otp_codes (user_id, purpose, code_hash, target_email, expires_at, used, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                (user_id, purpose, generate_password_hash(code), target_email, now + ttl_seconds, now),
+            )
+        return code
+
+    def verify_otp(self, user_id: int, purpose: str, code: str) -> bool:
+        now = time.time()
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id, code_hash, expires_at FROM otp_codes
+                WHERE user_id = ? AND purpose = ? AND used = 0
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user_id, purpose),
+            ).fetchone()
+            if not row or row["expires_at"] < now:
+                return False
+            if not check_password_hash(row["code_hash"], code.strip()):
+                return False
+            conn.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (row["id"],))
+            return True
+
+    # --- Per-User Settings ---
+    def get_setting(self, user_id: int, key: str, default: str = "") -> str:
+        with self._conn() as conn:
+            row = conn.execute("SELECT value FROM user_settings WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
+            return row["value"] if row else default
+
+    def set_setting(self, user_id: int, key: str, value: str):
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO user_settings (user_id, key, value) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value",
+                (user_id, key, str(value)),
+            )
+
+    # --- Activity Logs (Scoped per User, or Global for Admin) ---
+    def log_event(self, event: str, detail: str = "", level: str = "INFO", user_id: int = 0):
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO activity_logs (user_id, level, event, detail, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, level, event, detail[:1000], time.time()),
+            )
+
+    def recent_logs(self, user_id: Optional[int] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            if user_id is not None:
+                rows = conn.execute(
+                    "SELECT id, user_id, level, event, detail, created_at FROM activity_logs "
+                    "WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                    (user_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, user_id, level, event, detail, created_at FROM activity_logs "
+                    "ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
             return [dict(r) for r in rows]
 
-    def add_template(self, name: str, creator: str, yt_prefix: str, yt_desc: str, ig_cap: str, hashtags: str) -> int:
+    # --- Per-User Templates ---
+    def list_templates(self, user_id: int) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM caption_templates WHERE user_id = ? ORDER BY id DESC", (user_id,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_template(self, user_id: int, name: str, creator: str, yt_prefix: str,
+                     yt_desc: str, ig_cap: str, hashtags: str) -> int:
         with self._conn() as conn:
             cur = conn.execute(
-                "INSERT INTO caption_templates (name, creator, yt_title_prefix, yt_description, ig_caption, hashtags) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (name, creator, yt_prefix, yt_desc, ig_cap, hashtags),
+                "INSERT INTO caption_templates (user_id, name, creator, yt_title_prefix, yt_description, ig_caption, hashtags) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (user_id, name, creator, yt_prefix, yt_desc, ig_cap, hashtags),
             )
             return int(cur.lastrowid)
 
-    def delete_template(self, tpl_id: int):
+    def delete_template(self, user_id: int, tpl_id: int):
         with self._conn() as conn:
-            conn.execute("DELETE FROM caption_templates WHERE id = ?", (tpl_id,))
+            conn.execute("DELETE FROM caption_templates WHERE id = ? AND user_id = ?", (tpl_id, user_id))
 
-    # --- Jobs ---
-    def is_source_processed(self, source_key: str) -> bool:
+    # --- Per-User Jobs ---
+    def is_source_processed(self, user_id: int, source_key: str) -> bool:
         with self._conn() as conn:
-            row = conn.execute("SELECT status FROM jobs WHERE source_key = ?", (source_key,)).fetchone()
+            row = conn.execute(
+                "SELECT status FROM jobs WHERE user_id = ? AND source_key = ?", (user_id, source_key)
+            ).fetchone()
             return row is not None and row["status"] in ("queued", "scheduled", "running", "done")
 
     def create_job(self, job: Dict[str, Any]):
@@ -171,12 +318,13 @@ class Database:
             conn.execute(
                 """
                 INSERT INTO jobs (
-                    job_id, source_key, title, yt_description, ig_caption, tags_json, platforms_json,
+                    job_id, user_id, source_key, title, yt_description, ig_caption, tags_json, platforms_json,
                     privacy, source_type, source_ref, status, scheduled_for, max_retries, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     job["job_id"],
+                    int(job["user_id"]),
                     job["source_key"],
                     job["title"],
                     job.get("yt_description", ""),
@@ -199,28 +347,39 @@ class Database:
             return
         fields["updated_at"] = time.time()
         cols = ", ".join(f"{k} = ?" for k in fields)
-        vals = list(fields.values()) + [job_id]
         with self._conn() as conn:
-            conn.execute(f"UPDATE jobs SET {cols} WHERE job_id = ?", vals)
+            conn.execute(f"UPDATE jobs SET {cols} WHERE job_id = ?", list(fields.values()) + [job_id])
 
-    def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+    def get_job(self, job_id: str, user_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
         with self._conn() as conn:
-            row = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            if user_id is not None:
+                row = conn.execute("SELECT * FROM jobs WHERE job_id = ? AND user_id = ?", (job_id, user_id)).fetchone()
+            else:
+                row = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
             return dict(row) if row else None
 
-    def delete_job(self, job_id: str):
+    def delete_job(self, job_id: str, user_id: Optional[int] = None):
         with self._conn() as conn:
-            conn.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
-
-    def list_jobs(self, status_filter: str = "", limit: int = 50) -> List[Dict[str, Any]]:
-        with self._conn() as conn:
-            if status_filter and status_filter != "all":
-                rows = conn.execute(
-                    "SELECT * FROM jobs WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                    (status_filter, limit),
-                ).fetchall()
+            if user_id is not None:
+                conn.execute("DELETE FROM jobs WHERE job_id = ? AND user_id = ?", (job_id, user_id))
             else:
-                rows = conn.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+                conn.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
+
+    def list_jobs(self, user_id: Optional[int] = None, status_filter: str = "", limit: int = 50) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            clauses, params = [], []
+            if user_id is not None:
+                clauses.append("j.user_id = ?")
+                params.append(user_id)
+            if status_filter and status_filter != "all":
+                clauses.append("j.status = ?")
+                params.append(status_filter)
+            where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            rows = conn.execute(
+                f"SELECT j.*, u.email AS user_email FROM jobs j LEFT JOIN users u ON j.user_id = u.id "
+                f"{where} ORDER BY j.created_at DESC LIMIT ?",
+                params + [limit],
+            ).fetchall()
             out = []
             for r in rows:
                 d = dict(r)
@@ -230,26 +389,31 @@ class Database:
             return out
 
     def due_scheduled_jobs(self) -> List[Dict[str, Any]]:
-        now = time.time()
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM jobs WHERE status = 'scheduled' AND scheduled_for <= ? ORDER BY scheduled_for ASC",
-                (now,),
+                (time.time(),),
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def stats(self) -> Dict[str, Any]:
+    def stats(self, user_id: Optional[int] = None) -> Dict[str, Any]:
         since_24h = time.time() - 86400
         with self._conn() as conn:
-            total = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
-            done = conn.execute("SELECT COUNT(*) FROM jobs WHERE status = 'done'").fetchone()[0]
-            failed = conn.execute("SELECT COUNT(*) FROM jobs WHERE status = 'failed'").fetchone()[0]
-            active = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','scheduled','running')").fetchone()[0]
-            today_done = conn.execute(
-                "SELECT COUNT(*) FROM jobs WHERE status = 'done' AND updated_at >= ?", (since_24h,)
-            ).fetchone()[0]
+            if user_id is not None:
+                total = conn.execute("SELECT COUNT(*) FROM jobs WHERE user_id=?", (user_id,)).fetchone()[0]
+                done = conn.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='done'", (user_id,)).fetchone()[0]
+                failed = conn.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='failed'", (user_id,)).fetchone()[0]
+                active = conn.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status IN ('queued','scheduled','running')", (user_id,)).fetchone()[0]
+                today_done = conn.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status='done' AND updated_at>=?", (user_id, since_24h)).fetchone()[0]
+            else:
+                total = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+                done = conn.execute("SELECT COUNT(*) FROM jobs WHERE status='done'").fetchone()[0]
+                failed = conn.execute("SELECT COUNT(*) FROM jobs WHERE status='failed'").fetchone()[0]
+                active = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','scheduled','running')").fetchone()[0]
+                today_done = conn.execute("SELECT COUNT(*) FROM jobs WHERE status='done' AND updated_at>=?", (since_24h,)).fetchone()[0]
+            total_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            verified_users = conn.execute("SELECT COUNT(*) FROM users WHERE is_verified=1").fetchone()[0]
         finished = done + failed
-        rate = round((done / finished) * 100, 1) if finished else 100.0
         return {
             "total": total,
             "done": done,
@@ -257,5 +421,7 @@ class Database:
             "active": active,
             "today_done": today_done,
             "daily_goal": 6,
-            "success_rate": rate,
+            "success_rate": round((done / finished) * 100, 1) if finished else 100.0,
+            "total_users": total_users,
+            "verified_users": verified_users,
         }

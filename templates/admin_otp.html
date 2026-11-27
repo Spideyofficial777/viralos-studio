@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Admin OTP Gate · ViralOS Studio{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto mt-8 rounded-3xl glass border border-rose-500/30 p-7 shadow-2xl shadow-rose-950/40 space-y-6">
+  <div class="text-center space-y-2">
+    <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">Protected Admin Access · 2FA OTP</span>
+    <h2 class="text-xl font-extrabold text-white">Admin Panel Verification</h2>
+    <p class="text-xs text-slate-400">
+      A 6-digit security OTP has been sent via <b>MailSetu</b> to the Default Admin Email:
+      <span class="text-amber-300 font-mono font-semibold">{{ masked_admin_email }}</span>
+    </p>
+  </div>
+
+  {% if error %}
+  <div class="p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-medium">{{ error }}</div>
+  {% endif %}
+
+  <form method="POST" class="space-y-4">
+    <div>
+      <label class="block text-xs font-semibold text-slate-300 mb-1.5 text-center">Enter 6-Digit Admin OTP</label>
+      <input name="otp" type="text" required maxlength="6" pattern="[0-9]{6}" placeholder="000000"
+        class="w-full px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] rounded-2xl bg-slate-950 border border-rose-500/40 text-amber-300 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20" />
+    </div>
+    <button type="submit"
+      class="w-full py-3 text-xs font-extrabold rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 hover:brightness-110 text-white shadow-lg shadow-rose-600/30 transition">
+      Verify OTP &amp; Open Admin Dashboard
+    </button>
+  </form>
+
+  <div class="flex items-center justify-between text-xs pt-1">
+    <a href="{{ url_for('index') }}" class="text-slate-400 hover:text-white">← Back to Dashboard</a>
+    <a href="{{ url_for('admin_otp_page') }}" class="text-violet-400 font-semibold hover:underline">Resend Admin OTP</a>
+  </div>
+</div>
+{% endblock %}

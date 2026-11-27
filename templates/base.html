@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{% block title %}ViralOS Studio · Auto-Uploader Pro{% endblock %}</title>
+  <title>{% block title %}ViralOS Studio · Pro v3{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -11,11 +11,7 @@
   <script>
     tailwind.config = {
       darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
-        }
-      }
+      theme: { extend: { fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] } } }
     };
   </script>
   <style>
@@ -24,51 +20,69 @@
         radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
         radial-gradient(circle at 88% 8%, rgba(236, 72, 153, 0.12), transparent 34%);
     }
-    .glass {
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(14px);
-    }
+    .glass { background: rgba(15, 23, 42, 0.74); backdrop-filter: blur(14px); }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-violet-500/30">
-  <!-- Top Bar -->
   <header class="sticky top-0 z-30 border-b border-slate-800/80 glass">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+      <a href="/" class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-extrabold text-sm text-white shadow-lg shadow-violet-500/30 ring-1 ring-white/15">
           VO
         </div>
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base font-extrabold tracking-tight text-white">ViralOS Studio</h1>
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Pro v2</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Pro v3</span>
           </div>
-          <p class="text-[11px] text-slate-400">YouTube Shorts · Instagram Reels · Drive Sync · MailSetu</p>
+          <p class="text-[11px] text-slate-400">Multi-User Shorts &amp; Reels Studio · MailSetu</p>
         </div>
-      </div>
+      </a>
 
-      <!-- Secret Lock Control -->
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <div class="relative flex-1 sm:w-56">
-          <span id="lockDot" class="w-2 h-2 rounded-full bg-amber-400 absolute left-3 top-1/2 -translate-y-1/2"></span>
-          <input id="apiSecret" type="password" placeholder="Enter X-API-Secret"
-            class="w-full pl-7 pr-3 py-1.5 text-xs rounded-xl bg-slate-900/90 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition" />
-        </div>
-        <button onclick="saveSecret()"
-          class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-md shadow-violet-600/25 transition">
-          Unlock
-        </button>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        {% if g.user %}
+          <div class="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span class="font-semibold text-white">{{ g.user.name }}</span>
+            <span class="text-slate-400 hidden sm:inline">({{ g.user.email }})</span>
+          </div>
+
+          {% if g.user.role == 'admin' %}
+          <a href="{{ url_for('admin_otp_page') }}"
+            class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 hover:brightness-110 text-white shadow-lg shadow-rose-500/25 transition">
+            Admin Dashboard
+          </a>
+          {% endif %}
+
+          <a href="{{ url_for('logout') }}"
+            class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Logout
+          </a>
+        {% else %}
+          <a href="{{ url_for('login_page') }}" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700">Login</a>
+          <a href="{{ url_for('register_page') }}" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white">Register</a>
+        {% endif %}
       </div>
     </div>
   </header>
 
   <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="space-y-2">
+          {% for cat, msg in messages %}
+            <div class="px-4 py-3 rounded-2xl text-xs font-semibold border {{ 'bg-emerald-950/80 border-emerald-700 text-emerald-200' if cat == 'success' else 'bg-rose-950/80 border-rose-700 text-rose-200' }}">
+              {{ msg }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
     {% block content %}{% endblock %}
   </main>
 
-  <!-- Toast -->
   <div id="toast" class="fixed bottom-4 right-4 hidden max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50"></div>
-
   {% block scripts %}{% endblock %}
 </body>
 </html>

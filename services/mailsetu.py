@@ -1,4 +1,4 @@
-"""MailSetu REST API v1 client (single send + daily digest summary)."""
+"""MailSetu REST API v1 client: upload alerts, email verification codes, Admin OTP, and daily digest."""
 import html as html_lib
 import logging
 import os
@@ -22,12 +22,13 @@ class MailSetuClient:
 
     @property
     def configured(self) -> bool:
-        return bool(self.api_key and self.sender and self.default_to)
+        return bool(self.api_key and self.sender)
 
     def send(self, subject: str, text_body: str, html_body: str,
              recipients: Optional[List[str]] = None) -> Optional[Dict]:
         to_list = recipients or [e.strip() for e in self.default_to.split(",") if e.strip()]
         if not (self.api_key and self.sender and to_list):
+            log.info("[MailSetu offline/unconfigured] Would send '%s' to %s", subject, to_list)
             return None
         payload = {
             "smtp_id": self.smtp_id,
@@ -49,7 +50,37 @@ class MailSetuClient:
             log.warning("MailSetu error: %s", exc)
             return {"error": str(exc)}
 
-    def notify_upload_success(self, job_id: str, title: str, yt_url: str, ig_id: str):
+    def send_email_verification(self, email: str, name: str, code: str):
+        safe_name = html_lib.escape(name)
+        return self.send(
+            subject="Verify your ViralOS Studio account",
+            text_body=f"Hi {name},\n\nYour ViralOS Studio email verification code is: {code}\nThis code expires in 15 minutes.",
+            html_body=(
+                f"<div style='font-family:sans-serif;padding:24px;background:#0f172a;color:#f8fafc;border-radius:16px'>"
+                f"<h2 style='color:#a78bfa;margin-top:0'>Verify Your Email</h2>"
+                f"<p>Hi <b>{safe_name}</b>, use this 6-digit code to activate your ViralOS Studio account:</p>"
+                f"<div style='font-size:32px;letter-spacing:8px;font-weight:800;color:#34d399;padding:12px 0'>{code}</div>"
+                f"<p style='color:#94a3b8;font-size:12px'>Expires in 15 minutes. If you didn't sign up, ignore this email.</p></div>"
+            ),
+            recipients=[email],
+        )
+
+    def send_admin_otp(self, admin_email: str, admin_name: str, code: str):
+        safe_name = html_lib.escape(admin_name)
+        return self.send(
+            subject="ViralOS Admin Panel OTP Code",
+            text_body=f"Admin Login Alert for {admin_name}.\nYour 6-digit Admin Panel OTP is: {code}\nExpires in 5 minutes.",
+            html_body=(
+                f"<div style='font-family:sans-serif;padding:24px;background:#0f172a;color:#f8fafc;border-radius:16px;border:1px solid #7c3aed'>"
+                f"<h2 style='color:#f472b6;margin-top:0'>Admin Panel Security OTP</h2>"
+                f"<p>Admin <b>{safe_name}</b> requested access to the ViralOS Admin Dashboard.</p>"
+                f"<div style='font-size:34px;letter-spacing:8px;font-weight:800;color:#a78bfa;padding:12px 0'>{code}</div>"
+                f"<p style='color:#94a3b8;font-size:12px'>Valid for 5 minutes only. Sent exclusively to the Default Admin Email.</p></div>"
+            ),
+            recipients=[admin_email],
+        )
+
+    def notify_upload_success(self, job_id: str, title: str, yt_url: str, ig_id: str, recipient: Optional[str] = None):
         safe_title = html_lib.escape(title)
         yt_html = f'<a href="{yt_url}">{yt_url}</a>' if yt_url else "Skipped"
         return self.send(
@@ -58,27 +89,26 @@ class MailSetuClient:
             html_body=(
                 f"<div style='font-family:sans-serif;padding:16px;background:#0f172a;color:#f8fafc;border-radius:12px'>"
                 f"<h2 style='color:#34d399;margin-top:0'>Clip Published Successfully</h2>"
-                f"<p><b>Title:</b> {safe_title}<br>"
-                f"<b>Job ID:</b> <code>{job_id}</code><br>"
-                f"<b>YouTube Shorts:</b> {yt_html}<br>"
-                f"<b>Instagram Reel ID:</b> {ig_id or 'Skipped'}</p></div>"
+                f"<p><b>Title:</b> {safe_title}<br><b>Job ID:</b> <code>{job_id}</code><br>"
+                f"<b>YouTube Shorts:</b> {yt_html}<br><b>Instagram Reel ID:</b> {ig_id or 'Skipped'}</p></div>"
             ),
+            recipients=[recipient] if recipient else None,
         )
 
-    def notify_upload_failure(self, job_id: str, title: str, error: str, retry_count: int, max_retries: int):
+    def notify_upload_failure(self, job_id: str, title: str, error: str, retry_count: int, max_retries: int, recipient: Optional[str] = None):
         return self.send(
             subject=f"[Upload Failed] {title}",
             text_body=f"Failed: {title} (Job {job_id}, attempt {retry_count}/{max_retries})\nError: {error}",
             html_body=(
                 f"<div style='font-family:sans-serif;padding:16px;background:#1f1215;color:#fecdd3;border-radius:12px'>"
                 f"<h2 style='color:#fb7185;margin-top:0'>Clip Upload Failed</h2>"
-                f"<p><b>Title:</b> {html_lib.escape(title)}<br>"
-                f"<b>Attempt:</b> {retry_count}/{max_retries}<br>"
+                f"<p><b>Title:</b> {html_lib.escape(title)}<br><b>Attempt:</b> {retry_count}/{max_retries}<br>"
                 f"<b>Error:</b> <code>{html_lib.escape(error)}</code></p></div>"
             ),
+            recipients=[recipient] if recipient else None,
         )
 
-    def send_daily_digest(self, stats: Dict, recent_jobs: List[Dict]):
+    def send_daily_digest(self, stats: Dict, recent_jobs: List[Dict], recipient: Optional[str] = None):
         rows_html = "".join(
             f"<tr><td style='padding:6px 8px;border-bottom:1px solid #334155'>{html_lib.escape(j['title'])}</td>"
             f"<td style='padding:6px 8px;border-bottom:1px solid #334155'>{j['status']}</td>"
@@ -95,4 +125,5 @@ class MailSetuClient:
                 f"Total Published: <b>{stats['done']}</b> · Success Rate: <b>{stats['success_rate']}%</b></p>"
                 f"<table style='width:100%;border-collapse:collapse;font-size:13px'>{rows_html}</table></div>"
             ),
+            recipients=[recipient] if recipient else None,
         )

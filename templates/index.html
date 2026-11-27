@@ -176,7 +176,7 @@
     </div>
   </div>
   <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-    <div class="col-span-full py-10 text-center text-slate-500">Unlock with X-API-Secret above to view upload jobs.</div>
+    <div class="col-span-full py-10 text-center text-slate-500">Loading your upload jobs...</div>
   </div>
 </section>
 
@@ -252,7 +252,7 @@
     </div>
     <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-violet-300 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
   -H "Content-Type: application/json" \
-  -H "X-API-Secret: YOUR_SECRET_CODE" \
+  -H "X-API-Secret: {{ user.api_secret }}" \
   -d '{
     "drive_file_id": "DRIVE_MP4_ID",
     "yt_title": "Viral GTA 6 Clip #shorts",
@@ -268,19 +268,10 @@
 <script>
   let inputMode = 'file';
   let cachedTemplates = [];
-  const secretEl = document.getElementById('apiSecret');
-  const lockDot = document.getElementById('lockDot');
-
-  function safeStorageGet(k) { try { return window.localStorage.getItem(k); } catch { return null; } }
-  function safeStorageSet(k, v) { try { window.localStorage.setItem(k, v); } catch {} }
-  function sec() { return secretEl ? secretEl.value.trim() : ''; }
-  function hdrs() { return { 'X-API-Secret': sec() }; }
-
-  const savedKey = safeStorageGet('vo_secret');
-  if (savedKey) {
-    secretEl.value = savedKey;
-    setTimeout(refreshAll, 150);
-  }
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+  function sec() { return USER_API_SECRET; }
+  function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
+  setTimeout(refreshAll, 100);
 
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
@@ -328,10 +319,10 @@
     if (!sec()) return;
     const ok = await loadStats();
     if (ok) {
-      lockDot.className = 'w-2 h-2 rounded-full bg-emerald-400 absolute left-3 top-1/2 -translate-y-1/2';
+      
       await Promise.all([loadJobs('all'), loadTemplates(), loadLogs()]);
     } else {
-      lockDot.className = 'w-2 h-2 rounded-full bg-rose-500 absolute left-3 top-1/2 -translate-y-1/2';
+      
     }
   }
 
