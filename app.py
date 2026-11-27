@@ -823,6 +823,92 @@ def api_run_job_now(job_id: str):
     return jsonify({"status": "queued", "job_id": job_id})
 
 
+@app.route("/api/jobs/<job_id>/reschedule", methods=["POST"])
+@require_api_user
+def api_reschedule_job(job_id: str):
+    uid = g.api_user["id"]
+    job = db.get_job(job_id, user_id=uid)
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    d = request.get_json(silent=True) or {}
+    sched_iso = (d.get("scheduled_for_iso") or "").strip()
+    if not sched_iso:
+        return jsonify({"error": "Provide a valid schedule date & time."}), 400
+    sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp()
+    if sched_ts <= time.time():
+        db.update_job(job_id, status="queued", scheduled_for=0, error="")
+        spawn_job(job_id)
+        return jsonify({"status": "queued", "job_id": job_id})
+    db.update_job(job_id, status="scheduled", scheduled_for=sched_ts, error="")
+    db.log_event("job.rescheduled", f"Rescheduled {job_id} to {sched_iso}", user_id=uid)
+    return jsonify({"status": "scheduled", "job_id": job_id, "scheduled_for": sched_ts})
+
+
+@app.route("/api/jobs/retry-failed", methods=["POST"])
+@require_api_user
+def api_retry_all_failed():
+    uid = g.api_user["id"]
+    failed = db.list_jobs(user_id=uid, status_filter="failed", limit=50)
+    count = 0
+    for j in failed:
+        db.update_job(j["job_id"], status="queued", retry_count=0, error="", scheduled_for=0)
+        spawn_job(j["job_id"])
+        count += 1
+    if count:
+        db.log_event("job.retry_all", f"Requeued {count} failed job(s)", user_id=uid)
+    return jsonify({"status": "ok", "requeued": count})
+
+
+@app.route("/api/drive/files", methods=["GET"])
+@require_api_user
+def api_list_drive_files():
+    uid = g.api_user["id"]
+    folder_id = user_drive_folder(uid)
+    user_up = get_user_uploaders(uid)
+    if not folder_id:
+        return jsonify({"error": "Set your Google Drive Folder ID in Integrations first."}), 400
+    if not user_up.drive_ready:
+        return jsonify({"error": "Connect your Google Drive account in Integrations first."}), 400
+    try:
+        raw = user_up.list_drive_files(folder_id)
+        by_stem = {}
+        for f in raw:
+            by_stem.setdefault(Path(f["name"]).stem, {})[Path(f["name"]).suffix.lower()] = f
+        items = []
+        for stem, grp in by_stem.items():
+            mp4 = grp.get(".mp4")
+            if not mp4:
+                continue
+            items.append({
+                "id": mp4["id"],
+                "name": mp4["name"],
+                "title_guess": stem.replace("_", " ").title(),
+                "json_id": grp[".json"]["id"] if ".json" in grp else "",
+                "already_uploaded": db.is_source_processed(uid, f"drive:{mp4['id']}"),
+            })
+        items.sort(key=lambda x: (x["already_uploaded"], x["name"]))
+        return jsonify({"files": items})
+    except Exception as exc:
+        return jsonify({"error": f"Could not list Drive files: {exc}"}), 502
+
+
+@app.route("/api/drive/meta/<file_id>", methods=["GET"])
+@require_api_user
+def api_read_drive_meta(file_id: str):
+    uid = g.api_user["id"]
+    user_up = get_user_uploaders(uid)
+    if not user_up.drive_ready:
+        return jsonify({"error": "Google Drive not connected."}), 400
+    tmp = DATA_DIR / f"meta_{secrets.token_hex(6)}.json"
+    try:
+        user_up.download_from_drive(file_id, tmp)
+        return jsonify(json.loads(tmp.read_text(encoding="utf-8")))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 @app.route("/api/jobs/<job_id>", methods=["DELETE"])
 @require_api_user
 def api_delete_job(job_id: str):
