@@ -10,6 +10,8 @@ import time
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlencode
+import requests
 from typing import Dict, List, Optional
 
 from flask import (
@@ -141,8 +143,11 @@ def user_max_retries(uid: int) -> int:
 
 def get_user_creds(uid: int) -> Dict[str, str]:
     keys = (
+        "yt_client_id", "yt_client_secret", "yt_refresh_token", "yt_connected_email",
+        "drive_client_id", "drive_client_secret", "drive_refresh_token", "drive_connected_email",
         "google_client_id", "google_client_secret", "google_refresh_token",
-        "ig_user_id", "meta_access_token",
+        "ig_user_id", "meta_access_token", "meta_graph_version",
+        "mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to",
     )
     return {k: db.get_setting(uid, k, "") for k in keys}
 
@@ -150,6 +155,27 @@ def get_user_creds(uid: int) -> Dict[str, str]:
 def get_user_uploaders(uid: int) -> CloudUploaders:
     is_super = (uid == default_admin["id"])
     return CloudUploaders(creds=get_user_creds(uid), allow_env_fallback=is_super)
+
+
+def get_user_mailsetu(uid: int) -> MailSetuClient:
+    c = get_user_creds(uid)
+    overrides = {
+        k: c[k] for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to")
+        if c.get(k)
+    }
+    return MailSetuClient(overrides=overrides) if overrides else mailsetu
+
+
+def user_public_base_url(uid: int) -> str:
+    custom = db.get_setting(uid, "public_base_url", "").strip().rstrip("/")
+    return custom or PUBLIC_BASE_URL or "https://viralos.apps.bot-hosting.cloud"
+
+
+def user_daily_goal(uid: int) -> int:
+    try:
+        return max(1, min(50, int(db.get_setting(uid, "daily_goal", "6") or 6)))
+    except ValueError:
+        return 6
 
 
 # --- Core Background Upload Worker ---
@@ -199,13 +225,12 @@ def execute_job(job_id: str):
             db.log_event("youtube.uploaded", f"{yt_title} -> {yt_url}", user_id=uid)
 
         if "instagram" in platforms and not ig_id:
-            if not PUBLIC_BASE_URL:
-                raise RuntimeError("PUBLIC_BASE_URL must be set for Instagram Reels upload.")
-            ig_id = user_up.upload_instagram_reels(f"{PUBLIC_BASE_URL}/media/{token}.mp4", ig_cap)
+            base_url = user_public_base_url(uid)
+            ig_id = user_up.upload_instagram_reels(f"{base_url}/media/{token}.mp4", ig_cap)
             db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
-        mailsetu.notify_upload_success(job_id, yt_title, yt_url, ig_id, recipient=owner_email)
+        get_user_mailsetu(uid).notify_upload_success(job_id, yt_title, yt_url, ig_id, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     except Exception as exc:
         err_msg = str(exc)
         retries = int(job.get("retry_count") or 0) + 1
@@ -220,7 +245,7 @@ def execute_job(job_id: str):
             )
         else:
             db.update_job(job_id, status="failed", retry_count=retries, youtube_url=yt_url, instagram_id=ig_id, error=err_msg)
-            mailsetu.notify_upload_failure(job_id, yt_title, err_msg, retries, max_r, recipient=owner_email)
+            get_user_mailsetu(uid).notify_upload_failure(job_id, yt_title, err_msg, retries, max_r, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     finally:
         media_path.unlink(missing_ok=True)
 
@@ -232,7 +257,7 @@ def spawn_job(job_id: str):
 def scan_drive_folder_for_user(uid: int) -> List[str]:
     user_up = get_user_uploaders(uid)
     folder_id = user_drive_folder(uid)
-    if not folder_id or not user_up.youtube_ready:
+    if not folder_id or not user_up.drive_ready:
         return []
     files = user_up.list_drive_files(folder_id)
     by_stem = {}
@@ -390,16 +415,128 @@ def dashboard():
     status = {
         "youtube": user_up.youtube_ready,
         "instagram": user_up.instagram_ready,
-        "drive": bool(user_drive_folder(uid) and user_up.youtube_ready),
-        "mailsetu": mailsetu.configured,
+        "drive": bool(user_drive_folder(uid) and user_up.drive_ready),
+        "mailsetu": get_user_mailsetu(uid).configured,
         "auto_poll": user_auto_poll(uid),
         "poll_mins": max(1, user_poll_sec(uid) // 60),
         "drive_folder_id": user_drive_folder(uid),
         "max_retries": user_max_retries(uid),
+        "daily_goal": user_daily_goal(uid),
         "default_privacy": db.get_setting(uid, "default_privacy", "public"),
-        "public_base_url": PUBLIC_BASE_URL or request.host_url.rstrip("/"),
+        "public_base_url": user_public_base_url(uid),
     }
     return render_template("index.html", user=g.user, status=status)
+
+
+# ======================== DEDICATED INTEGRATIONS & DUAL GOOGLE OAUTH (YT + DRIVE) ========================
+@app.route("/connections")
+@require_login
+def connections_page():
+    uid = g.user["id"]
+    user_up = get_user_uploaders(uid)
+    user_ms = get_user_mailsetu(uid)
+    base_url = user_public_base_url(uid)
+    status = {
+        "youtube": user_up.youtube_ready,
+        "drive": user_up.drive_ready,
+        "instagram": user_up.instagram_ready,
+        "mailsetu": user_ms.configured,
+        "yt_email": db.get_setting(uid, "yt_connected_email", ""),
+        "drive_email": db.get_setting(uid, "drive_connected_email", ""),
+        "yt_redirect_uri": f"{base_url}/oauth/google/callback/youtube",
+        "drive_redirect_uri": f"{base_url}/oauth/google/callback/drive",
+    }
+    return render_template("connections.html", user=g.user, status=status)
+
+
+@app.route("/oauth/google/start/<service>")
+@require_login
+def google_oauth_start(service: str):
+    if service not in ("youtube", "drive"):
+        abort(404)
+    uid = g.user["id"]
+    up = get_user_uploaders(uid)
+    client_id = up.yt_client_id if service == "youtube" else up.drive_client_id
+    client_secret = up.yt_client_secret if service == "youtube" else up.drive_client_secret
+    if not (client_id and client_secret):
+        flash(f"Enter and save your Google OAuth Client ID & Secret for {service.title()} first.", "error")
+        return redirect(url_for("connections_page"))
+    state = secrets.token_urlsafe(24)
+    session[f"google_oauth_state_{service}"] = state
+    redirect_uri = f"{user_public_base_url(uid)}/oauth/google/callback/{service}"
+    scope = (
+        "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/userinfo.email"
+        if service == "youtube"
+        else "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email"
+    )
+    params = urlencode({
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": scope,
+        "access_type": "offline",
+        "prompt": "select_account consent",
+        "include_granted_scopes": "true",
+        "state": state,
+    })
+    return redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+
+
+@app.route("/oauth/google/callback/<service>")
+@require_login
+def google_oauth_callback(service: str):
+    if service not in ("youtube", "drive"):
+        abort(404)
+    uid = g.user["id"]
+    if request.args.get("error"):
+        flash(f"Google {service.title()} sign-in cancelled or failed: {request.args.get('error')}", "error")
+        return redirect(url_for("connections_page"))
+    expected = session.pop(f"google_oauth_state_{service}", None)
+    if not expected or request.args.get("state") != expected:
+        flash(f"Invalid OAuth state for {service.title()}. Please try connecting again.", "error")
+        return redirect(url_for("connections_page"))
+    code = (request.args.get("code") or "").strip()
+    up = get_user_uploaders(uid)
+    client_id = up.yt_client_id if service == "youtube" else up.drive_client_id
+    client_secret = up.yt_client_secret if service == "youtube" else up.drive_client_secret
+    redirect_uri = f"{user_public_base_url(uid)}/oauth/google/callback/{service}"
+    try:
+        tok_r = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=25,
+        )
+        tok_data = tok_r.json()
+        if not tok_r.ok or tok_data.get("error"):
+            err = tok_data.get("error_description") or tok_data.get("error") or tok_r.text[:180]
+            flash(f"Google {service.title()} token exchange failed: {err}", "error")
+            return redirect(url_for("connections_page"))
+        refresh_token = tok_data.get("refresh_token") or ""
+        if refresh_token:
+            db.set_setting(uid, "yt_refresh_token" if service == "youtube" else "drive_refresh_token", refresh_token)
+        access_token = tok_data.get("access_token") or ""
+        connected_email = ""
+        if access_token:
+            ui_r = requests.get(
+                "https://www.googleapis.com/oauth2/v2/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=15,
+            )
+            if ui_r.ok:
+                connected_email = ui_r.json().get("email", "")
+                if connected_email:
+                    db.set_setting(uid, "yt_connected_email" if service == "youtube" else "drive_connected_email", connected_email)
+        db.log_event(f"oauth.{service}_connected", f"Connected {service.title()} Google account {connected_email or 'OK'}", user_id=uid)
+        flash(f"{service.title()} account connected via {connected_email or 'Google OAuth'}!", "success")
+    except Exception as exc:
+        flash(f"Google {service.title()} OAuth error: {exc}", "error")
+    return redirect(url_for("connections_page"))
 
 
 # ======================== ADMIN OTP + ADMIN PANEL (NON-PUBLIC!) ========================
@@ -527,7 +664,10 @@ def serve_thumb(filename: str):
 @app.route("/api/stats", methods=["GET"])
 @require_api_user
 def api_stats():
-    return jsonify(db.stats(user_id=g.api_user["id"]))
+    uid = g.api_user["id"]
+    st = db.stats(user_id=uid)
+    st["daily_goal"] = user_daily_goal(uid)
+    return jsonify(st)
 
 
 @app.route("/api/jobs", methods=["GET"])
@@ -627,8 +767,8 @@ def api_sync_drive():
     if not folder_id:
         return jsonify({"error": "Google Drive Folder ID is not set. Add it in Settings & Drive tab first."}), 400
     user_up = get_user_uploaders(uid)
-    if not user_up.youtube_ready:
-        return jsonify({"error": "Connect your YouTube & Google Drive credentials in the Connect Accounts tab first."}), 400
+    if not user_up.drive_ready:
+        return jsonify({"error": "Connect your Google Drive account in the Integrations page first."}), 400
     try:
         queued = scan_drive_folder_for_user(uid)
         return jsonify({"status": "ok", "queued_jobs": queued})
@@ -640,11 +780,14 @@ def api_sync_drive():
 @app.route("/api/test-email", methods=["POST"])
 @require_api_user
 def api_test_email():
-    res = mailsetu.send(
+    uid = g.api_user["id"]
+    ms = get_user_mailsetu(uid)
+    target = db.get_setting(uid, "notify_email_to", "").strip() or g.api_user["email"]
+    res = ms.send(
         subject="MailSetu Connected — ViralOS Studio",
         text_body=f"Hi {g.api_user['name']}, your ViralOS Studio workspace is connected to MailSetu!",
         html_body=f"<p>Hi <b>{g.api_user['name']}</b>, your <b>ViralOS Studio</b> workspace is connected to <b>MailSetu</b>!</p>",
-        recipients=[g.api_user["email"]],
+        recipients=[target],
     )
     if res is None:
         return jsonify({"error": "Configure MAILSETU_API_KEY and MAILSETU_FROM in server environment."}), 400
@@ -659,7 +802,11 @@ def api_test_email():
 @require_api_user
 def api_digest():
     uid = g.api_user["id"]
-    res = mailsetu.send_daily_digest(db.stats(uid), db.list_jobs(uid, limit=10), recipient=g.api_user["email"])
+    ms = get_user_mailsetu(uid)
+    target = db.get_setting(uid, "notify_email_to", "").strip() or g.api_user["email"]
+    st = db.stats(uid)
+    st["daily_goal"] = user_daily_goal(uid)
+    res = ms.send_daily_digest(st, db.list_jobs(uid, limit=10), recipient=target)
     if res is None:
         return jsonify({"error": "MailSetu is not configured."}), 400
     if isinstance(res, dict) and res.get("error"):
@@ -705,7 +852,7 @@ def api_settings():
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "poll_interval_seconds", "max_retries", "default_privacy"):
+    for k in ("drive_folder_id", "auto_poll_drive", "poll_interval_seconds", "max_retries", "default_privacy", "public_base_url", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
@@ -717,15 +864,38 @@ def api_settings():
 def api_get_credentials():
     uid = g.api_user["id"]
     up = get_user_uploaders(uid)
+    ms = get_user_mailsetu(uid)
+    base_url = user_public_base_url(uid)
     return jsonify({
-        "google_client_id": up.google_client_id,
-        "has_google_secret": bool(up.google_client_secret),
-        "has_google_refresh": bool(up.google_refresh_token),
+        "yt_client_id": up.yt_client_id,
+        "has_yt_secret": bool(up.yt_client_secret),
+        "has_yt_refresh": bool(up.yt_refresh_token),
+        "yt_connected_email": db.get_setting(uid, "yt_connected_email", ""),
+        "yt_redirect_uri": f"{base_url}/oauth/google/callback/youtube",
+        "drive_client_id": db.get_setting(uid, "drive_client_id", ""),
+        "has_drive_secret": bool(db.get_setting(uid, "drive_client_secret", "")),
+        "has_drive_refresh": bool(up.drive_refresh_token),
+        "drive_connected_email": db.get_setting(uid, "drive_connected_email", ""),
+        "drive_redirect_uri": f"{base_url}/oauth/google/callback/drive",
         "drive_folder_id": user_drive_folder(uid),
         "ig_user_id": up.ig_user_id,
+        "meta_graph_version": up.meta_version,
         "has_meta_token": bool(up.meta_token),
+        "mailsetu_base_url": db.get_setting(uid, "mailsetu_base_url", ""),
+        "mailsetu_smtp_id": db.get_setting(uid, "mailsetu_smtp_id", str(ms.smtp_id)),
+        "mailsetu_from": db.get_setting(uid, "mailsetu_from", ""),
+        "notify_email_to": db.get_setting(uid, "notify_email_to", ""),
+        "has_mailsetu_key": bool(db.get_setting(uid, "mailsetu_api_key", "")),
         "youtube_ready": up.youtube_ready,
+        "drive_ready": up.drive_ready,
         "instagram_ready": up.instagram_ready,
+        "mailsetu_ready": ms.configured,
+        "public_base_url": base_url,
+        "poll_interval_seconds": user_poll_sec(uid),
+        "max_retries": user_max_retries(uid),
+        "daily_goal": user_daily_goal(uid),
+        "default_privacy": db.get_setting(uid, "default_privacy", "public"),
+        "auto_poll_drive": user_auto_poll(uid),
     })
 
 
@@ -735,20 +905,40 @@ def api_save_youtube_creds():
     uid = g.api_user["id"]
     d = request.get_json(silent=True) or {}
     if d.get("clear"):
-        for k in ("google_client_id", "google_client_secret", "google_refresh_token"):
+        for k in ("yt_client_id", "yt_client_secret", "yt_refresh_token", "yt_connected_email", "google_client_id", "google_client_secret", "google_refresh_token"):
             db.set_setting(uid, k, "")
-        db.log_event("creds.youtube_cleared", "Disconnected YouTube credentials", user_id=uid)
+        db.log_event("creds.youtube_cleared", "Disconnected YouTube account", user_id=uid)
         return jsonify({"status": "cleared"})
-    if "google_client_id" in d:
-        db.set_setting(uid, "google_client_id", (d.get("google_client_id") or "").strip())
-    if (d.get("google_client_secret") or "").strip():
-        db.set_setting(uid, "google_client_secret", d["google_client_secret"].strip())
-    if (d.get("google_refresh_token") or "").strip():
-        db.set_setting(uid, "google_refresh_token", d["google_refresh_token"].strip())
+    if "yt_client_id" in d:
+        db.set_setting(uid, "yt_client_id", (d.get("yt_client_id") or "").strip())
+    if (d.get("yt_client_secret") or "").strip():
+        db.set_setting(uid, "yt_client_secret", d["yt_client_secret"].strip())
+    if (d.get("yt_refresh_token") or "").strip():
+        db.set_setting(uid, "yt_refresh_token", d["yt_refresh_token"].strip())
+    db.log_event("creds.youtube_saved", "Updated personal YouTube credentials", user_id=uid)
+    return jsonify({"status": "saved", "youtube_ready": get_user_uploaders(uid).youtube_ready})
+
+
+@app.route("/api/credentials/drive", methods=["POST"])
+@require_api_user
+def api_save_drive_creds():
+    uid = g.api_user["id"]
+    d = request.get_json(silent=True) or {}
+    if d.get("clear"):
+        for k in ("drive_client_id", "drive_client_secret", "drive_refresh_token", "drive_connected_email"):
+            db.set_setting(uid, k, "")
+        db.log_event("creds.drive_cleared", "Disconnected Google Drive account", user_id=uid)
+        return jsonify({"status": "cleared"})
     if "drive_folder_id" in d:
         db.set_setting(uid, "drive_folder_id", (d.get("drive_folder_id") or "").strip())
-    db.log_event("creds.youtube_saved", "Updated personal YouTube/Drive credentials", user_id=uid)
-    return jsonify({"status": "saved", "youtube_ready": get_user_uploaders(uid).youtube_ready})
+    if "drive_client_id" in d:
+        db.set_setting(uid, "drive_client_id", (d.get("drive_client_id") or "").strip())
+    if (d.get("drive_client_secret") or "").strip():
+        db.set_setting(uid, "drive_client_secret", d["drive_client_secret"].strip())
+    if (d.get("drive_refresh_token") or "").strip():
+        db.set_setting(uid, "drive_refresh_token", d["drive_refresh_token"].strip())
+    db.log_event("creds.drive_saved", "Updated personal Google Drive credentials", user_id=uid)
+    return jsonify({"status": "saved", "drive_ready": get_user_uploaders(uid).drive_ready})
 
 
 @app.route("/api/credentials/instagram", methods=["POST"])
@@ -757,7 +947,7 @@ def api_save_instagram_creds():
     uid = g.api_user["id"]
     d = request.get_json(silent=True) or {}
     if d.get("clear"):
-        for k in ("ig_user_id", "meta_access_token"):
+        for k in ("ig_user_id", "meta_access_token", "meta_graph_version"):
             db.set_setting(uid, k, "")
         db.log_event("creds.instagram_cleared", "Disconnected Instagram credentials", user_id=uid)
         return jsonify({"status": "cleared"})
@@ -765,8 +955,29 @@ def api_save_instagram_creds():
         db.set_setting(uid, "ig_user_id", (d.get("ig_user_id") or "").strip())
     if (d.get("meta_access_token") or "").strip():
         db.set_setting(uid, "meta_access_token", d["meta_access_token"].strip())
+    if "meta_graph_version" in d:
+        db.set_setting(uid, "meta_graph_version", (d.get("meta_graph_version") or "v21.0").strip())
     db.log_event("creds.instagram_saved", "Updated personal Instagram credentials", user_id=uid)
     return jsonify({"status": "saved", "instagram_ready": get_user_uploaders(uid).instagram_ready})
+
+
+@app.route("/api/credentials/mailsetu", methods=["POST"])
+@require_api_user
+def api_save_mailsetu_creds():
+    uid = g.api_user["id"]
+    d = request.get_json(silent=True) or {}
+    if d.get("clear"):
+        for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
+            db.set_setting(uid, k, "")
+        db.log_event("creds.mailsetu_reset", "Reset MailSetu to server default", user_id=uid)
+        return jsonify({"status": "cleared"})
+    for k in ("mailsetu_base_url", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
+        if k in d:
+            db.set_setting(uid, k, (d.get(k) or "").strip())
+    if (d.get("mailsetu_api_key") or "").strip():
+        db.set_setting(uid, "mailsetu_api_key", d["mailsetu_api_key"].strip())
+    db.log_event("creds.mailsetu_saved", "Updated personal MailSetu credentials", user_id=uid)
+    return jsonify({"status": "saved", "mailsetu_ready": get_user_mailsetu(uid).configured})
 
 
 @app.route("/api/credentials/test-youtube", methods=["POST"])
@@ -775,8 +986,18 @@ def api_test_youtube():
     uid = g.api_user["id"]
     up = get_user_uploaders(uid)
     try:
-        res = up.verify_youtube(folder_id=user_drive_folder(uid))
-        return jsonify(res)
+        return jsonify(up.verify_youtube())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/credentials/test-drive", methods=["POST"])
+@require_api_user
+def api_test_drive():
+    uid = g.api_user["id"]
+    up = get_user_uploaders(uid)
+    try:
+        return jsonify(up.verify_drive(folder_id=user_drive_folder(uid)))
     except Exception as exc:
         return jsonify({"error": str(exc)}), 400
 

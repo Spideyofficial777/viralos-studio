@@ -1,4 +1,4 @@
-"""Per-user Google Drive, YouTube Shorts (Data API v3), and Instagram Reels (Graph API) uploaders."""
+"""Per-user isolated YouTube Shorts, separate Google Drive, and Instagram Reels uploaders."""
 import os
 import time
 from pathlib import Path
@@ -15,40 +15,80 @@ class CloudUploaders:
     def __init__(self, creds: Optional[Dict[str, str]] = None, allow_env_fallback: bool = True):
         c = creds or {}
         fb = allow_env_fallback
-        self.google_client_id = (c.get("google_client_id") or (os.getenv("GOOGLE_CLIENT_ID", "") if fb else "")).strip()
-        self.google_client_secret = (c.get("google_client_secret") or (os.getenv("GOOGLE_CLIENT_SECRET", "") if fb else "")).strip()
-        self.google_refresh_token = (c.get("google_refresh_token") or (os.getenv("GOOGLE_REFRESH_TOKEN", "") if fb else "")).strip()
+
+        # Account 1: YouTube Shorts (Google Account A)
+        self.yt_client_id = (
+            c.get("yt_client_id") or c.get("google_client_id") or (os.getenv("GOOGLE_CLIENT_ID", "") if fb else "")
+        ).strip()
+        self.yt_client_secret = (
+            c.get("yt_client_secret") or c.get("google_client_secret") or (os.getenv("GOOGLE_CLIENT_SECRET", "") if fb else "")
+        ).strip()
+        self.yt_refresh_token = (
+            c.get("yt_refresh_token") or c.get("google_refresh_token") or (os.getenv("GOOGLE_REFRESH_TOKEN", "") if fb else "")
+        ).strip()
+
+        # Account 2: Google Drive (Separate Google Account B — can reuse OAuth App ID/Secret or use its own!)
+        self.drive_client_id = (
+            c.get("drive_client_id") or self.yt_client_id or (os.getenv("DRIVE_CLIENT_ID", "") if fb else "")
+        ).strip()
+        self.drive_client_secret = (
+            c.get("drive_client_secret") or self.yt_client_secret or (os.getenv("DRIVE_CLIENT_SECRET", "") if fb else "")
+        ).strip()
+        self.drive_refresh_token = (
+            c.get("drive_refresh_token") or (os.getenv("DRIVE_REFRESH_TOKEN", "") if fb else "")
+        ).strip()
+
+        # Account 3: Instagram Reels (Meta Graph API)
         self.ig_user_id = (c.get("ig_user_id") or (os.getenv("IG_USER_ID", "") if fb else "")).strip()
         self.meta_token = (c.get("meta_access_token") or (os.getenv("META_ACCESS_TOKEN", "") if fb else "")).strip()
         self.meta_version = (c.get("meta_graph_version") or os.getenv("META_GRAPH_VERSION", "v21.0")).strip()
 
     @property
     def youtube_ready(self) -> bool:
-        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
+        return bool(self.yt_client_id and self.yt_client_secret and self.yt_refresh_token)
+
+    @property
+    def drive_ready(self) -> bool:
+        return bool(self.drive_client_id and self.drive_client_secret and self.drive_refresh_token)
 
     @property
     def instagram_ready(self) -> bool:
         return bool(self.ig_user_id and self.meta_token)
 
-    def _google_creds(self) -> Credentials:
+    def _youtube_creds(self) -> Credentials:
         if not self.youtube_ready:
-            raise RuntimeError("Connect your YouTube / Google OAuth credentials in the Connect Accounts tab first.")
+            raise RuntimeError("Connect your YouTube Google account in Integrations first.")
         creds = Credentials(
             token=None,
-            refresh_token=self.google_refresh_token,
+            refresh_token=self.yt_refresh_token,
             token_uri="https://oauth2.googleapis.com/token",
-            client_id=self.google_client_id,
-            client_secret=self.google_client_secret,
-            scopes=[
-                "https://www.googleapis.com/auth/youtube.upload",
-                "https://www.googleapis.com/auth/drive.readonly",
-            ],
+            client_id=self.yt_client_id,
+            client_secret=self.yt_client_secret,
+            scopes=["https://www.googleapis.com/auth/youtube.upload"],
         )
         creds.refresh(GoogleAuthRequest())
         return creds
 
-    def verify_youtube(self, folder_id: str = "") -> Dict:
-        creds = self._google_creds()
+    def _drive_creds(self) -> Credentials:
+        if not self.drive_ready:
+            raise RuntimeError("Connect your Google Drive account in Integrations first.")
+        creds = Credentials(
+            token=None,
+            refresh_token=self.drive_refresh_token,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=self.drive_client_id,
+            client_secret=self.drive_client_secret,
+            scopes=["https://www.googleapis.com/auth/drive.readonly"],
+        )
+        creds.refresh(GoogleAuthRequest())
+        return creds
+
+    def verify_youtube(self) -> Dict:
+        creds = self._youtube_creds()
+        return {"ok": True, "token_valid": bool(creds.token)}
+
+    def verify_drive(self, folder_id: str = "") -> Dict:
+        creds = self._drive_creds()
         info = {"ok": True, "token_valid": bool(creds.token)}
         if folder_id:
             drive = build("drive", "v3", credentials=creds, cache_discovery=False)
@@ -75,12 +115,12 @@ class CloudUploaders:
         return {"ok": True, "id": data.get("id"), "username": data.get("username", "")}
 
     def list_drive_files(self, folder_id: str) -> List[Dict]:
-        drive = build("drive", "v3", credentials=self._google_creds(), cache_discovery=False)
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
         q = f"'{folder_id}' in parents and trashed = false"
         return drive.files().list(q=q, fields="files(id, name, mimeType)", pageSize=50).execute().get("files", [])
 
     def download_from_drive(self, file_id: str, dest: Path) -> Path:
-        drive = build("drive", "v3", credentials=self._google_creds(), cache_discovery=False)
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
         req = drive.files().get_media(fileId=file_id)
         with open(dest, "wb") as fh:
             downloader = MediaIoBaseDownload(fh, req, chunksize=8 * 1024 * 1024)
@@ -100,7 +140,7 @@ class CloudUploaders:
 
     def upload_youtube_shorts(self, video_path: Path, title: str, description: str,
                               tags: List[str], privacy: str = "public") -> str:
-        youtube = build("youtube", "v3", credentials=self._google_creds(), cache_discovery=False)
+        youtube = build("youtube", "v3", credentials=self._youtube_creds(), cache_discovery=False)
         if "#shorts" not in title.lower() and "#shorts" not in description.lower():
             description = f"{description}\n\n#shorts".strip()
         body = {
@@ -124,7 +164,7 @@ class CloudUploaders:
 
     def upload_instagram_reels(self, public_video_url: str, caption: str) -> str:
         if not self.instagram_ready:
-            raise RuntimeError("Connect your Instagram User ID and Meta Access Token in the Connect Accounts tab first.")
+            raise RuntimeError("Connect your Instagram User ID and Meta Access Token in Integrations first.")
         base = f"https://graph.facebook.com/{self.meta_version}"
         create_resp = requests.post(
             f"{base}/{self.ig_user_id}/media",

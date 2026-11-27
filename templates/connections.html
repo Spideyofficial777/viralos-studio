@@ -1,0 +1,507 @@
+{% extends "base.html" %}
+{% block title %}Integrations &amp; Live Credentials · ViralOS Studio{% endblock %}
+
+{% block content %}
+<!-- Clean Page Header -->
+<section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div>
+    <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Per-Account Setup</span>
+    <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Custom Integrations &amp; System Settings</h1>
+    <p class="text-xs text-slate-400 mt-1">Connect separate Google accounts for YouTube &amp; Drive, plus your own Instagram Reels &amp; MailSetu live.</p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to Studio</a>
+</section>
+
+<!-- ROW 1: SEPARATE YOUTUBE ACCOUNT + SEPARATE GOOGLE DRIVE ACCOUNT -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+  <!-- 1. YOUTUBE SHORTS (GOOGLE ACCOUNT #1) -->
+  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold text-white">1. YouTube Shorts Account</h2>
+        <p class="text-[11px] text-slate-400">Sign in with the Google email that owns your YouTube channel</p>
+      </div>
+      <span id="ytBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+        {{ 'Connected' if status.youtube else 'Not Connected' }}
+      </span>
+    </div>
+
+    <div id="ytEmailBanner" class="{{ '' if status.yt_email else 'hidden' }} p-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-2 text-xs">
+      <div class="min-w-0">
+        <span class="text-emerald-300 font-bold">YouTube Email:</span>
+        <span id="ytEmailText" class="text-white font-semibold ml-1 break-all">{{ status.yt_email }}</span>
+      </div>
+      <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
+    </div>
+
+    <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-[11px]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400 font-semibold">YouTube Redirect URI:</span>
+        <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold shrink-0">Copy</button>
+      </div>
+      <code id="ytRedirectUri" class="block text-violet-300 break-all font-mono text-[11px]">{{ status.yt_redirect_uri }}</code>
+    </div>
+
+    <form onsubmit="saveYouTubeCreds(event)" class="space-y-3 text-xs">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">YouTube Google Client ID</label>
+        <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">YouTube Google Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal"></span></label>
+        <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (blank = keep saved)"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+      </div>
+
+      <details class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+        <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste YouTube Refresh Token <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
+        <input id="credYtRefresh" type="password" placeholder="1//0g... (auto-filled after Google sign-in)"
+          class="mt-2.5 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+      </details>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save YT</button>
+        <button type="button" onclick="connectGoogleOAuth('youtube')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+          Sign in YouTube Email
+        </button>
+        <button type="button" onclick="testYouTube()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
+        <button type="button" onclick="clearYouTube()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 2. GOOGLE DRIVE (SEPARATE GOOGLE ACCOUNT #2) -->
+  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold text-white">2. Google Drive Account (Separate)</h2>
+        <p class="text-[11px] text-slate-400">Sign in with your Drive Gmail — can be a completely different Google account!</p>
+      </div>
+      <span id="driveBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+        {{ 'Connected' if status.drive else 'Not Connected' }}
+      </span>
+    </div>
+
+    <div id="driveEmailBanner" class="{{ '' if status.drive_email else 'hidden' }} p-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-2 text-xs">
+      <div class="min-w-0">
+        <span class="text-emerald-300 font-bold">Drive Email:</span>
+        <span id="driveEmailText" class="text-white font-semibold ml-1 break-all">{{ status.drive_email }}</span>
+      </div>
+      <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
+    </div>
+
+    <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1 text-[11px]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400 font-semibold">Drive Redirect URI:</span>
+        <button type="button" onclick="copyText('driveRedirectUri', 'Copied Drive Redirect URI!')" class="px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold shrink-0">Copy</button>
+      </div>
+      <code id="driveRedirectUri" class="block text-emerald-300 break-all font-mono text-[11px]">{{ status.drive_redirect_uri }}</code>
+    </div>
+
+    <form onsubmit="saveDriveCreds(event)" class="space-y-3 text-xs">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Google Drive Folder ID</label>
+        <input id="credDriveFolder" type="text" placeholder="1uj6Gpt7Eisa6W7..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Drive Client ID <span class="text-slate-500 font-normal">(optional)</span></label>
+          <input id="credDriveClientId" type="text" placeholder="Leave blank to reuse YT App ID"
+            class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Drive Client Secret <span id="driveSecHint" class="text-emerald-400 font-normal"></span></label>
+          <input id="credDriveClientSecret" type="password" placeholder="Leave blank to reuse YT Secret"
+            class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <details class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+        <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Drive Refresh Token <span id="driveRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
+        <input id="credDriveRefresh" type="password" placeholder="1//0g... (auto-filled after Drive Google sign-in)"
+          class="mt-2.5 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+      </details>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition">Save Drive</button>
+        <button type="button" onclick="connectGoogleOAuth('drive')" class="inline-flex items-center gap-2 px-4 py-2.5 font-bold rounded-xl bg-white hover:bg-slate-100 text-slate-900 shadow transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+          Sign in Drive Email
+        </button>
+        <button type="button" onclick="testDrive()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
+        <button type="button" onclick="clearDrive()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<!-- ROW 2: INSTAGRAM REELS + CUSTOM MAILSETU & SYSTEM SETTINGS -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+  <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
+  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold text-white">3. Instagram Reels (Meta Graph API)</h2>
+        <p class="text-[11px] text-slate-400">Connect your own Instagram Business or Creator account</p>
+      </div>
+      <span id="igBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+        {{ 'Connected' if status.instagram else 'Not Connected' }}
+      </span>
+    </div>
+
+    <form onsubmit="saveInstagramCreds(event)" class="space-y-3 text-xs">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Instagram Business / Creator User ID</label>
+        <input id="credIgUserId" type="text" placeholder="17841400..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal"></span></label>
+        <input id="credMetaToken" type="password" placeholder="EAA... (blank = keep saved)"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Meta Graph API Version</label>
+        <input id="credMetaVersion" type="text" value="v21.0" placeholder="v21.0"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition">Save Instagram</button>
+        <button type="button" onclick="testInstagram()" class="px-3.5 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Connection</button>
+        <button type="button" onclick="clearInstagram()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 4. CUSTOM MAILSETU + AUTOMATION PREFERENCES -->
+  <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold text-white">4. Custom MailSetu &amp; System Settings</h2>
+        <p class="text-[11px] text-slate-400">Customize email alerts, base URL, Drive auto-sync &amp; daily goal</p>
+      </div>
+      <span id="msBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.mailsetu else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+        {{ 'Ready' if status.mailsetu else 'Setup' }}
+      </span>
+    </div>
+
+    <form onsubmit="saveMailSetuCreds(event)" class="space-y-3 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
+          <input id="credMsUrl" type="url" placeholder="https://...apps.mistral.run"
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">SMTP ID</label>
+          <input id="credMsSmtp" type="number" min="1" placeholder="1"
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">API Key <span id="msKeyHint" class="text-emerald-400 font-normal"></span></label>
+          <input id="credMsKey" type="password" placeholder="ms_live_..."
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Sender (From)</label>
+          <input id="credMsFrom" type="email" placeholder="sender@domain.com"
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Alert Email (To)</label>
+          <input id="credMsTo" type="email" placeholder="{{ user.email }}"
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="submit" class="px-4 py-2 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu</button>
+        <button type="button" onclick="testEmail()" class="px-3.5 py-2 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Email</button>
+        <button type="button" onclick="clearMailSetu()" class="px-3 py-2 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset Default</button>
+      </div>
+    </form>
+
+    <form onsubmit="saveSystemSettings(event)" class="pt-3 border-t border-slate-800/80 space-y-3 text-xs">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Public App Base URL</label>
+        <input id="sysBaseUrl" type="url" placeholder="https://viralos.apps.bot-hosting.cloud"
+          class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Poll (sec)</label>
+          <input id="sysPoll" type="number" min="60" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Retries</label>
+          <input id="sysRetries" type="number" min="0" max="5" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Daily Goal</label>
+          <input id="sysGoal" type="number" min="1" max="50" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Privacy</label>
+          <select id="sysPrivacy" class="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option value="public">Public</option>
+            <option value="unlisted">Unlisted</option>
+            <option value="private">Private</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-200">
+          <input id="sysAutoPoll" type="checkbox" class="accent-violet-500 w-4 h-4" />
+          <span>Auto-Sync Drive</span>
+        </label>
+        <button type="submit" class="px-4 py-2 font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">Save System</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+  function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
+  setTimeout(loadAllCredentials, 80);
+
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4500);
+  }
+
+  function copyText(elId, msg) {
+    navigator.clipboard.writeText(document.getElementById(elId).textContent.trim());
+    toast(msg);
+  }
+
+  function setBadge(id, ok, okLabel = 'Connected', noLabel = 'Not Connected') {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ' +
+      (ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30');
+    el.textContent = ok ? okLabel : noLabel;
+  }
+
+  async function loadAllCredentials() {
+    const r = await fetch('/api/credentials', { headers: hdrs() });
+    if (!r.ok) return;
+    const c = await r.json();
+
+    // 1. YouTube Account
+    document.getElementById('credYtClientId').value = c.yt_client_id || '';
+    document.getElementById('ytSecHint').textContent = c.has_yt_secret ? '(Saved ✓)' : '';
+    document.getElementById('ytRefHint').textContent = c.has_yt_refresh ? '(Saved ✓)' : '';
+    setBadge('ytBadge', c.youtube_ready);
+    if (c.yt_connected_email) {
+      document.getElementById('ytEmailText').textContent = c.yt_connected_email;
+      document.getElementById('ytEmailBanner').classList.remove('hidden');
+    } else {
+      document.getElementById('ytEmailBanner').classList.add('hidden');
+    }
+    if (c.yt_redirect_uri) document.getElementById('ytRedirectUri').textContent = c.yt_redirect_uri;
+
+    // 2. Separate Google Drive Account
+    document.getElementById('credDriveFolder').value = c.drive_folder_id || '';
+    document.getElementById('credDriveClientId').value = c.drive_client_id || '';
+    document.getElementById('driveSecHint').textContent = c.has_drive_secret ? '(Saved ✓)' : '';
+    document.getElementById('driveRefHint').textContent = c.has_drive_refresh ? '(Saved ✓)' : '';
+    setBadge('driveBadge', c.drive_ready);
+    if (c.drive_connected_email) {
+      document.getElementById('driveEmailText').textContent = c.drive_connected_email;
+      document.getElementById('driveEmailBanner').classList.remove('hidden');
+    } else {
+      document.getElementById('driveEmailBanner').classList.add('hidden');
+    }
+    if (c.drive_redirect_uri) document.getElementById('driveRedirectUri').textContent = c.drive_redirect_uri;
+
+    // 3. Instagram
+    document.getElementById('credIgUserId').value = c.ig_user_id || '';
+    document.getElementById('credMetaVersion').value = c.meta_graph_version || 'v21.0';
+    document.getElementById('igTokHint').textContent = c.has_meta_token ? '(Saved ✓)' : '';
+    setBadge('igBadge', c.instagram_ready);
+
+    // 4. MailSetu & System
+    document.getElementById('credMsUrl').value = c.mailsetu_base_url || '';
+    document.getElementById('credMsSmtp').value = c.mailsetu_smtp_id || '1';
+    document.getElementById('credMsFrom').value = c.mailsetu_from || '';
+    document.getElementById('credMsTo').value = c.notify_email_to || '';
+    document.getElementById('msKeyHint').textContent = c.has_mailsetu_key ? '(Saved ✓)' : '';
+    setBadge('msBadge', c.mailsetu_ready, 'Ready', 'Setup');
+
+    document.getElementById('sysBaseUrl').value = c.public_base_url || '';
+    document.getElementById('sysPoll').value = c.poll_interval_seconds || 600;
+    document.getElementById('sysRetries').value = c.max_retries ?? 2;
+    document.getElementById('sysGoal').value = c.daily_goal || 6;
+    document.getElementById('sysPrivacy').value = c.default_privacy || 'public';
+    document.getElementById('sysAutoPoll').checked = Boolean(c.auto_poll_drive);
+  }
+
+  async function saveYouTubeCreds(e, silent = false) {
+    if (e) e.preventDefault();
+    const r = await fetch('/api/credentials/youtube', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        yt_client_id: document.getElementById('credYtClientId').value.trim(),
+        yt_client_secret: document.getElementById('credYtClientSecret').value.trim(),
+        yt_refresh_token: document.getElementById('credYtRefresh').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || 'Could not save YouTube credentials', false); return false; }
+    document.getElementById('credYtClientSecret').value = '';
+    document.getElementById('credYtRefresh').value = '';
+    if (!silent) toast('YouTube credentials saved!');
+    await loadAllCredentials();
+    return true;
+  }
+
+  async function saveDriveCreds(e, silent = false) {
+    if (e) e.preventDefault();
+    const r = await fetch('/api/credentials/drive', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        drive_folder_id: document.getElementById('credDriveFolder').value.trim(),
+        drive_client_id: document.getElementById('credDriveClientId').value.trim(),
+        drive_client_secret: document.getElementById('credDriveClientSecret').value.trim(),
+        drive_refresh_token: document.getElementById('credDriveRefresh').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || 'Could not save Drive credentials', false); return false; }
+    document.getElementById('credDriveClientSecret').value = '';
+    document.getElementById('credDriveRefresh').value = '';
+    if (!silent) toast('Google Drive credentials saved!');
+    await loadAllCredentials();
+    return true;
+  }
+
+  async function connectGoogleOAuth(service) {
+    const ok = service === 'youtube' ? await saveYouTubeCreds(null, true) : await saveDriveCreds(null, true);
+    if (!ok) return;
+    window.location.href = `/oauth/google/start/${service}`;
+  }
+
+  async function clearYouTube() {
+    await fetch('/api/credentials/youtube', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    toast('YouTube account disconnected.');
+    loadAllCredentials();
+  }
+
+  async function clearDrive() {
+    await fetch('/api/credentials/drive', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    toast('Google Drive account disconnected.');
+    loadAllCredentials();
+  }
+
+  async function testYouTube() {
+    toast('Testing YouTube account...');
+    const r = await fetch('/api/credentials/test-youtube', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'YouTube test failed', false);
+    toast('YouTube account connected!');
+  }
+
+  async function testDrive() {
+    toast('Testing Google Drive account...');
+    const r = await fetch('/api/credentials/test-drive', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Drive test failed', false);
+    const extra = d.drive_folder_name ? ` (Folder: ${d.drive_folder_name})` : '';
+    toast(`Google Drive connected!${extra}`);
+  }
+
+  async function saveInstagramCreds(e) {
+    e.preventDefault();
+    const r = await fetch('/api/credentials/instagram', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ig_user_id: document.getElementById('credIgUserId').value.trim(),
+        meta_access_token: document.getElementById('credMetaToken').value.trim(),
+        meta_graph_version: document.getElementById('credMetaVersion').value.trim() || 'v21.0',
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not save Instagram credentials', false);
+    document.getElementById('credMetaToken').value = '';
+    toast('Instagram credentials saved!');
+    loadAllCredentials();
+  }
+
+  async function clearInstagram() {
+    await fetch('/api/credentials/instagram', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    toast('Instagram disconnected.');
+    loadAllCredentials();
+  }
+
+  async function testInstagram() {
+    toast('Testing Instagram connection...');
+    const r = await fetch('/api/credentials/test-instagram', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Instagram test failed', false);
+    toast(`Instagram connected: @${d.username || d.id}`);
+  }
+
+  async function saveMailSetuCreds(e) {
+    e.preventDefault();
+    const r = await fetch('/api/credentials/mailsetu', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mailsetu_base_url: document.getElementById('credMsUrl').value.trim(),
+        mailsetu_api_key: document.getElementById('credMsKey').value.trim(),
+        mailsetu_smtp_id: document.getElementById('credMsSmtp').value.trim(),
+        mailsetu_from: document.getElementById('credMsFrom').value.trim(),
+        notify_email_to: document.getElementById('credMsTo').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not save MailSetu settings', false);
+    document.getElementById('credMsKey').value = '';
+    toast('Custom MailSetu settings saved!');
+    loadAllCredentials();
+  }
+
+  async function clearMailSetu() {
+    await fetch('/api/credentials/mailsetu', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    toast('Reset to server default MailSetu.');
+    loadAllCredentials();
+  }
+
+  async function testEmail() {
+    toast('Sending test email via MailSetu...');
+    const r = await fetch('/api/test-email', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Email error', false);
+    toast('Test email sent successfully!');
+  }
+
+  async function saveSystemSettings(e) {
+    e.preventDefault();
+    const r = await fetch('/api/settings', {
+      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        public_base_url: document.getElementById('sysBaseUrl').value.trim(),
+        poll_interval_seconds: Number(document.getElementById('sysPoll').value),
+        max_retries: Number(document.getElementById('sysRetries').value),
+        daily_goal: Number(document.getElementById('sysGoal').value),
+        default_privacy: document.getElementById('sysPrivacy').value,
+        auto_poll_drive: document.getElementById('sysAutoPoll').checked,
+      })
+    });
+    if (!r.ok) return toast('Could not save system settings', false);
+    toast('System settings updated live!');
+    loadAllCredentials();
+  }
+</script>
+{% endblock %}

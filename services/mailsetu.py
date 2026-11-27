@@ -1,4 +1,4 @@
-"""MailSetu REST API v1 client: upload alerts, email verification codes, Admin OTP, and daily digest."""
+"""MailSetu REST API v1 client: supports both server-default and per-user custom MailSetu credentials."""
 import html as html_lib
 import logging
 import os
@@ -19,21 +19,21 @@ def _normalize_base_url(raw: str) -> str:
 
 
 class MailSetuClient:
-    def __init__(self):
-        self.base_url = _normalize_base_url(
-            os.getenv(
-                "MAILSETU_BASE_URL",
-                "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
-            )
+    def __init__(self, overrides: Optional[Dict[str, str]] = None):
+        ov = overrides or {}
+        base_raw = ov.get("mailsetu_base_url") or os.getenv(
+            "MAILSETU_BASE_URL",
+            "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
         )
-        self.api_key = (os.getenv("MAILSETU_API_KEY", "") or "").strip()
-        raw_smtp = (os.getenv("MAILSETU_SMTP_ID", "1") or "1").strip()
+        self.base_url = _normalize_base_url(base_raw)
+        self.api_key = (ov.get("mailsetu_api_key") or os.getenv("MAILSETU_API_KEY", "") or "").strip()
+        raw_smtp = (ov.get("mailsetu_smtp_id") or os.getenv("MAILSETU_SMTP_ID", "1") or "1").strip()
         try:
             self.smtp_id = int(raw_smtp)
         except ValueError:
             self.smtp_id = 1
-        self.sender = (os.getenv("MAILSETU_FROM", "") or "").strip()
-        self.default_to = (os.getenv("NOTIFY_EMAIL_TO", "") or "").strip()
+        self.sender = (ov.get("mailsetu_from") or os.getenv("MAILSETU_FROM", "") or "").strip()
+        self.default_to = (ov.get("notify_email_to") or os.getenv("NOTIFY_EMAIL_TO", "") or "").strip()
 
     @property
     def configured(self) -> bool:
@@ -67,7 +67,7 @@ class MailSetuClient:
                     detail = body.get("detail") or body.get("error") or body.get("message") or str(body)
                 except Exception:
                     detail = (r.text or "").strip()[:240]
-                msg = f"MailSetu HTTP {r.status_code}: {detail or r.reason} (check MAILSETU_SMTP_ID={self.smtp_id} & MAILSETU_FROM)"
+                msg = f"MailSetu HTTP {r.status_code}: {detail or r.reason} (check SMTP ID={self.smtp_id} & Sender Email)"
                 log.warning("%s [url=%s]", msg, endpoint)
                 return {"error": msg, "status_code": r.status_code}
             return r.json()

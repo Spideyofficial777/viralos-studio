@@ -6,20 +6,29 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
-      <p class="text-xs text-slate-400 mt-0.5">Manage your clips, connected YouTube &amp; Instagram accounts, and templates in one clean place.</p>
+      <p class="text-xs text-slate-400 mt-0.5">Upload clips, track your queue, or configure accounts anytime.</p>
     </div>
-    <!-- Clickable Connection Pills -->
+    <!-- Clickable Connection Pills -> Dedicated /connections Page -->
     <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-      <button type="button" onclick="openTab('accounts')" id="pillYt"
+      <a href="{{ url_for('connections_page') }}"
         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
         <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.youtube else 'bg-amber-400' }}"></span>
-        YouTube {{ 'Connected' if status.youtube else 'Setup' }}
-      </button>
-      <button type="button" onclick="openTab('accounts')" id="pillIg"
+        YouTube
+      </a>
+      <a href="{{ url_for('connections_page') }}"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
+        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.drive else 'bg-amber-400' }}"></span>
+        Drive
+      </a>
+      <a href="{{ url_for('connections_page') }}"
         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
         <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.instagram else 'bg-amber-400' }}"></span>
-        Instagram {{ 'Connected' if status.instagram else 'Setup' }}
-      </button>
+        Instagram
+      </a>
+      <a href="{{ url_for('connections_page') }}"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700 transition">
+        ⚙ Manage Integrations
+      </a>
     </div>
   </div>
 
@@ -28,7 +37,7 @@
     <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
       <div class="flex items-center justify-between gap-1">
         <span class="text-[11px] text-slate-400 font-medium">Today's Goal</span>
-        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300">0 / 6</span>
+        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300">0 / {{ status.daily_goal }}</span>
       </div>
       <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5">
         <div id="goalBar" class="h-full w-0 bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-all duration-500"></div>
@@ -50,11 +59,10 @@
   </div>
 </section>
 
-<!-- Clean 4-Tab Navigation -->
+<!-- Clean 3-Tab Navigation -->
 <nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
   <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow">Upload Clip</button>
   <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
-  <button onclick="openTab('accounts')" id="nav-accounts" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Connect Accounts</button>
   <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
 </nav>
 
@@ -73,7 +81,6 @@
     </div>
 
     <form onsubmit="submitClip(event)" class="space-y-4">
-      <!-- Video Source -->
       <div id="wrapFile">
         <label for="videoFile" id="dropZone"
           class="flex flex-col items-center justify-center w-full py-7 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-violet-500/70 bg-slate-950/60 cursor-pointer transition text-center">
@@ -96,7 +103,6 @@
         </div>
       </div>
 
-      <!-- Optional Template Picker -->
       <div>
         <label class="block text-xs font-semibold text-slate-400 mb-1.5">Caption Template (Optional)</label>
         <select id="tplPicker" onchange="applyTemplate()" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500">
@@ -104,7 +110,6 @@
         </select>
       </div>
 
-      <!-- Title -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
           <label class="text-xs font-semibold text-slate-400">Title (YouTube Shorts)</label>
@@ -114,7 +119,6 @@
           class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
       </div>
 
-      <!-- Captions -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube Description</label>
@@ -131,7 +135,6 @@
         </div>
       </div>
 
-      <!-- Destinations + Privacy + Optional Schedule -->
       <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/90 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
         <div class="flex items-center gap-4 text-xs">
           <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="chkYt" type="checkbox" checked class="accent-violet-500 w-4 h-4" /> YouTube</label>
@@ -178,119 +181,7 @@
   </div>
 </section>
 
-<!-- TAB 3: PER-USER REAL-TIME YOUTUBE & INSTAGRAM CREDENTIALS -->
-<section id="tab-accounts" class="tab-pane hidden space-y-5">
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-    <!-- YouTube & Google Drive Account Card -->
-    <div class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-base font-bold text-white">YouTube &amp; Google Drive</h2>
-          <p class="text-[11px] text-slate-400">Stored privately for your account only</p>
-        </div>
-        <span id="ytBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-          {{ 'Connected' if status.youtube else 'Not Connected' }}
-        </span>
-      </div>
-
-      <form onsubmit="saveYouTubeCreds(event)" class="space-y-3 text-xs">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Google OAuth Client ID</label>
-          <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Google OAuth Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (leave blank to keep saved)"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Google Refresh Token <span id="ytRefHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credYtRefresh" type="password" placeholder="1//0g... (leave blank to keep saved)"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Google Drive Folder ID (Optional)</label>
-          <input id="credDriveFolder" type="text" value="{{ status.drive_folder_id }}" placeholder="1uj6Gpt7Eisa6W7..."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save YouTube</button>
-          <button type="button" onclick="testYouTube()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Connection</button>
-          <button type="button" onclick="clearYouTube()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-        </div>
-      </form>
-    </div>
-
-    <!-- Instagram Reels Account Card -->
-    <div class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-base font-bold text-white">Instagram Reels</h2>
-          <p class="text-[11px] text-slate-400">Meta Graph API · Isolated per creator account</p>
-        </div>
-        <span id="igBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-          {{ 'Connected' if status.instagram else 'Not Connected' }}
-        </span>
-      </div>
-
-      <form onsubmit="saveInstagramCreds(event)" class="space-y-3 text-xs">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Instagram Business / Creator User ID</label>
-          <input id="credIgUserId" type="text" placeholder="17841400..."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credMetaToken" type="password" placeholder="EAA... (leave blank to keep saved)"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-fuchsia-500" />
-        </div>
-        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[11px] text-slate-400">
-          Public Reels media URL base: <code class="text-fuchsia-300 break-all">{{ status.public_base_url }}</code>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition">Save Instagram</button>
-          <button type="button" onclick="testInstagram()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Connection</button>
-          <button type="button" onclick="clearInstagram()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Automation Defaults Card -->
-  <div class="max-w-2xl rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <h2 class="text-sm font-bold text-white">Automation Defaults</h2>
-    <form onsubmit="saveSettings(event)" class="space-y-4 text-xs">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Poll Interval (sec)</label>
-          <input id="setPoll" type="number" min="60" value="{{ status.poll_mins * 60 }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Max Auto-Retries</label>
-          <input id="setRetries" type="number" min="0" max="5" value="{{ status.max_retries }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Default Privacy</label>
-          <select id="setPrivacy" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
-            <option value="public" {{ 'selected' if status.default_privacy == 'public' else '' }}>Public</option>
-            <option value="unlisted" {{ 'selected' if status.default_privacy == 'unlisted' else '' }}>Unlisted</option>
-            <option value="private" {{ 'selected' if status.default_privacy == 'private' else '' }}>Private</option>
-          </select>
-        </div>
-      </div>
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <label class="inline-flex items-center gap-2.5 cursor-pointer font-medium text-slate-200">
-          <input id="setAutoPoll" type="checkbox" {{ 'checked' if status.auto_poll else '' }} class="accent-violet-500 w-4 h-4" />
-          <span>Auto-Sync Google Drive in background</span>
-        </label>
-        <button type="submit" class="px-5 py-2.5 font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700">Save Preferences</button>
-      </div>
-    </form>
-  </div>
-</section>
-
-<!-- TAB 4: TEMPLATES & COLLAPSIBLE DEVELOPER API -->
+<!-- TAB 3: TEMPLATES & COLLAPSIBLE DEVELOPER API -->
 <section id="tab-templates" class="tab-pane hidden space-y-5">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
     <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-3xl glass border border-slate-800/90 p-5 space-y-3 h-fit">
@@ -314,7 +205,6 @@
     </div>
   </div>
 
-  <!-- Collapsible Developer API & Live Logs (Keeps Dashboard Clutter-Free!) -->
   <details class="rounded-3xl glass border border-slate-800/90 p-5 group">
     <summary class="cursor-pointer list-none flex items-center justify-between text-sm font-bold text-white">
       <span>Developer API &amp; Activity Logs</span>
@@ -382,7 +272,6 @@
     document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
     document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow';
     if (name === 'jobs') loadJobs('all');
-    if (name === 'accounts') loadCredentials();
     if (name === 'templates') loadLogs();
   }
 
@@ -397,112 +286,8 @@
   async function refreshAll() {
     const ok = await loadStats();
     if (ok) {
-      await Promise.all([loadJobs('all'), loadTemplates(), loadCredentials(), loadLogs()]);
+      await Promise.all([loadJobs('all'), loadTemplates(), loadLogs()]);
     }
-  }
-
-  function updateConnectionUI(c) {
-    const setPill = (id, label, ok) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition ' +
-        (ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20');
-      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}"></span> ${label} ${ok ? 'Connected' : 'Setup'}`;
-    };
-    const setBadge = (id, ok) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold border ' +
-        (ok ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30');
-      el.textContent = ok ? 'Connected' : 'Not Connected';
-    };
-    setPill('pillYt', 'YouTube', c.youtube_ready);
-    setPill('pillIg', 'Instagram', c.instagram_ready);
-    setBadge('ytBadge', c.youtube_ready);
-    setBadge('igBadge', c.instagram_ready);
-  }
-
-  async function loadCredentials() {
-    const r = await fetch('/api/credentials', { headers: hdrs() });
-    if (!r.ok) return;
-    const c = await r.json();
-    document.getElementById('credYtClientId').value = c.google_client_id || '';
-    document.getElementById('credDriveFolder').value = c.drive_folder_id || '';
-    document.getElementById('credIgUserId').value = c.ig_user_id || '';
-    document.getElementById('ytSecHint').textContent = c.has_google_secret ? '(Saved ✓)' : '';
-    document.getElementById('ytRefHint').textContent = c.has_google_refresh ? '(Saved ✓)' : '';
-    document.getElementById('igTokHint').textContent = c.has_meta_token ? '(Saved ✓)' : '';
-    updateConnectionUI(c);
-  }
-
-  async function saveYouTubeCreds(e) {
-    e.preventDefault();
-    const r = await fetch('/api/credentials/youtube', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        google_client_id: document.getElementById('credYtClientId').value.trim(),
-        google_client_secret: document.getElementById('credYtClientSecret').value.trim(),
-        google_refresh_token: document.getElementById('credYtRefresh').value.trim(),
-        drive_folder_id: document.getElementById('credDriveFolder').value.trim(),
-      })
-    });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Could not save YouTube credentials', false);
-    document.getElementById('credYtClientSecret').value = '';
-    document.getElementById('credYtRefresh').value = '';
-    toast('YouTube & Drive credentials saved!');
-    loadCredentials();
-  }
-
-  async function clearYouTube() {
-    await fetch('/api/credentials/youtube', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clear: true })
-    });
-    toast('YouTube credentials disconnected.');
-    loadCredentials();
-  }
-
-  async function testYouTube() {
-    toast('Testing YouTube & Drive connection...');
-    const r = await fetch('/api/credentials/test-youtube', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'YouTube test failed', false);
-    const extra = d.drive_folder_name ? ` (Drive: ${d.drive_folder_name})` : '';
-    toast(`YouTube connected successfully!${extra}`);
-  }
-
-  async function saveInstagramCreds(e) {
-    e.preventDefault();
-    const r = await fetch('/api/credentials/instagram', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ig_user_id: document.getElementById('credIgUserId').value.trim(),
-        meta_access_token: document.getElementById('credMetaToken').value.trim(),
-      })
-    });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Could not save Instagram credentials', false);
-    document.getElementById('credMetaToken').value = '';
-    toast('Instagram credentials saved!');
-    loadCredentials();
-  }
-
-  async function clearInstagram() {
-    await fetch('/api/credentials/instagram', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clear: true })
-    });
-    toast('Instagram credentials disconnected.');
-    loadCredentials();
-  }
-
-  async function testInstagram() {
-    toast('Testing Instagram connection...');
-    const r = await fetch('/api/credentials/test-instagram', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Instagram test failed', false);
-    toast(`Instagram connected: @${d.username || d.id}`);
   }
 
   async function loadStats() {
@@ -701,21 +486,6 @@
     const d = await r.json();
     if (!r.ok) return toast(d.error || 'Digest error', false);
     toast('Daily report sent via MailSetu!');
-  }
-
-  async function saveSettings(e) {
-    e.preventDefault();
-    const r = await fetch('/api/settings', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        poll_interval_seconds: Number(document.getElementById('setPoll').value),
-        max_retries: Number(document.getElementById('setRetries').value),
-        auto_poll_drive: document.getElementById('setAutoPoll').checked,
-        default_privacy: document.getElementById('setPrivacy').value,
-      })
-    });
-    if (!r.ok) return toast('Could not save preferences', false);
-    toast('Preferences saved!');
   }
 
   async function loadLogs() {

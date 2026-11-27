@@ -43,7 +43,7 @@
             <span class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">ViralOS Studio</span>
             <span class="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30 shrink-0">Pro v3</span>
           </div>
-          <p class="text-[10px] sm:text-[11px] text-slate-400 truncate hidden xs:block sm:block">Shorts &amp; Reels Autopilot</p>
+          <p class="text-[10px] sm:text-[11px] text-slate-400 truncate hidden sm:block">Shorts &amp; Reels Autopilot</p>
         </div>
       </a>
 
@@ -57,7 +57,12 @@
         {% if is_verified_user %}
           <a href="{{ url_for('dashboard') }}"
             class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            Studio Dashboard
+            Studio
+          </a>
+
+          <a href="{{ url_for('connections_page') }}"
+            class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            Integrations
           </a>
 
           {% if is_admin_user %}
@@ -156,6 +161,11 @@
           <a href="{{ url_for('dashboard') }}"
             class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:bg-slate-900' }}">
             Studio Dashboard
+          </a>
+
+          <a href="{{ url_for('connections_page') }}"
+            class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
+            Integrations (YT · Drive · IG · Mail)
           </a>
 
           {% if is_admin_user %}
