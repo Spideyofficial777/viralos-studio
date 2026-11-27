@@ -22,10 +22,10 @@ from flask import (
     request, send_from_directory, session, url_for,
 )
 
-from services.db import Database
-from services.mailsetu import MailSetuClient
-from services.uploaders import CloudUploaders
-from services.video_tools import extract_thumbnail, inspect_video
+from ViralOS.server.services.db import Database
+from ViralOS.server.services.mailsetu import MailSetuClient
+from ViralOS.server.services.uploaders import CloudUploaders
+from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("viralos")
@@ -40,7 +40,7 @@ DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@ViralOS2026"
 ADMIN_OTP_TTL_SEC = 300       # 5 minutes to enter OTP
 ADMIN_SESSION_TTL_SEC = 1800  # 30 minutes unlocked admin session
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 MEDIA_DIR = DATA_DIR / "media"
 UPLOAD_DIR = DATA_DIR / "uploads"
@@ -61,7 +61,8 @@ default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSW
 for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
     db.update_job(_stuck["job_id"], status="failed", error="Interrupted by server restart — tap Post Now to upload.")
 
-app = Flask(__name__)
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+app = Flask(__name__, template_folder=str(TEMPLATES_DIR))
 def _load_or_create_secret() -> str:
     env_sec = os.getenv("FLASK_SECRET_KEY", "").strip()
     if env_sec:
@@ -446,7 +447,7 @@ def register_page():
             session.pop("admin_otp_verified_at", None)
             flash("We sent a 6-digit verification code to your email via MailSetu.", "success")
             return redirect(url_for("verify_email_page"))
-    return render_template("register.html", error=error)
+    return render_template("auth/register.html", error=error)
 
 
 @app.route("/verify-email", methods=["GET", "POST"])
@@ -464,7 +465,7 @@ def verify_email_page():
             flash("Email verified! Welcome to your ViralOS Studio workspace.", "success")
             return redirect(url_for("dashboard"))
         error = "Invalid or expired 6-digit verification code."
-    return render_template("verify_email.html", user=g.user, error=error)
+    return render_template("auth/verify_email.html", user=g.user, error=error)
 
 
 @app.route("/resend-verification", methods=["POST"])
@@ -498,7 +499,7 @@ def login_page():
             if not u["is_verified"]:
                 return redirect(url_for("verify_email_page"))
             return redirect(url_for("dashboard"))
-    return render_template("login.html", error=error)
+    return render_template("auth/login.html", error=error)
 
 
 @app.route("/logout")
@@ -532,7 +533,7 @@ def dashboard():
         "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         "public_base_url": user_public_base_url(uid),
     }
-    return render_template("index.html", user=g.user, status=status)
+    return render_template("studio/dashboard.html", user=g.user, status=status)
 
 
 # ======================== DEDICATED INTEGRATIONS & DUAL GOOGLE OAUTH (YT + DRIVE) ========================
@@ -553,13 +554,13 @@ def connections_page():
         "yt_redirect_uri": f"{base_url}/oauth/google/callback/youtube",
         "drive_redirect_uri": f"{base_url}/oauth/google/callback/drive",
     }
-    return render_template("connections.html", user=g.user, status=status)
+    return render_template("studio/connections.html", user=g.user, status=status)
 
 
 @app.route("/settings")
 @require_login
 def settings_page():
-    return render_template("settings.html", user=g.user)
+    return render_template("studio/settings.html", user=g.user)
 
 
 @app.route("/oauth/google/start/<service>")
@@ -677,7 +678,7 @@ def admin_otp_page():
             db.log_event("admin.unlocked", f"Admin panel unlocked by {g.user['email']}", user_id=g.user["id"])
             return redirect(url_for("admin_dashboard"))
         error = "Invalid or expired Admin OTP. Please check your default admin email."
-    return render_template("admin_otp.html", user=g.user, masked_admin_email=_mask_email(DEFAULT_ADMIN_EMAIL), error=error)
+    return render_template("admin/otp.html", user=g.user, masked_admin_email=_mask_email(DEFAULT_ADMIN_EMAIL), error=error)
 
 
 @app.route("/admin")
@@ -698,7 +699,7 @@ def admin_dashboard():
         "public_base_url": get_global_base_url(),
     }
     return render_template(
-        "admin_dashboard.html",
+        "admin/dashboard.html",
         user=g.user,
         stats=global_stats,
         users=users,
@@ -823,7 +824,7 @@ def public_share_clip(job_id: str):
     owner = db.get_user_by_id(int(job["user_id"]))
     creator_name = owner["name"] if owner else "ViralOS Creator"
     share_url = f"{get_global_base_url()}/s/{job_id}"
-    return render_template("share_clip.html", job=job, creator_name=creator_name, share_url=share_url)
+    return render_template("studio/share_clip.html", job=job, creator_name=creator_name, share_url=share_url)
 
 
 @app.route("/thumbs/<path:filename>")
