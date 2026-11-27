@@ -2,15 +2,15 @@
 {% block title %}Admin Dashboard · ViralOS Studio{% endblock %}
 {% block content %}
 <!-- Admin Header Banner -->
-<section class="p-5 rounded-3xl glass border border-rose-500/30 flex flex-wrap items-center justify-between gap-4">
-  <div>
-    <div class="flex items-center gap-2">
+<section class="p-4 sm:p-5 rounded-3xl glass border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
       <span class="px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">OTP Verified Admin</span>
-      <span class="text-xs text-slate-400">Default Admin Email: <code class="text-amber-300">{{ default_admin_email }}</code></span>
+      <span class="text-xs text-slate-400 break-all">Default Admin Email: <code class="text-amber-300">{{ default_admin_email }}</code></span>
     </div>
-    <h2 class="text-xl font-extrabold text-white mt-1.5">Platform Admin Control Center</h2>
+    <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">Platform Admin Control Center</h2>
   </div>
-  <a href="{{ url_for('dashboard') }}" class="px-4 py-2 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700">← Back to Creator Studio</a>
+  <a href="{{ url_for('dashboard') }}" class="text-center px-4 py-2 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to Creator Studio</a>
 </section>
 
 <!-- Global KPI Cards -->
@@ -38,13 +38,13 @@
 </section>
 
 <!-- User Management Table -->
-<section class="rounded-2xl glass border border-slate-800 p-5 space-y-4">
-  <div class="flex items-center justify-between">
+<section class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
     <h3 class="text-sm font-bold text-white">Registered Accounts &amp; Role Management</h3>
     <span class="text-xs text-slate-400">Per-user isolated workspaces</span>
   </div>
-  <div class="overflow-x-auto">
-    <table class="w-full text-left border-collapse text-xs">
+  <div class="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+    <table class="w-full min-w-[620px] text-left border-collapse text-xs">
       <thead>
         <tr class="border-b border-slate-800 text-[11px] uppercase text-slate-400">
           <th class="py-2 pr-3">User</th>
@@ -61,17 +61,17 @@
             <p class="font-bold text-white">{{ u.name }}</p>
             <p class="text-[11px] text-slate-400">{{ u.email }}</p>
           </td>
-          <td class="py-3 px-2">
+          <td class="py-3 px-2 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border {{ 'bg-amber-500/15 text-amber-300 border-amber-500/30' if u.role == 'admin' else 'bg-slate-800 text-slate-300 border-slate-700' }}">{{ u.role }}</span>
           </td>
-          <td class="py-3 px-2 space-x-1">
+          <td class="py-3 px-2 whitespace-nowrap space-x-1">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-500/15 text-emerald-300' if u.is_verified else 'bg-amber-500/15 text-amber-300' }}">{{ 'Verified' if u.is_verified else 'Pending Email' }}</span>
             {% if not u.is_active %}
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300">Suspended</span>
             {% endif %}
           </td>
-          <td class="py-3 px-2 font-mono text-slate-300">{{ u.done_jobs }} / {{ u.total_jobs }}</td>
-          <td class="py-3 pl-2 text-right space-x-1.5">
+          <td class="py-3 px-2 font-mono text-slate-300 whitespace-nowrap">{{ u.done_jobs }} / {{ u.total_jobs }}</td>
+          <td class="py-3 pl-2 text-right whitespace-nowrap space-x-1.5">
             {% if not u.is_verified %}
             <button onclick="adminAct('/admin/api/users/{{ u.id }}/verify', 'POST')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-semibold">Verify</button>
             {% endif %}
@@ -91,17 +91,17 @@
 </section>
 
 <!-- Global Recent Jobs + System Audit Logs -->
-<section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-  <div class="rounded-2xl glass border border-slate-800 p-5 space-y-3">
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
     <h3 class="text-sm font-bold text-white">Recent Clips Across All Accounts</h3>
     <div class="space-y-2 text-xs max-h-80 overflow-y-auto">
       {% for j in jobs %}
       <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <p class="font-semibold text-white truncate">{{ j.title }}</p>
-          <p class="text-[11px] text-slate-400">{{ j.user_email }} · {{ j.source_type }}</p>
+          <p class="text-[11px] text-slate-400 truncate">{{ j.user_email }} · {{ j.source_type }}</p>
         </div>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-500/15 text-emerald-300' if j.status == 'done' else 'bg-sky-500/15 text-sky-300' }}">{{ j.status }}</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 {{ 'bg-emerald-500/15 text-emerald-300' if j.status == 'done' else 'bg-sky-500/15 text-sky-300' }}">{{ j.status }}</span>
       </div>
       {% else %}
       <p class="text-slate-500 py-4 text-center">No clips uploaded yet.</p>
@@ -109,11 +109,11 @@
     </div>
   </div>
 
-  <div class="rounded-2xl glass border border-slate-800 p-5 space-y-3">
+  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
     <h3 class="text-sm font-bold text-white">Global Security &amp; System Audit Log</h3>
     <div class="space-y-1.5 font-mono text-[11px] max-h-80 overflow-y-auto">
       {% for l in logs %}
-      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800/80">
+      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800/80 break-words">
         <span class="{{ 'text-rose-400' if l.level == 'ERROR' else 'text-emerald-400' }} font-bold">[{{ l.level }}]</span>
         <span class="text-violet-300">{{ l.event }}</span>
         <span class="text-slate-400"> — {{ l.detail }}</span>

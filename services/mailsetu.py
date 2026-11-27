@@ -9,16 +9,31 @@ import requests
 log = logging.getLogger("viralos.mailsetu")
 
 
+def _normalize_base_url(raw: str) -> str:
+    url = (raw or "").strip().rstrip("/")
+    for suffix in ("/v1/emails/send", "/v1/emails", "/v1"):
+        if url.endswith(suffix):
+            url = url[: -len(suffix)].rstrip("/")
+            break
+    return url or "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
+
+
 class MailSetuClient:
     def __init__(self):
-        self.base_url = os.getenv(
-            "MAILSETU_BASE_URL",
-            "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
-        ).rstrip("/")
-        self.api_key = os.getenv("MAILSETU_API_KEY", "")
-        self.smtp_id = int(os.getenv("MAILSETU_SMTP_ID", "1"))
-        self.sender = os.getenv("MAILSETU_FROM", "")
-        self.default_to = os.getenv("NOTIFY_EMAIL_TO", "")
+        self.base_url = _normalize_base_url(
+            os.getenv(
+                "MAILSETU_BASE_URL",
+                "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
+            )
+        )
+        self.api_key = (os.getenv("MAILSETU_API_KEY", "") or "").strip()
+        raw_smtp = (os.getenv("MAILSETU_SMTP_ID", "1") or "1").strip()
+        try:
+            self.smtp_id = int(raw_smtp)
+        except ValueError:
+            self.smtp_id = 1
+        self.sender = (os.getenv("MAILSETU_FROM", "") or "").strip()
+        self.default_to = (os.getenv("NOTIFY_EMAIL_TO", "") or "").strip()
 
     @property
     def configured(self) -> bool:
@@ -42,13 +57,23 @@ class MailSetuClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        endpoint = f"{self.base_url}/v1/emails/send"
         try:
-            r = requests.post(f"{self.base_url}/v1/emails/send", json=payload, headers=headers, timeout=30)
-            r.raise_for_status()
+            r = requests.post(endpoint, json=payload, headers=headers, timeout=30)
+            if not r.ok:
+                detail = ""
+                try:
+                    body = r.json()
+                    detail = body.get("detail") or body.get("error") or body.get("message") or str(body)
+                except Exception:
+                    detail = (r.text or "").strip()[:240]
+                msg = f"MailSetu HTTP {r.status_code}: {detail or r.reason} (check MAILSETU_SMTP_ID={self.smtp_id} & MAILSETU_FROM)"
+                log.warning("%s [url=%s]", msg, endpoint)
+                return {"error": msg, "status_code": r.status_code}
             return r.json()
         except Exception as exc:
-            log.warning("MailSetu error: %s", exc)
-            return {"error": str(exc)}
+            log.warning("MailSetu connection error: %s", exc)
+            return {"error": f"MailSetu connection error: {exc}"}
 
     def send_email_verification(self, email: str, name: str, code: str):
         safe_name = html_lib.escape(name)

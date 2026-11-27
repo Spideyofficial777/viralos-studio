@@ -606,12 +606,18 @@ def api_upload_file():
 @app.route("/api/sync-drive", methods=["POST"])
 @require_api_user
 def api_sync_drive():
+    uid = g.api_user["id"]
+    folder_id = user_drive_folder(uid)
+    if not folder_id:
+        return jsonify({"error": "Google Drive Folder ID is not set. Add it in Settings & Drive tab first."}), 400
+    if not uploaders.youtube_ready:
+        return jsonify({"error": "Google Drive / YouTube OAuth token is not configured on the server yet (add YOUTUBE_CLIENT_SECRETS_JSON & YOUTUBE_TOKEN_JSON)."}), 400
     try:
-        queued = scan_drive_folder_for_user(g.api_user["id"])
+        queued = scan_drive_folder_for_user(uid)
         return jsonify({"status": "ok", "queued_jobs": queued})
     except Exception as exc:
-        db.log_event("drive.sync_error", str(exc), level="ERROR", user_id=g.api_user["id"])
-        return jsonify({"error": str(exc)}), 500
+        db.log_event("drive.sync_error", str(exc), level="ERROR", user_id=uid)
+        return jsonify({"error": f"Google Drive sync failed: {exc}"}), 502
 
 
 @app.route("/api/test-email", methods=["POST"])
@@ -625,6 +631,9 @@ def api_test_email():
     )
     if res is None:
         return jsonify({"error": "Configure MAILSETU_API_KEY and MAILSETU_FROM in server environment."}), 400
+    if isinstance(res, dict) and res.get("error"):
+        db.log_event("mailsetu.error", res["error"], level="ERROR", user_id=g.api_user["id"])
+        return jsonify({"error": res["error"]}), 502
     db.log_event("mailsetu.test", f"Sent test email to {g.api_user['email']}", user_id=g.api_user["id"])
     return jsonify({"status": "sent", "mailsetu_response": res})
 
@@ -636,6 +645,9 @@ def api_digest():
     res = mailsetu.send_daily_digest(db.stats(uid), db.list_jobs(uid, limit=10), recipient=g.api_user["email"])
     if res is None:
         return jsonify({"error": "MailSetu is not configured."}), 400
+    if isinstance(res, dict) and res.get("error"):
+        db.log_event("mailsetu.error", res["error"], level="ERROR", user_id=uid)
+        return jsonify({"error": res["error"]}), 502
     db.log_event("mailsetu.digest", "Sent daily digest email", user_id=uid)
     return jsonify({"status": "sent", "mailsetu_response": res})
 

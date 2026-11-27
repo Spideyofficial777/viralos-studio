@@ -4,9 +4,9 @@
 <!-- KPI & Daily Goal Progress -->
 <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
   <div class="col-span-2 lg:col-span-2 p-4 rounded-2xl glass border border-slate-800/90 shadow-lg shadow-black/20">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-semibold text-slate-400">Daily 6-Clip Goal (3 AM + 3 PM)</span>
-      <span id="statToday" class="text-sm font-extrabold text-violet-300">0 / 6</span>
+      <span id="statToday" class="text-sm font-extrabold text-violet-300 shrink-0">0 / 6</span>
     </div>
     <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden mt-3 border border-slate-800">
       <div id="goalBar" class="h-full w-0 bg-gradient-to-r from-violet-500 via-fuchsia-500 to-emerald-400 rounded-full transition-all duration-500"></div>
@@ -37,24 +37,24 @@
   </div>
 </section>
 
-<!-- Pill Navigation -->
-<nav class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-fit">
-  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow">Publish &amp; Schedule</button>
-  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
-  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Caption Templates</button>
-  <button onclick="openTab('settings')" id="nav-settings" class="tab-btn px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Settings &amp; Drive</button>
-  <button onclick="openTab('logs')" id="nav-logs" class="tab-btn px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Logs &amp; API</button>
+<!-- Responsive Scrollable Pill Navigation -->
+<nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
+  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow">Publish &amp; Schedule</button>
+  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
+  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Caption Templates</button>
+  <button onclick="openTab('settings')" id="nav-settings" class="tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Settings &amp; Drive</button>
+  <button onclick="openTab('logs')" id="nav-logs" class="tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Logs &amp; API</button>
 </nav>
 
 <!-- TAB 1: PUBLISH & SCHEDULE -->
-<section id="tab-publish" class="tab-pane grid grid-cols-1 lg:grid-cols-5 gap-6">
-  <div class="lg:col-span-3 rounded-2xl glass border border-slate-800 p-5 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+<section id="tab-publish" class="tab-pane grid grid-cols-1 lg:grid-cols-5 gap-5 sm:gap-6">
+  <div class="lg:col-span-3 rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-sm font-bold text-white">Publish or Schedule Clip</h2>
         <p class="text-[11px] text-slate-400">Upload 9:16 vertical MP4 or trigger directly from Google Drive / URL</p>
       </div>
-      <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs">
+      <div class="inline-flex self-start sm:self-auto rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs shrink-0">
         <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3 py-1 rounded-lg bg-violet-600 text-white font-semibold">MP4 Upload</button>
         <button type="button" id="modeApi" onclick="switchInput('api')" class="px-3 py-1 rounded-lg text-slate-400 font-semibold">Drive / URL</button>
       </div>
@@ -140,7 +140,7 @@
 
   <!-- Right Control Card -->
   <div class="lg:col-span-2 space-y-4">
-    <div class="rounded-2xl glass border border-slate-800 p-5 space-y-3">
+    <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
       <h2 class="text-sm font-bold text-white">One-Click Actions</h2>
       <button onclick="syncDrive()" class="w-full py-2.5 px-4 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-between shadow-lg shadow-emerald-600/20 transition">
         <span>Sync Google Drive Now</span><span>→</span>
@@ -153,26 +153,29 @@
       </button>
     </div>
 
-    <div class="rounded-2xl glass border border-slate-800 p-5 text-xs text-slate-400 space-y-2">
+    <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 text-xs text-slate-400 space-y-2">
       <p class="font-bold text-white">System Specs</p>
-      <div class="flex justify-between border-b border-slate-800/80 pb-1.5"><span>Drive Folder</span><code class="text-violet-400">{{ status.drive_folder_id[:14] }}…</code></div>
-      <div class="flex justify-between border-b border-slate-800/80 pb-1.5"><span>Auto-Poll</span><span class="text-slate-200">{{ ('Every ' ~ status.poll_mins ~ ' min') if status.auto_poll else 'Off' }}</span></div>
-      <div class="flex justify-between border-b border-slate-800/80 pb-1.5"><span>Auto-Retries</span><span class="text-slate-200">{{ status.max_retries }}x exponential</span></div>
-      <div class="flex justify-between"><span>FFmpeg Validator</span><span class="text-emerald-400 font-semibold">Enabled</span></div>
+      <div class="flex justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+        <span>Drive Folder</span>
+        <code class="text-violet-400 truncate">{{ (status.drive_folder_id[:14] ~ '…') if status.drive_folder_id else 'Not set' }}</code>
+      </div>
+      <div class="flex justify-between gap-2 border-b border-slate-800/80 pb-1.5"><span>Auto-Poll</span><span class="text-slate-200">{{ ('Every ' ~ status.poll_mins ~ ' min') if status.auto_poll else 'Off' }}</span></div>
+      <div class="flex justify-between gap-2 border-b border-slate-800/80 pb-1.5"><span>Auto-Retries</span><span class="text-slate-200">{{ status.max_retries }}x exponential</span></div>
+      <div class="flex justify-between gap-2"><span>FFmpeg Validator</span><span class="text-emerald-400 font-semibold">Enabled</span></div>
     </div>
   </div>
 </section>
 
 <!-- TAB 2: QUEUE & HISTORY -->
-<section id="tab-jobs" class="tab-pane hidden rounded-2xl glass border border-slate-800 p-5 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2">
+<section id="tab-jobs" class="tab-pane hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <h2 class="text-sm font-bold text-white">Upload Queue &amp; History</h2>
-    <div class="flex flex-wrap gap-1.5 text-xs">
-      <button onclick="loadJobs('all')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
-      <button onclick="loadJobs('scheduled')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
-      <button onclick="loadJobs('running')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
-      <button onclick="loadJobs('done')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
-      <button onclick="loadJobs('failed')" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
+    <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
+      <button onclick="loadJobs('all')" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
+      <button onclick="loadJobs('scheduled')" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
+      <button onclick="loadJobs('running')" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
+      <button onclick="loadJobs('done')" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
+      <button onclick="loadJobs('failed')" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
     </div>
   </div>
   <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -181,8 +184,8 @@
 </section>
 
 <!-- TAB 3: CAPTION TEMPLATES STUDIO -->
-<section id="tab-templates" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-5 gap-6">
-  <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-2xl glass border border-slate-800 p-5 space-y-3 h-fit">
+<section id="tab-templates" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-5 gap-5 sm:gap-6">
+  <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3 h-fit">
     <h2 class="text-sm font-bold text-white">Create Creator Template</h2>
     <input id="tName" required placeholder="Template Name (e.g. Shreeman GTA 6 Comedy)" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
     <input id="tCreator" placeholder="Creator (e.g. Shreeman Legend Live)" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
@@ -193,25 +196,25 @@
     <button type="submit" class="w-full py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white">Save Template</button>
   </form>
 
-  <div class="lg:col-span-3 rounded-2xl glass border border-slate-800 p-5 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="lg:col-span-3 rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       <h2 class="text-sm font-bold text-white">Saved Creator Templates</h2>
       <input id="tplSearch" oninput="renderTemplates()" placeholder="Search templates..."
-        class="px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        class="w-full sm:w-56 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
     </div>
     <div id="templatesList" class="grid grid-cols-1 gap-3 text-xs"></div>
   </div>
 </section>
 
 <!-- TAB 4: SETTINGS & DRIVE -->
-<section id="tab-settings" class="tab-pane hidden max-w-xl rounded-2xl glass border border-slate-800 p-5 space-y-4">
+<section id="tab-settings" class="tab-pane hidden max-w-xl rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
   <h2 class="text-sm font-bold text-white">Runtime Automation Settings</h2>
   <form onsubmit="saveSettings(event)" class="space-y-4 text-xs">
     <div>
       <label class="block text-slate-400 font-semibold mb-1">Google Drive Folder ID</label>
       <input id="setDrive" value="{{ status.drive_folder_id }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block text-slate-400 font-semibold mb-1">Poll Interval (seconds)</label>
         <input id="setPoll" type="number" min="60" value="{{ status.poll_mins * 60 }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
@@ -221,7 +224,7 @@
         <input id="setRetries" type="number" min="0" max="5" value="{{ status.max_retries }}" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
     </div>
-    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800">
       <label class="inline-flex items-center gap-2.5 cursor-pointer font-medium">
         <input id="setAutoPoll" type="checkbox" {{ 'checked' if status.auto_poll else '' }} class="accent-violet-500 w-4 h-4" />
         <span>Enable Background Drive Auto-Poll</span>
@@ -232,23 +235,23 @@
         <option value="private" {{ 'selected' if status.default_privacy == 'private' else '' }}>Private</option>
       </select>
     </div>
-    <button type="submit" class="px-5 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save Runtime Settings</button>
+    <button type="submit" class="w-full sm:w-auto px-5 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save Runtime Settings</button>
   </form>
 </section>
 
 <!-- TAB 5: LOGS & API -->
-<section id="tab-logs" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
-  <div class="rounded-2xl glass border border-slate-800 p-5 space-y-3">
+<section id="tab-logs" class="tab-pane hidden grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
     <div class="flex items-center justify-between">
       <h2 class="text-sm font-bold text-white">Live Audit Terminal</h2>
       <button onclick="loadLogs()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button>
     </div>
     <div id="logsList" class="space-y-1.5 max-h-96 overflow-y-auto font-mono text-[11px]"></div>
   </div>
-  <div class="rounded-2xl glass border border-slate-800 p-5 space-y-3 text-xs">
-    <div class="flex items-center justify-between">
+  <div class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3 text-xs min-w-0">
+    <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-bold text-white">Secret API Trigger Snippet</h2>
-      <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white">Copy cURL</button>
+      <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white shrink-0">Copy cURL</button>
     </div>
     <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-violet-300 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
   -H "Content-Type: application/json" \
@@ -259,7 +262,7 @@
     "ig_caption": "Watch till the end! #gta6 #reels",
     "platforms": ["youtube", "instagram"]
   }'</pre>
-    <p class="text-slate-400">Protected routes: <code>/api/trigger</code>, <code>/api/upload-file</code>, <code>/api/sync-drive</code>, <code>/api/test-email</code>, <code>/api/digest</code>, <code>/api/jobs</code>.</p>
+    <p class="text-slate-400 break-words">Protected routes: <code>/api/trigger</code>, <code>/api/upload-file</code>, <code>/api/sync-drive</code>, <code>/api/test-email</code>, <code>/api/digest</code>, <code>/api/jobs</code>.</p>
   </div>
 </section>
 {% endblock %}
@@ -276,16 +279,10 @@
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
     t.textContent = msg;
-    t.className = 'fixed bottom-4 right-4 max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
       (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
     t.classList.remove('hidden');
-    setTimeout(() => t.classList.add('hidden'), 4000);
-  }
-
-  function saveSecret() {
-    safeStorageSet('vo_secret', sec());
-    toast('Unlocked! Syncing dashboard...');
-    refreshAll();
+    setTimeout(() => t.classList.add('hidden'), 4500);
   }
 
   function onFilePicked(input) {
@@ -301,8 +298,8 @@
   function openTab(name) {
     document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
     document.getElementById('tab-' + name).classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
-    document.getElementById('nav-' + name).className = 'tab-btn px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow';
+    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
+    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow';
     if (name === 'jobs') loadJobs('all');
     if (name === 'logs') loadLogs();
   }
@@ -319,10 +316,7 @@
     if (!sec()) return;
     const ok = await loadStats();
     if (ok) {
-      
       await Promise.all([loadJobs('all'), loadTemplates(), loadLogs()]);
-    } else {
-      
     }
   }
 
@@ -355,13 +349,13 @@
     const list = cachedTemplates.filter(t => !q || `${t.name} ${t.creator} ${t.hashtags}`.toLowerCase().includes(q));
     document.getElementById('templatesList').innerHTML = list.length ? list.map(t => `
       <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 hover:border-violet-500/40 transition flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold text-white">${t.name}</span>
             <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">${t.creator}</span>
           </div>
-          <p class="text-slate-400">${t.ig_caption}</p>
-          <p class="text-fuchsia-300/80 font-medium">${t.hashtags}</p>
+          <p class="text-slate-400 break-words">${t.ig_caption}</p>
+          <p class="text-fuchsia-300/80 font-medium break-words">${t.hashtags}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold">Use</button>
@@ -427,18 +421,18 @@
       failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
     };
     grid.innerHTML = d.jobs.map(j => `
-      <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 flex items-center gap-3.5">
+      <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 flex items-center gap-3">
         ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
         <div class="flex-1 min-w-0 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <p class="font-bold text-white truncate">${j.title}</p>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
           </div>
           <p class="text-[11px] text-slate-400">${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}</p>
           <div class="flex flex-wrap items-center gap-2 pt-0.5">
             ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
             ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel: ${j.instagram_id}</span>` : ''}
-            ${j.error ? `<span class="text-rose-400 truncate max-w-xs">${j.error}</span>` : ''}
+            ${j.error ? `<span class="text-rose-400 truncate max-w-full">${j.error}</span>` : ''}
           </div>
         </div>
         <div class="flex flex-col gap-1.5 shrink-0">
@@ -545,7 +539,7 @@
     if (!r.ok) return;
     const d = await r.json();
     document.getElementById('logsList').innerHTML = (d.logs || []).map(l => `
-      <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80">
+      <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 break-words">
         <span class="${l.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'} font-bold">[${l.level}]</span>
         <span class="text-violet-300 font-semibold">${l.event}</span>
         <span class="text-slate-400"> — ${l.detail}</span>
