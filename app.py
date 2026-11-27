@@ -188,6 +188,33 @@ def user_daily_goal(uid: int) -> int:
         return 6
 
 
+def user_auto_schedule(uid: int) -> bool:
+    return db.get_setting(uid, "auto_schedule_enabled", "false").lower() == "true"
+
+
+def user_schedule_gap_mins(uid: int) -> int:
+    try:
+        return max(5, min(1440, int(db.get_setting(uid, "schedule_gap_minutes", "120") or 120)))
+    except ValueError:
+        return 120
+
+
+def user_auto_platforms(uid: int, up: CloudUploaders) -> List[str]:
+    yt_on = db.get_setting(uid, "auto_youtube", "true").lower() == "true"
+    ig_on = db.get_setting(uid, "auto_instagram", "false").lower() == "true"
+    plats = []
+    if yt_on and up.youtube_ready:
+        plats.append("youtube")
+    if ig_on and up.instagram_ready:
+        plats.append("instagram")
+    if not plats:
+        if up.youtube_ready:
+            plats.append("youtube")
+        if up.instagram_ready:
+            plats.append("instagram")
+    return plats or ["youtube"]
+
+
 # --- Core Background Upload Worker ---
 def execute_job(job_id: str):
     job = db.get_job(job_id)
@@ -295,13 +322,19 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         job_id = secrets.token_hex(8)
         yt_title = meta.get("yt_title") or stem.replace("_", " ").title()
         sched = float(meta.get("scheduled_for") or 0)
+        if sched <= time.time() and user_auto_schedule(uid):
+            gap_sec = user_schedule_gap_mins(uid) * 60
+            sched = time.time() + (len(queued) * gap_sec) + 60
         status = "scheduled" if sched > time.time() else "queued"
+        enabled_plats = user_auto_platforms(uid, user_up)
+        raw_plats = meta.get("platforms") or enabled_plats
+        final_plats = [pl for pl in raw_plats if pl in enabled_plats] or enabled_plats
         db.create_job({
             "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
             "yt_description": meta.get("yt_description") or f"{yt_title} #shorts #gta6 #gaming",
             "ig_caption": meta.get("ig_caption") or f"{yt_title} #reels #gta6 #gaming",
             "tags": meta.get("tags") or ["gta6", "shorts", "gaming"],
-            "platforms": meta.get("platforms") or ["youtube", "instagram"],
+            "platforms": final_plats,
             "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
             "source_type": "drive", "source_ref": mp4["id"], "status": status,
             "scheduled_for": sched, "max_retries": user_max_retries(uid),
@@ -314,12 +347,29 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
     return queued
 
 
+_last_poll_by_user: Dict[int, float] = {}
+
+
 def _background_scheduler():
     while True:
         try:
             for j in db.due_scheduled_jobs():
                 db.update_job(j["job_id"], status="queued")
                 spawn_job(j["job_id"])
+            now = time.time()
+            for u in db.list_users_admin():
+                if not (u["is_active"] and u["is_verified"]):
+                    continue
+                uid = int(u["id"])
+                if not user_auto_poll(uid):
+                    continue
+                interval = user_poll_sec(uid)
+                if now - _last_poll_by_user.get(uid, 0.0) >= interval:
+                    _last_poll_by_user[uid] = now
+                    try:
+                        scan_drive_folder_for_user(uid)
+                    except Exception as exc:
+                        log.warning("Auto-poll Drive error (uid=%s): %s", uid, exc)
         except Exception as exc:
             log.warning("Scheduler tick error: %s", exc)
         time.sleep(20)
@@ -749,6 +799,18 @@ def api_retry_job(job_id: str):
     return jsonify({"status": "queued", "job_id": job_id})
 
 
+@app.route("/api/jobs/<job_id>/run-now", methods=["POST"])
+@require_api_user
+def api_run_job_now(job_id: str):
+    job = db.get_job(job_id, user_id=g.api_user["id"])
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    db.update_job(job_id, status="queued", scheduled_for=0, error="")
+    db.log_event("job.run_now", f"Manually triggered scheduled job {job_id}", user_id=g.api_user["id"])
+    spawn_job(job_id)
+    return jsonify({"status": "queued", "job_id": job_id})
+
+
 @app.route("/api/jobs/<job_id>", methods=["DELETE"])
 @require_api_user
 def api_delete_job(job_id: str):
@@ -912,7 +974,7 @@ def api_settings():
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
+    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
@@ -949,6 +1011,10 @@ def api_get_credentials():
         "daily_goal": user_daily_goal(uid),
         "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         "auto_poll_drive": user_auto_poll(uid),
+        "auto_schedule_enabled": user_auto_schedule(uid),
+        "schedule_gap_minutes": user_schedule_gap_mins(uid),
+        "auto_youtube": db.get_setting(uid, "auto_youtube", "true").lower() == "true",
+        "auto_instagram": db.get_setting(uid, "auto_instagram", "false").lower() == "true",
     })
 
 

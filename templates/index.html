@@ -174,6 +174,7 @@
       <button onclick="loadJobs('running')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
       <button onclick="loadJobs('done')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
       <button onclick="loadJobs('failed')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
+      <button onclick="refreshAll()" class="shrink-0 px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
     </div>
   </div>
   <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -246,6 +247,7 @@
   const USER_API_SECRET = {{ user.api_secret|tojson }};
   function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
   setTimeout(refreshAll, 100);
+  setInterval(() => { if (!document.getElementById('tab-jobs').classList.contains('hidden')) refreshAll(); }, 10000);
 
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
@@ -406,10 +408,17 @@
           </div>
         </div>
         <div class="flex flex-col gap-1.5 shrink-0">
+          ${j.status === 'scheduled' ? `<button onclick="runJobNow('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-semibold">Run Now</button>` : ''}
           ${j.status === 'failed' ? `<button onclick="retryJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-semibold">Retry</button>` : ''}
           <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-rose-300">Del</button>
         </div>
       </div>`).join('');
+  }
+
+  async function runJobNow(id) {
+    await fetch(`/api/jobs/${id}/run-now`, { method: 'POST', headers: hdrs() });
+    toast('Starting upload right now!');
+    refreshAll();
   }
 
   async function retryJob(id) {
