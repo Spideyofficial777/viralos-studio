@@ -10,7 +10,7 @@ services:
       - key: PUBLIC_BASE_URL
         sync: false
       - key: DEFAULT_ADMIN_EMAIL
-        value: "vigneshmudhale777@gmail.com"
+        value: "spidey@example.com"
       - key: DEFAULT_ADMIN_PASSWORD
         sync: false
       - key: GOOGLE_CLIENT_ID
@@ -34,7 +34,7 @@ services:
       - key: MAILSETU_FROM
         sync: false
       - key: NOTIFY_EMAIL_TO
-        value: "vigneshmudhale777@gmail.com"
+        value: "spidey@example.com"
       - key: AUTO_POLL_DRIVE
         value: "true"
       - key: POLL_INTERVAL_SECONDS

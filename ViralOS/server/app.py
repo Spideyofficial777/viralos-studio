@@ -36,7 +36,7 @@ DEFAULT_DRIVE_FOLDER_ID = os.getenv("DRIVE_FOLDER_ID", "1uj6Gpt7Eisa6W7SAoTNlt4Q
 DEFAULT_AUTO_POLL = os.getenv("AUTO_POLL_DRIVE", "true").lower() == "true"
 DEFAULT_POLL_SEC = int(os.getenv("POLL_INTERVAL_SECONDS", "600"))
 
-DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "vigneshmudhale777@gmail.com").strip().lower()
+DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "spidey@viralos.in").strip().lower()
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@ViralOS2026")
 ADMIN_OTP_TTL_SEC = 300       # 5 minutes to enter OTP
 ADMIN_SESSION_TTL_SEC = 1800  # 30 minutes unlocked admin session
@@ -56,7 +56,7 @@ mailsetu = MailSetuClient()
 uploaders = CloudUploaders()
 
 # Ensure Default Admin Account exists on startup
-default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, name="Vignesh Admin")
+default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, name="Spidey")
 
 # Recover any jobs left stuck in "running" after a server restart/redeploy
 for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):

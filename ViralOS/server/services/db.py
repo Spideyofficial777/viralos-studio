@@ -124,11 +124,13 @@ class Database:
         email = email.strip().lower()
         existing = self.get_user_by_email(email)
         if existing:
-            if existing["role"] != "admin" or not existing["is_verified"]:
-                with self._conn() as conn:
-                    conn.execute("UPDATE users SET role='admin', is_verified=1, is_active=1 WHERE id=?", (existing["id"],))
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE users SET name=?, role='admin', is_verified=1, is_active=1 WHERE id=?",
+                    (name, existing["id"]),
+                )
             return self.get_user_by_id(existing["id"])
-        uid = self.create_user(name=name, email=email, password=password, role="admin", is_verified=True)
+        uid = self.create_user(name=name, email=email, password=password, role="admin", is_verified=True, username="spidey")
         return self.get_user_by_id(uid)
 
     def create_user(self, name: str, email: str, password: str, role: str = "user",
