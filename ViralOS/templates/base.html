@@ -19,11 +19,32 @@
     * { box-sizing: border-box; }
     img, video, pre, code { max-width: 100%; }
     body {
+      background-color: #060913;
       background-image:
-        radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 8%, rgba(236, 72, 153, 0.12), transparent 34%);
+        radial-gradient(ellipse 80% 50% at 15% -5%, rgba(139, 92, 246, 0.22), transparent 55%),
+        radial-gradient(ellipse 70% 45% at 88% 5%, rgba(236, 72, 153, 0.16), transparent 52%),
+        radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px;
     }
-    .glass { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    .glass {
+      background: rgba(13, 19, 36, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px -18px rgba(0, 0, 0, 0.65);
+    }
+    .btn-pro {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+      min-height: 46px; padding: 0.7rem 1.35rem; font-size: 0.875rem; font-weight: 700;
+      border-radius: 0.9rem; transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -10px rgba(124, 58, 237, 0.55);
+    }
+    .btn-pro:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-pro:active { transform: scale(0.98); }
+    .btn-soft {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      min-height: 44px; padding: 0.65rem 1.15rem; font-size: 0.825rem; font-weight: 600;
+      border-radius: 0.85rem; transition: all 0.14s ease;
+    }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -33,107 +54,109 @@
   {% set is_admin_user = is_verified_user and g.user.role == 'admin' %}
   {% set ep = request.endpoint or '' %}
 
-  <!-- Responsive Sticky Navbar -->
+  <!-- Premium Sticky Navbar -->
   <header class="sticky top-0 z-40 border-b border-slate-800/80 glass">
-    <div class="max-w-6xl mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-6xl mx-auto px-4 h-[72px] flex items-center justify-between gap-3">
       <!-- Brand -->
-      <a href="{{ url_for('home_page') }}" class="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
-        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-extrabold text-xs sm:text-sm text-white shadow-lg shadow-violet-500/30 ring-1 ring-white/15 shrink-0">
+      <a href="{{ url_for('home_page') }}" class="flex items-center gap-3 min-w-0 shrink-0 group">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-extrabold text-sm text-white shadow-lg shadow-violet-500/30 ring-1 ring-white/20 group-hover:scale-105 transition shrink-0">
           VO
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">ViralOS Studio</span>
-            <span class="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30 shrink-0">Pro v3</span>
+          <div class="flex items-center gap-2">
+            <span class="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">ViralOS Studio</span>
+            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-violet-500/20 text-violet-200 border border-violet-400/30 shrink-0">Pro</span>
           </div>
-          <p class="text-[10px] sm:text-[11px] text-slate-400 truncate hidden sm:block">Shorts &amp; Reels Autopilot</p>
+          <p class="text-[11px] text-slate-400 truncate hidden sm:block">Shorts &amp; Reels Autopilot</p>
         </div>
       </a>
 
       <!-- Desktop Navigation Links -->
-      <nav aria-label="Main Navigation" class="hidden md:flex items-center gap-1.5">
+      <nav aria-label="Main Navigation" class="hidden lg:flex items-center gap-1.5">
         <a href="{{ url_for('home_page') }}"
-          class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-slate-800/90 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+          class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-slate-800/90 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
           Home
         </a>
 
         {% if is_verified_user %}
           <a href="{{ url_for('dashboard') }}"
-            class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
             Studio
           </a>
 
           <a href="{{ url_for('connections_page') }}"
-            class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
             Integrations
           </a>
 
           <a href="{{ url_for('settings_page') }}"
-            class="px-3.5 py-2 text-xs font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
             Settings
           </a>
 
           {% if is_admin_user %}
           <a href="{{ url_for('admin_otp_page') }}"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition shadow-lg shadow-rose-500/20 {{ 'bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white ring-1 ring-white/25' if ep in ('admin_otp_page', 'admin_dashboard') else 'bg-gradient-to-r from-amber-500/90 via-rose-500/90 to-fuchsia-600/90 hover:brightness-110 text-white' }}">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Admin Dashboard
+            class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold rounded-xl transition shadow-lg shadow-rose-500/25 {{ 'bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white ring-1 ring-white/25' if ep in ('admin_otp_page', 'admin_dashboard') else 'bg-gradient-to-r from-amber-500/90 via-rose-500/90 to-fuchsia-600/90 hover:brightness-110 text-white' }}">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Admin
           </a>
           {% endif %}
         {% elif g.user %}
           <a href="{{ url_for('verify_email_page') }}"
-            class="px-3.5 py-2 text-xs font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            class="px-4 py-2.5 text-sm font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
             Verify Email
           </a>
         {% endif %}
       </nav>
 
       <!-- Desktop Right Auth / Profile Controls -->
-      <div class="hidden md:flex items-center gap-2 shrink-0">
+      <div class="hidden lg:flex items-center gap-2.5 shrink-0">
         {% if g.user %}
-          <div class="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs flex items-center gap-2 max-w-[220px]">
-            <span class="w-2 h-2 rounded-full {{ 'bg-emerald-400' if g.user.is_verified else 'bg-amber-400' }} shrink-0"></span>
-            <span class="font-semibold text-white truncate">{{ g.user.name }}</span>
+          <div class="pl-2 pr-3.5 py-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs flex items-center gap-2.5 max-w-[220px]">
+            <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+              {{ g.user.name[0]|upper }}
+            </div>
+            <span class="font-bold text-white truncate">{{ g.user.name }}</span>
             {% if is_admin_user %}
               <span class="px-1.5 py-0.5 text-[9px] font-extrabold uppercase rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">Admin</span>
             {% endif %}
           </div>
           <a href="{{ url_for('logout') }}"
-            class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
             Logout
           </a>
         {% else %}
           <a href="{{ url_for('login_page') }}"
-            class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
+            class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition">
             Login
           </a>
           <a href="{{ url_for('register_page') }}"
-            class="px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/25 transition">
+            class="px-5 py-2.5 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/30 transition">
             Get Started
           </a>
         {% endif %}
       </div>
 
-      <!-- Mobile Quick Action + Hamburger Button -->
-      <div class="flex md:hidden items-center gap-2 shrink-0">
+      <!-- Mobile Quick Action + Larger Hamburger Button -->
+      <div class="flex lg:hidden items-center gap-2 shrink-0">
         {% if is_verified_user and ep != 'dashboard' %}
           <a href="{{ url_for('dashboard') }}"
-            class="px-2.5 py-1.5 text-[11px] font-bold rounded-xl bg-violet-600/25 text-violet-200 border border-violet-500/40">
+            class="px-3.5 py-2 text-xs font-bold rounded-xl bg-violet-600/25 text-violet-200 border border-violet-500/40">
             Studio
           </a>
         {% elif not g.user %}
           <a href="{{ url_for('login_page') }}"
-            class="px-2.5 py-1.5 text-[11px] font-bold rounded-xl bg-slate-800 text-slate-100 border border-slate-700">
+            class="px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-800 text-slate-100 border border-slate-700">
             Login
           </a>
         {% endif %}
 
         <button id="mobileMenuBtn" type="button" onclick="toggleMobileMenu()" aria-label="Toggle Menu" aria-expanded="false"
-          class="p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500">
-          <svg id="iconOpen" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          class="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500">
+          <svg id="iconOpen" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
           </svg>
-          <svg id="iconClose" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg id="iconClose" class="w-6 h-6 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
         </button>
@@ -141,77 +164,79 @@
     </div>
 
     <!-- Mobile Collapsible Navigation Drawer -->
-    <div id="mobileNav" class="hidden md:hidden border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-xl px-4 py-4 space-y-3 shadow-2xl">
+    <div id="mobileNav" class="hidden lg:hidden border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-xl px-4 py-4 space-y-3 shadow-2xl">
       {% if g.user %}
-        <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full {{ 'bg-emerald-400' if g.user.is_verified else 'bg-amber-400' }} shrink-0"></span>
-              <p class="text-xs font-bold text-white truncate">{{ g.user.name }}</p>
+        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+              {{ g.user.name[0]|upper }}
             </div>
-            <p class="text-[11px] text-slate-400 truncate mt-0.5">{{ g.user.email }}</p>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-white truncate">{{ g.user.name }}</p>
+              <p class="text-xs text-slate-400 truncate">{{ g.user.email }}</p>
+            </div>
           </div>
           {% if is_admin_user %}
-            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">Admin</span>
+            <span class="px-2.5 py-1 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">Admin</span>
           {% else %}
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">Creator</span>
+            <span class="px-2.5 py-1 text-[10px] font-bold uppercase rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">Creator</span>
           {% endif %}
         </div>
       {% endif %}
 
-      <div class="flex flex-col gap-1.5">
+      <div class="flex flex-col gap-2">
         <a href="{{ url_for('home_page') }}"
-          class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-slate-800 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:bg-slate-900' }}">
+          class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-slate-800 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:bg-slate-900' }}">
           Home
         </a>
 
         {% if is_verified_user %}
           <a href="{{ url_for('dashboard') }}"
-            class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:bg-slate-900' }}">
+            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:bg-slate-900' }}">
             Studio Dashboard
           </a>
 
           <a href="{{ url_for('connections_page') }}"
-            class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
+            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
             Integrations (YT · Drive · IG)
           </a>
 
           <a href="{{ url_for('settings_page') }}"
-            class="px-3.5 py-2.5 text-xs font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:bg-slate-900' }}">
+            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:bg-slate-900' }}">
             My Settings &amp; Schedule
           </a>
 
           {% if is_admin_user %}
           <a href="{{ url_for('admin_otp_page') }}"
-            class="flex items-center justify-between px-3.5 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white shadow-lg shadow-rose-500/20">
+            class="flex items-center justify-between px-4 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white shadow-lg shadow-rose-500/20">
             <span class="inline-flex items-center gap-2">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
               Admin Dashboard
             </span>
-            <span class="text-[10px] opacity-90">OTP</span>
+            <span class="text-xs opacity-90">OTP</span>
           </a>
           {% endif %}
         {% elif g.user %}
           <a href="{{ url_for('verify_email_page') }}"
-            class="px-3.5 py-2.5 text-xs font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            class="px-4 py-3 text-sm font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
             Verify Email
           </a>
         {% endif %}
       </div>
 
-      <div class="pt-2 border-t border-slate-800/80 flex items-center gap-2">
+      <div class="pt-2 border-t border-slate-800/80 flex items-center gap-2.5">
         {% if g.user %}
           <a href="{{ url_for('logout') }}"
-            class="w-full text-center px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+            class="w-full text-center px-4 py-3 text-sm font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700">
             Logout
           </a>
         {% else %}
           <a href="{{ url_for('login_page') }}"
-            class="flex-1 text-center px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-slate-900 text-slate-200 border border-slate-700">
+            class="flex-1 text-center px-4 py-3 text-sm font-bold rounded-xl bg-slate-900 text-slate-100 border border-slate-700">
             Login
           </a>
           <a href="{{ url_for('register_page') }}"
-            class="flex-1 text-center px-3.5 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white">
+            class="flex-1 text-center px-4 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white">
             Get Started
           </a>
         {% endif %}
@@ -219,12 +244,12 @@
     </div>
   </header>
 
-  <main class="w-full max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden">
+  <main class="w-full max-w-6xl mx-auto px-3.5 sm:px-5 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        <div class="space-y-2">
+        <div class="space-y-2.5">
           {% for cat, msg in messages %}
-            <div class="px-4 py-3 rounded-2xl text-xs font-semibold border {{ 'bg-emerald-950/80 border-emerald-700 text-emerald-200' if cat == 'success' else 'bg-rose-950/80 border-rose-700 text-rose-200' }}">
+            <div class="px-5 py-3.5 rounded-2xl text-sm font-semibold border {{ 'bg-emerald-950/85 border-emerald-700 text-emerald-200' if cat == 'success' else 'bg-rose-950/85 border-rose-700 text-rose-200' }}">
               {{ msg }}
             </div>
           {% endfor %}
@@ -235,7 +260,7 @@
     {% block content %}{% endblock %}
   </main>
 
-  <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 hidden sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50"></div>
+  <div id="toast" class="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 hidden sm:max-w-sm px-5 py-3.5 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50"></div>
 
   <script>
     function toggleMobileMenu() {

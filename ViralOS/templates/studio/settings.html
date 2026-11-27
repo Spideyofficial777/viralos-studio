@@ -11,8 +11,8 @@
       <p class="text-xs sm:text-sm text-slate-400 mt-1">See everything that is currently ON or OFF in your account and control Auto-Post vs. Email Approval live.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2 shrink-0">
-      <a href="{{ url_for('connections_page') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Integrations</a>
-      <a href="{{ url_for('dashboard') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">← Studio</a>
+      <a href="{{ url_for('connections_page') }}" class="btn-soft text-sm font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Integrations</a>
+      <a href="{{ url_for('dashboard') }}" class="btn-soft text-sm font-bold bg-violet-600 hover:bg-violet-500 text-white">← Studio</a>
     </div>
   </section>
 
@@ -119,23 +119,23 @@
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Gap (minutes)</label>
-          <input id="setGap" type="number" min="5" max="1440" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="setGap" type="number" min="5" max="1440" class="w-full px-4 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Poll (seconds)</label>
-          <input id="setPoll" type="number" min="60" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="setPoll" type="number" min="60" class="w-full px-4 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Daily Goal</label>
-          <input id="setGoal" type="number" min="1" max="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="setGoal" type="number" min="1" max="50" class="w-full px-4 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Max Retries</label>
-          <input id="setRetries" type="number" min="0" max="5" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          <input id="setRetries" type="number" min="0" max="5" class="w-full px-4 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div class="col-span-2">
           <label class="block text-slate-400 font-semibold mb-1">Default Privacy</label>
-          <select id="setPrivacy" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+          <select id="setPrivacy" class="w-full px-4 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white">
             <option value="public">Public</option>
             <option value="unlisted">Unlisted</option>
             <option value="private">Private</option>
@@ -144,7 +144,7 @@
       </div>
 
       <button type="submit" id="saveSetBtn"
-        class="w-full py-3 text-xs sm:text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/25 transition disabled:opacity-60">
+        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white disabled:opacity-60">
         Save All Settings Live
       </button>
     </section>

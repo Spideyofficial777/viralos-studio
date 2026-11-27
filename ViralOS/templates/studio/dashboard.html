@@ -60,9 +60,9 @@
 
 <!-- Clean 3-Tab Navigation -->
 <nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
-  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow">Upload &amp; Schedule</button>
-  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
-  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
+  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25">Upload &amp; Schedule</button>
+  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
+  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
 </nav>
 
 <!-- TAB 1: UPLOAD & SEPARATE YT / IG SCHEDULER -->
@@ -99,12 +99,12 @@
               <button type="button" onclick="openDriveBrowser()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300">📂 Browse Drive Clips</button>
             </div>
             <input id="driveFileId" type="text" placeholder="1AbCdEf... or click Browse Drive"
-              class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-400 mb-1.5">Or Direct MP4 URL</label>
             <input id="videoUrl" type="url" placeholder="https://.../clip.mp4"
-              class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
           </div>
         </div>
       </div>
@@ -112,7 +112,7 @@
       <!-- Template Picker -->
       <div>
         <label class="block text-xs font-semibold text-slate-400 mb-1.5">Caption Template (Optional)</label>
-        <select id="tplPicker" onchange="applyTemplate()" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500">
+        <select id="tplPicker" onchange="applyTemplate()" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500">
           <option value="">— Write custom or choose saved template —</option>
         </select>
       </div>
@@ -124,7 +124,7 @@
           <span id="ytCount" class="text-[11px] text-slate-500">0 / 100</span>
         </div>
         <input id="ytTitle" type="text" required maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 Moment! 🔥 #shorts"
-          class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
       </div>
 
       <!-- Captions + 1-Tap Hashtag Chips -->
@@ -132,7 +132,7 @@
         <div>
           <label class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube Description</label>
           <textarea id="ytDesc" rows="3" placeholder="Short description &amp; hashtags..."
-            class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
         </div>
         <div>
           <div class="flex items-center justify-between mb-1.5">
@@ -140,16 +140,16 @@
             <span id="igCount" class="text-[11px] text-slate-500">0 / 2200</span>
           </div>
           <textarea id="igCaption" rows="3" maxlength="2200" oninput="updateCounts()" placeholder="Hook + hashtags for Reels..."
-            class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
         </div>
       </div>
 
       <!-- 1-Tap Viral Hashtag Chips -->
       <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
         <span class="text-slate-500 font-semibold mr-1">Quick Tags:</span>
-        <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-violet-300 border border-slate-800 transition">+ #shorts #gta6</button>
-        <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-fuchsia-300 border border-slate-800 transition">+ #reels #indiangaming</button>
-        <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 transition">+ #funny #viral</button>
+        <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-violet-300 border border-slate-800 transition">+ #shorts #gta6</button>
+        <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-fuchsia-300 border border-slate-800 transition">+ #reels #indiangaming</button>
+        <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 transition">+ #funny #viral</button>
       </div>
 
       <!-- SEPARATE MANUAL SCHEDULE CONTROLS FOR YOUTUBE & INSTAGRAM -->
@@ -169,17 +169,17 @@
           </div>
 
           <input id="ytSchedTime" type="datetime-local" title="Leave blank to upload YouTube immediately"
-            class="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
 
           <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-            <button type="button" onclick="setPreset('ytSchedTime', 'now')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '7pm')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            <button type="button" onclick="setPreset('ytSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
+            <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
+            <button type="button" onclick="setPreset('ytSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
+            <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
           </div>
 
           <button type="button" onclick="submitPlatform('youtube')"
-            class="w-full py-2.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 text-white shadow-lg shadow-rose-600/20 transition">
+            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-rose-600 to-red-600 text-white">
             Schedule / Publish YouTube Only
           </button>
         </div>
@@ -195,17 +195,17 @@
           </div>
 
           <input id="igSchedTime" type="datetime-local" title="Leave blank to upload Instagram immediately"
-            class="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
 
           <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-            <button type="button" onclick="setPreset('igSchedTime', 'now')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
-            <button type="button" onclick="setPreset('igSchedTime', '7pm')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            <button type="button" onclick="setPreset('igSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
+            <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
+            <button type="button" onclick="setPreset('igSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
+            <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
           </div>
 
           <button type="button" onclick="submitPlatform('instagram')"
-            class="w-full py-2.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:brightness-110 text-white shadow-lg shadow-fuchsia-600/20 transition">
+            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white">
             Schedule / Publish Instagram Only
           </button>
         </div>
@@ -213,7 +213,7 @@
 
       <!-- Publish / Schedule Both Button -->
       <button type="button" onclick="submitPlatform('both')"
-        class="w-full py-3.5 text-xs sm:text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/30 transition">
+        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
         Schedule / Publish Both (YouTube + Instagram)
       </button>
     </div>
@@ -221,10 +221,10 @@
 
   <!-- Slim Quick Utilities Strip -->
   <div class="flex flex-wrap items-center gap-2.5">
-    <button onclick="syncDrive()" class="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition">Sync Google Drive Now</button>
-    <button onclick="openDriveBrowser()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">📂 Browse Drive Folder</button>
-    <button onclick="sendDigest()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Email Daily Digest</button>
-    <button onclick="testEmail()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Test MailSetu</button>
+    <button onclick="syncDrive()" class="btn-soft bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition">Sync Google Drive Now</button>
+    <button onclick="openDriveBrowser()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">📂 Browse Drive Folder</button>
+    <button onclick="sendDigest()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Email Daily Digest</button>
+    <button onclick="testEmail()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Test MailSetu</button>
   </div>
 </section>
 
@@ -237,14 +237,14 @@
         class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
     </div>
     <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
-      <button onclick="loadJobs('all')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
-      <button onclick="loadJobs('pending_approval')" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold">Needs Approval</button>
-      <button onclick="loadJobs('scheduled')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
-      <button onclick="loadJobs('running')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
-      <button onclick="loadJobs('done')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
-      <button onclick="loadJobs('failed')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
-      <button onclick="retryAllFailed()" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry Failed</button>
-      <button onclick="refreshAll()" class="shrink-0 px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
+      <button onclick="loadJobs('all')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
+      <button onclick="loadJobs('pending_approval')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold">Needs Approval</button>
+      <button onclick="loadJobs('scheduled')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
+      <button onclick="loadJobs('running')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
+      <button onclick="loadJobs('done')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
+      <button onclick="loadJobs('failed')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
+      <button onclick="retryAllFailed()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry Failed</button>
+      <button onclick="refreshAll()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
     </div>
   </div>
   <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -317,7 +317,7 @@
         <h3 class="text-sm font-bold text-white">Select Clip from Google Drive</h3>
         <p class="text-[11px] text-slate-400">Auto-fills File ID, title &amp; caption from matching JSON</p>
       </div>
-      <button onclick="closeDriveBrowser()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
+      <button onclick="closeDriveBrowser()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
     </div>
     <div id="driveFilesList" class="space-y-2 overflow-y-auto text-xs flex-1 pr-1">
       <p class="text-center py-8 text-slate-500">Loading Drive folder...</p>
@@ -330,9 +330,9 @@
   <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-slate-800 p-5 space-y-4 shadow-2xl">
     <div class="flex items-center justify-between">
       <h3 class="text-sm font-bold text-white">Reschedule Clip</h3>
-      <button onclick="closeResched()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
+      <button onclick="closeResched()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
     </div>
-    <input id="reschedInput" type="datetime-local" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-900 border border-slate-700 text-white" />
+    <input id="reschedInput" type="datetime-local" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900 border border-slate-700 text-white" />
     <div class="flex justify-end gap-2">
       <button onclick="closeResched()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300">Cancel</button>
       <button onclick="confirmResched()" class="px-4 py-2 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save New Time</button>
@@ -397,8 +397,8 @@
   function openTab(name) {
     document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
     document.getElementById('tab-' + name).classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
-    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow';
+    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
+    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25';
     if (name === 'jobs') loadJobs('all');
     if (name === 'templates') loadLogs();
   }
@@ -702,11 +702,11 @@
 
         <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70 text-[11px]">
           ${j.status === 'done' ? `
-            <button onclick="shareClip('${safeTitle}', '${shareTarget}')" class="px-2.5 py-1 rounded-lg bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
-            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
-            <button onclick="copyClipLink('${shareTarget}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
-            <a href="/s/${j.job_id}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
-            ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
+            <button onclick="shareClip('${safeTitle}', '${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
+            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
+            <button onclick="copyClipLink('${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
+            <a href="/s/${j.job_id}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
+            ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-3.5 py-2 text-xs rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
           ` : j.status === 'pending_approval' ? `
             <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
               <input id="app-yt-${j.job_id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
@@ -714,12 +714,12 @@
             <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
               <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-fuchsia-500 w-3.5 h-3.5" /> IG
             </label>
-            <button onclick="approveJob('${j.job_id}', this)" class="px-3 py-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
+            <button onclick="approveJob('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
           ` : `
-            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
+            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
             ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Reschedule</button>` : ''}
           `}
-          <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
+          <button onclick="deleteJob('${j.job_id}')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
         </div>
       </div>`;
     }).join('');

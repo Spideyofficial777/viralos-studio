@@ -101,16 +101,16 @@
           <td class="py-3 px-2 font-mono text-slate-300 whitespace-nowrap">{{ u.done_jobs }} / {{ u.total_jobs }}</td>
           <td class="py-3 pl-2 text-right whitespace-nowrap space-x-1">
             {% if not u.is_verified %}
-            <button onclick="adminAct('/admin/api/users/{{ u.id }}/verify', 'POST')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-semibold">Verify</button>
+            <button onclick="adminAct('/admin/api/users/{{ u.id }}/verify', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-emerald-600/20 text-emerald-300 font-semibold">Verify</button>
             {% endif %}
             {% if u.email != default_admin_email %}
               {% if is_time_blocked or not u.is_active %}
-              <button onclick="unblockUser({{ u.id }})" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-200 font-bold">Unblock</button>
+              <button onclick="unblockUser({{ u.id }})" class="px-3 py-1.5 text-xs rounded-xl bg-emerald-600/25 text-emerald-200 font-bold">Unblock</button>
               {% endif %}
-              <button onclick="openBlockModal({{ u.id }}, '{{ u.name|e }}')" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 font-semibold">⏱ Block</button>
-              <button onclick="openResetPwModal({{ u.id }}, '{{ u.name|e }}')" class="px-2.5 py-1 rounded-lg bg-sky-600/20 text-sky-300 font-semibold">Reset PW</button>
-              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-2.5 py-1 rounded-lg bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
-              <button onclick="deleteUser({{ u.id }}, '{{ u.email|e }}')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 font-semibold">Del</button>
+              <button onclick="openBlockModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-amber-600/20 text-amber-300 font-semibold">⏱ Block</button>
+              <button onclick="openResetPwModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-sky-600/20 text-sky-300 font-semibold">Reset PW</button>
+              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
+              <button onclick="deleteUser({{ u.id }}, '{{ u.email|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-rose-600/20 text-rose-300 font-semibold">Del</button>
             {% else %}
             <span class="text-[11px] text-slate-500">Super Admin</span>
             {% endif %}
@@ -170,8 +170,8 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 pt-1">
-      <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
-      <button type="button" onclick="testAdminMailSetu()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
+      <button type="submit" class="btn-pro bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
+      <button type="button" onclick="testAdminMailSetu()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
       <button type="button" onclick="resetAdminMailSetu()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset to .env</button>
     </div>
   </form>
@@ -218,7 +218,7 @@
         <h3 class="text-sm font-bold text-white">Custom Time-Block User</h3>
         <p id="blockTargetName" class="text-[11px] text-amber-300"></p>
       </div>
-      <button onclick="closeBlockModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      <button onclick="closeBlockModal()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-800 text-slate-300 font-bold">✕</button>
     </div>
 
     <div class="space-y-2">
@@ -264,7 +264,7 @@
         <h3 class="text-sm font-bold text-white">Reset User Password</h3>
         <p id="pwTargetName" class="text-[11px] text-sky-300"></p>
       </div>
-      <button onclick="closePwModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+      <button onclick="closePwModal()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-800 text-slate-300 font-bold">✕</button>
     </div>
     <input id="newUserPw" type="text" minlength="6" placeholder="Enter new temporary password (min 6 chars)"
       class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white" />
