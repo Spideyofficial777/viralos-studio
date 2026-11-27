@@ -35,8 +35,8 @@
   <div class="grid grid-cols-3 gap-2.5 sm:gap-4 pt-1">
     <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
       <div class="flex items-center justify-between gap-1">
-        <span class="text-[11px] text-slate-400 font-medium">Today's Goal</span>
-        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300">0 / {{ status.daily_goal }}</span>
+        <span class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Goal</span>
+        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300 whitespace-nowrap">0 / {{ status.daily_goal }}</span>
       </div>
       <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5">
         <div id="goalBar" class="h-full w-0 bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-all duration-500"></div>
@@ -231,7 +231,11 @@
 <!-- TAB 2: QUEUE & HISTORY -->
 <section id="tab-jobs" class="tab-pane hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <h2 class="text-base font-bold text-white">Upload Queue &amp; History</h2>
+    <div class="flex items-center justify-between sm:justify-start gap-3">
+      <h2 class="text-base font-bold text-white shrink-0">Upload Queue &amp; History</h2>
+      <input id="jobSearch" oninput="filterJobsUI()" placeholder="Search clips..."
+        class="w-36 sm:w-48 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+    </div>
     <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
       <button onclick="loadJobs('all')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
       <button onclick="loadJobs('scheduled')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
@@ -607,13 +611,22 @@
     loadTemplates();
   }
 
+  let cachedJobs = [];
+
   async function loadJobs(status = 'all') {
     const r = await fetch(`/api/jobs?status=${status}`, { headers: hdrs() });
     if (!r.ok) return;
     const d = await r.json();
+    cachedJobs = d.jobs || [];
+    filterJobsUI();
+  }
+
+  function filterJobsUI() {
+    const q = (document.getElementById('jobSearch')?.value || '').toLowerCase();
+    const list = cachedJobs.filter(j => !q || (j.title || '').toLowerCase().includes(q));
     const grid = document.getElementById('jobsGrid');
-    if (!d.jobs.length) {
-      grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-500">No clips in this filter yet.</div>';
+    if (!list.length) {
+      grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-500">No clips found.</div>';
       return;
     }
     const badge = {
@@ -622,7 +635,8 @@
       scheduled: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
       failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
     };
-    grid.innerHTML = d.jobs.map(j => {
+    const baseUrl = {{ status.public_base_url|tojson }};
+    grid.innerHTML = list.map(j => {
       let plats = [];
       try { plats = JSON.parse(j.platforms_json || '[]'); } catch (e) {}
       const platTags = plats.map(p => p === 'youtube'
@@ -630,31 +644,66 @@
         : '<span class="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 text-[9px] font-bold">IG</span>').join('');
       const schedTxt = (j.status === 'scheduled' && j.scheduled_for)
         ? ` · ⏱ ${new Date(j.scheduled_for * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}` : '';
+      const shareTarget = j.youtube_url || `${baseUrl}/s/${j.job_id}`;
+      const safeTitle = (j.title || '').replace(/'/g, "\\'");
       return `
-      <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 flex items-center gap-3">
-        ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
-        <div class="flex-1 min-w-0 space-y-1">
-          <div class="flex items-center justify-between gap-2">
-            <p class="font-bold text-white truncate">${j.title}</p>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-            ${platTags}
-            <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}${schedTxt}</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 pt-0.5">
-            ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
-            ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel: ${j.instagram_id}</span>` : ''}
-            ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-words">${j.error}</span>` : ''}
+      <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+        <div class="flex items-center gap-3">
+          ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
+          <div class="flex-1 min-w-0 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-bold text-white truncate">${j.title}</p>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+              ${platTags}
+              <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}${schedTxt}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
+              ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel ✓</span>` : ''}
+              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-words">${j.error}</span>` : ''}
+            </div>
           </div>
         </div>
-        <div class="flex flex-col gap-1.5 shrink-0">
-          ${j.status !== 'done' ? `<button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold whitespace-nowrap">⚡ Post Now</button>` : ''}
-          ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Time</button>` : ''}
-          <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-rose-300">Del</button>
+
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70 text-[11px]">
+          ${j.status === 'done' ? `
+            <button onclick="shareClip('${safeTitle}', '${shareTarget}')" class="px-2.5 py-1 rounded-lg bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
+            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
+            <button onclick="copyClipLink('${shareTarget}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
+            <a href="/s/${j.job_id}" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
+            ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
+          ` : `
+            <button onclick="postJobNow('${j.job_id}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post Now</button>
+            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Reschedule</button>` : ''}
+          `}
+          <button onclick="deleteJob('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
         </div>
       </div>`;
     }).join('');
+  }
+
+  async function shareClip(title, url) {
+    if (navigator.share) {
+      try { await navigator.share({ title, text: title, url }); return; } catch (e) {}
+    }
+    await copyClipLink(url);
+  }
+
+  async function copyClipLink(url) {
+    await navigator.clipboard.writeText(url);
+    toast('Clip link copied!');
+  }
+
+  async function crosspostIG(id, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting IG...'; }
+    toast('Cross-posting clip to Instagram Reels...');
+    const r = await fetch(`/api/jobs/${id}/crosspost-ig`, { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || 'Instagram cross-post failed', false); }
+    else { toast(`Posted to Instagram Reels! ID: ${d.instagram_id}`); }
+    refreshAll();
   }
 
   function openResched(id) {
@@ -748,6 +797,7 @@
   }
 
   async function deleteJob(id) {
+    if (!confirm('Delete this clip from your queue history?')) return;
     await fetch(`/api/jobs/${id}`, { method: 'DELETE', headers: hdrs() });
     refreshAll();
   }

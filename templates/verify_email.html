@@ -1,31 +1,68 @@
 {% extends "base.html" %}
 {% block title %}Verify Email · ViralOS Studio{% endblock %}
+
 {% block content %}
-<div class="max-w-md mx-auto mt-8 rounded-3xl glass border border-slate-800 p-7 shadow-2xl shadow-black/40 space-y-6">
-  <div class="text-center space-y-2">
-    <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Email Verification Required</span>
-    <h2 class="text-xl font-extrabold text-white">Check Your Inbox</h2>
-    <p class="text-xs text-slate-400">We sent a 6-digit verification code via <b>MailSetu</b> to <span class="text-violet-300 font-semibold">{{ user.email }}</span>.</p>
-  </div>
+<!-- Full-Page Non-Card Email Verification Gate -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+    <!-- Left Column: Clear Full-Width Instructions & Inbox Shortcut -->
+    <div class="lg:col-span-6 space-y-5">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Email Verification Gate
+      </div>
 
-  {% if error %}
-  <div class="p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-medium">{{ error }}</div>
-  {% endif %}
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+        Check your inbox to unlock your studio.
+      </h1>
 
-  <form method="POST" class="space-y-4">
-    <div>
-      <label class="block text-xs font-semibold text-slate-300 mb-1.5 text-center">Enter 6-Digit Verification Code</label>
-      <input name="code" type="text" required maxlength="6" pattern="[0-9]{6}" placeholder="123456"
-        class="w-full px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] rounded-2xl bg-slate-950 border border-slate-700 text-emerald-300 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+      <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+        We sent a 6-digit verification code to
+        <span class="text-emerald-300 font-bold break-all">{{ user.email }}</span>.
+        Enter the code to activate your private creator workspace.
+      </p>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <a href="https://mail.google.com/" target="_blank" rel="noopener"
+          class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">
+          ✉ Open Gmail Inbox ↗
+        </a>
+        <form method="POST" action="{{ url_for('resend_verification') }}">
+          <button type="submit" class="px-4 py-2.5 text-xs font-semibold rounded-xl text-violet-300 hover:text-white hover:bg-slate-800/70 transition">
+            ↻ Resend Verification Code
+          </button>
+        </form>
+      </div>
+
+      <p class="text-xs text-slate-500 pt-2">
+        Code expires in 15 minutes · Check Spam or Updates folder if you don't see it within 30 seconds.
+      </p>
     </div>
-    <button type="submit"
-      class="w-full py-3 text-xs font-extrabold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white shadow-lg shadow-emerald-600/25 transition">
-      Verify Email &amp; Unlock Workspace
-    </button>
-  </form>
 
-  <form method="POST" action="{{ url_for('resend_verification') }}" class="text-center">
-    <button type="submit" class="text-xs font-semibold text-violet-400 hover:underline">Didn't receive it? Resend code</button>
-  </form>
-</div>
+    <!-- Right Column: Spacious Full-Width Code Entry (No Box/Card Style) -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
+      {% if error %}
+      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST" class="space-y-6">
+        <div class="space-y-2.5">
+          <label for="verifyCodeInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            6-Digit Verification Code
+          </label>
+          <input id="verifyCodeInput" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+            required maxlength="6" pattern="[0-9]{6}" placeholder="• • • • • •" autofocus
+            class="w-full px-5 py-4 text-center font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.45em] rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-emerald-300 placeholder-slate-700 focus:outline-none focus:border-emerald-500 transition" />
+        </div>
+
+        <button type="submit"
+          class="w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-xl shadow-emerald-600/25 transition">
+          Verify Email &amp; Enter Studio →
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
 {% endblock %}

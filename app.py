@@ -783,6 +783,17 @@ def serve_temp_media(filename: str):
     return send_from_directory(MEDIA_DIR, safe, mimetype="video/mp4")
 
 
+@app.route("/s/<job_id>")
+def public_share_clip(job_id: str):
+    job = db.get_job(job_id)
+    if not job or job.get("status") != "done":
+        abort(404)
+    owner = db.get_user_by_id(int(job["user_id"]))
+    creator_name = owner["name"] if owner else "ViralOS Creator"
+    share_url = f"{get_global_base_url()}/s/{job_id}"
+    return render_template("share_clip.html", job=job, creator_name=creator_name, share_url=share_url)
+
+
 @app.route("/thumbs/<path:filename>")
 def serve_thumb(filename: str):
     safe = Path(filename).name
@@ -854,6 +865,30 @@ def api_post_job_now(job_id: str):
         "error": (updated or {}).get("error") or "Upload failed. Check your YouTube/Drive connection.",
         "status": (updated or {}).get("status") or "failed",
     }), 502
+
+
+@app.route("/api/jobs/<job_id>/crosspost-ig", methods=["POST"])
+@require_api_user
+def api_crosspost_ig(job_id: str):
+    """Cross-post an existing YouTube clip directly to Instagram Reels."""
+    uid = g.api_user["id"]
+    job = db.get_job(job_id, user_id=uid)
+    if not job:
+        return jsonify({"error": "Clip not found."}), 404
+    up = get_user_uploaders(uid)
+    if not up.instagram_ready:
+        return jsonify({"error": "Connect your Instagram account in Integrations first."}), 400
+    if job.get("instagram_id"):
+        return jsonify({"status": "done", "instagram_id": job["instagram_id"], "note": "Already posted to Instagram."})
+    plats = json.loads(job.get("platforms_json") or '["youtube"]')
+    if "instagram" not in plats:
+        plats.append("instagram")
+    db.update_job(job_id, platforms_json=json.dumps(plats), status="queued", error="Cross-posting to Instagram Reels...")
+    execute_job(job_id)
+    updated = db.get_job(job_id, user_id=uid)
+    if updated and updated.get("instagram_id"):
+        return jsonify({"status": "done", "instagram_id": updated["instagram_id"]})
+    return jsonify({"error": (updated or {}).get("error") or "Instagram cross-post failed."}), 502
 
 
 @app.route("/api/jobs/<job_id>/reschedule", methods=["POST"])
