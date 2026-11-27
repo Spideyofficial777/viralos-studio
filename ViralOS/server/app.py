@@ -309,23 +309,6 @@ def _execute_job_inner(job_id: str):
             db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
-        if job.get("source_type") == "drive" and job.get("source_ref") and user_up.drive_ready:
-            try:
-                folder_id = user_drive_folder(uid)
-                pair_ids = [job["source_ref"]]
-                if folder_id:
-                    raw_files = user_up.list_drive_files(folder_id)
-                    target_f = next((f for f in raw_files if f.get("id") == job["source_ref"]), None)
-                    if target_f:
-                        stem = Path(target_f["name"]).stem
-                        for f in raw_files:
-                            if f.get("id") != job["source_ref"] and Path(f["name"]).stem == stem and f["name"].lower().endswith(".json"):
-                                pair_ids.append(f["id"])
-                for fid in pair_ids:
-                    user_up.delete_drive_file(fid)
-                db.log_event("drive.deleted", f"Permanently deleted {len(pair_ids)} Drive file(s) after successful upload: {yt_title}", user_id=uid)
-            except Exception as del_exc:
-                db.log_event("drive.delete_skipped", f"Could not auto-delete Drive file ({job['source_ref']}): {del_exc}", level="WARN", user_id=uid)
         get_user_mailsetu(uid).notify_upload_success(job_id, yt_title, yt_url, ig_id, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     except Exception as exc:
         err_msg = str(exc)
@@ -1122,13 +1105,16 @@ def api_list_drive_files():
 @require_api_user
 def api_delete_drive_file(file_id: str):
     uid = g.api_user["id"]
+    folder_id = user_drive_folder(uid)
     user_up = get_user_uploaders(uid)
-    if not user_up.drive_ready:
-        return jsonify({"error": "Connect your Google Drive account in Integrations first."}), 400
+    if not folder_id or not user_up.drive_ready:
+        return jsonify({"error": "Configure your Google Drive folder and account in Integrations first."}), 400
     try:
-        user_up.delete_drive_file(file_id)
-        db.log_event("drive.deleted", f"Permanently deleted Drive file {file_id} via API", user_id=uid)
-        return jsonify({"ok": True, "deleted_id": file_id})
+        user_up.delete_drive_file(file_id, allowed_folder_id=folder_id)
+        db.log_event("drive.deleted", f"Permanently deleted Drive file {file_id} from folder {folder_id} via API", user_id=uid)
+        return jsonify({"ok": True, "deleted_id": file_id, "folder_id": folder_id})
+    except PermissionError as pexc:
+        return jsonify({"error": str(pexc)}), 403
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
 
@@ -1159,7 +1145,7 @@ def api_cleanup_done_drive_files():
             for f in grp:
                 if f["name"].lower().endswith((".mp4", ".json")):
                     try:
-                        user_up.delete_drive_file(f["id"])
+                        user_up.delete_drive_file(f["id"], allowed_folder_id=folder_id)
                         deleted.append({"id": f["id"], "name": f["name"]})
                     except Exception as e:
                         errors.append({"id": f["id"], "name": f["name"], "error": str(e)})

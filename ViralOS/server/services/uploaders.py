@@ -134,9 +134,21 @@ class CloudUploaders:
                 _, done = downloader.next_chunk()
         return dest
 
-    def delete_drive_file(self, file_id: str) -> bool:
-        """Permanently delete a file from Google Drive (bypasses Trash)."""
+    def delete_drive_file(self, file_id: str, allowed_folder_id: str) -> bool:
+        """Permanently delete a file ONLY if it is directly inside allowed_folder_id."""
+        if not allowed_folder_id:
+            raise PermissionError("Refused to delete: Drive folder ID is not configured.")
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        meta = drive.files().get(
+            fileId=file_id, fields="id,name,parents,mimeType", supportsAllDrives=True
+        ).execute()
+        parents = meta.get("parents") or []
+        if allowed_folder_id not in parents:
+            raise PermissionError(
+                f"Safety block: '{meta.get('name', file_id)}' is NOT inside allowed folder {allowed_folder_id}."
+            )
+        if meta.get("mimeType") == "application/vnd.google-apps.folder":
+            raise PermissionError("Safety block: refusing to delete a folder.")
         drive.files().delete(fileId=file_id, supportsAllDrives=True).execute()
         return True
 
