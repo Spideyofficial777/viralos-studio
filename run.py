@@ -19,7 +19,7 @@ from app import app  # noqa: E402,F401
 def main():
     parser = argparse.ArgumentParser(description="Run ViralOS Studio (Flask + Tailwind Pro)")
     parser.add_argument("--host", default=os.getenv("HOST", "0.0.0.0"), help="Bind host (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "26175")), help="Bind port (default: 8000)")
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")), help="Bind port (default: 8000)")
     parser.add_argument("--debug", action="store_true", help="Enable Flask debug reloader")
     args = parser.parse_args()
     print(f"-> ViralOS Studio running on http://{args.host}:{args.port}")
