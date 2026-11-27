@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Environment & Secrets (NEVER commit real keys!)
+.env
+.env.local
+*.cookies.txt
+cookies.txt
+client_secret*.json
+
+# Runtime Data & SQLite
+*.db
+*.sqlite3
+media/
+uploads/
+thumbs/
+/tmp/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

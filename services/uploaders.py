@@ -1,0 +1,136 @@
+"""Google Drive, YouTube Shorts (Data API v3), and Instagram Reels (Graph API) uploaders."""
+import os
+import time
+from pathlib import Path
+from typing import Dict, List
+
+import requests
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+
+
+class CloudUploaders:
+    def __init__(self):
+        self.google_client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+        self.google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+        self.google_refresh_token = os.getenv("GOOGLE_REFRESH_TOKEN", "")
+        self.ig_user_id = os.getenv("IG_USER_ID", "")
+        self.meta_token = os.getenv("META_ACCESS_TOKEN", "")
+        self.meta_version = os.getenv("META_GRAPH_VERSION", "v21.0")
+
+    @property
+    def youtube_ready(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
+
+    @property
+    def instagram_ready(self) -> bool:
+        return bool(self.ig_user_id and self.meta_token)
+
+    def _google_creds(self) -> Credentials:
+        if not self.youtube_ready:
+            raise RuntimeError("Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN.")
+        creds = Credentials(
+            token=None,
+            refresh_token=self.google_refresh_token,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=self.google_client_id,
+            client_secret=self.google_client_secret,
+            scopes=[
+                "https://www.googleapis.com/auth/youtube.upload",
+                "https://www.googleapis.com/auth/drive.readonly",
+            ],
+        )
+        creds.refresh(GoogleAuthRequest())
+        return creds
+
+    def list_drive_files(self, folder_id: str) -> List[Dict]:
+        drive = build("drive", "v3", credentials=self._google_creds(), cache_discovery=False)
+        q = f"'{folder_id}' in parents and trashed = false"
+        return drive.files().list(q=q, fields="files(id, name, mimeType)", pageSize=50).execute().get("files", [])
+
+    def download_from_drive(self, file_id: str, dest: Path) -> Path:
+        drive = build("drive", "v3", credentials=self._google_creds(), cache_discovery=False)
+        req = drive.files().get_media(fileId=file_id)
+        with open(dest, "wb") as fh:
+            downloader = MediaIoBaseDownload(fh, req, chunksize=8 * 1024 * 1024)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+        return dest
+
+    def download_from_url(self, url: str, dest: Path) -> Path:
+        with requests.get(url, stream=True, timeout=300) as resp:
+            resp.raise_for_status()
+            with open(dest, "wb") as fh:
+                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        fh.write(chunk)
+        return dest
+
+    def upload_youtube_shorts(self, video_path: Path, title: str, description: str,
+                              tags: List[str], privacy: str = "public") -> str:
+        youtube = build("youtube", "v3", credentials=self._google_creds(), cache_discovery=False)
+        if "#shorts" not in title.lower() and "#shorts" not in description.lower():
+            description = f"{description}\n\n#shorts".strip()
+        body = {
+            "snippet": {
+                "title": title[:100],
+                "description": description[:5000],
+                "tags": tags[:15],
+                "categoryId": "20",  # Gaming
+            },
+            "status": {
+                "privacyStatus": privacy,
+                "selfDeclaredMadeForKids": False,
+            },
+        }
+        media = MediaFileUpload(str(video_path), mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024)
+        req = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+        resp = None
+        while resp is None:
+            _, resp = req.next_chunk()
+        return f"https://youtube.com/shorts/{resp['id']}"
+
+    def upload_instagram_reels(self, public_video_url: str, caption: str) -> str:
+        if not self.instagram_ready:
+            raise RuntimeError("Missing IG_USER_ID or META_ACCESS_TOKEN.")
+        base = f"https://graph.facebook.com/{self.meta_version}"
+        create_resp = requests.post(
+            f"{base}/{self.ig_user_id}/media",
+            data={
+                "media_type": "REELS",
+                "video_url": public_video_url,
+                "caption": caption[:2200],
+                "share_to_feed": "true",
+                "access_token": self.meta_token,
+            },
+            timeout=120,
+        )
+        create_resp.raise_for_status()
+        creation_id = create_resp.json()["id"]
+
+        for _ in range(45):
+            time.sleep(5)
+            st = requests.get(
+                f"{base}/{creation_id}",
+                params={"fields": "status_code,status", "access_token": self.meta_token},
+                timeout=60,
+            )
+            st.raise_for_status()
+            code = st.json().get("status_code")
+            if code == "FINISHED":
+                break
+            if code == "ERROR":
+                raise RuntimeError(f"Instagram processing failed: {st.json()}")
+        else:
+            raise TimeoutError("Timed out waiting for Instagram Reels processing.")
+
+        pub_resp = requests.post(
+            f"{base}/{self.ig_user_id}/media_publish",
+            data={"creation_id": creation_id, "access_token": self.meta_token},
+            timeout=120,
+        )
+        pub_resp.raise_for_status()
+        return pub_resp.json()["id"]

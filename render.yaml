@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: viralos-flask-pro
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: API_SECRET_CODE
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false
+      - key: DRIVE_FOLDER_ID
+        value: "1uj6Gpt7Eisa6W7SAoTNlt4Qv10MyAtWo"
+      - key: IG_USER_ID
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: MAILSETU_BASE_URL
+        value: "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
+      - key: MAILSETU_API_KEY
+        sync: false
+      - key: MAILSETU_SMTP_ID
+        value: "1"
+      - key: MAILSETU_FROM
+        sync: false
+      - key: NOTIFY_EMAIL_TO
+        value: "vigneshmudhale777@gmail.com"
+      - key: AUTO_POLL_DRIVE
+        value: "true"
+      - key: POLL_INTERVAL_SECONDS
+        value: "600"
