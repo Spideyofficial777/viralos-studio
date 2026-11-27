@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark overflow-x-hidden max-w-full">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <title>{% block title %}ViralOS Studio · Pro v3{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,6 +15,9 @@
     }; }
   </script>
   <style>
+    html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior-x: none; }
+    * { box-sizing: border-box; }
+    img, video, pre, code { max-width: 100%; }
     body {
       background-image:
         radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.16), transparent 36%),
@@ -206,7 +209,7 @@
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5 sm:space-y-6">
+  <main class="w-full max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <div class="space-y-2">

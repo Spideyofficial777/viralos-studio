@@ -229,12 +229,12 @@
 </section>
 
 <!-- TAB 2: QUEUE & HISTORY -->
-<section id="tab-jobs" class="tab-pane hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+<section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div class="flex items-center justify-between sm:justify-start gap-3">
+    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto min-w-0">
       <h2 class="text-base font-bold text-white shrink-0">Upload Queue &amp; History</h2>
       <input id="jobSearch" oninput="filterJobsUI()" placeholder="Search clips..."
-        class="w-36 sm:w-48 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
     </div>
     <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
       <button onclick="loadJobs('all')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
@@ -647,7 +647,7 @@
       const shareTarget = j.youtube_url || `${baseUrl}/s/${j.job_id}`;
       const safeTitle = (j.title || '').replace(/'/g, "\\'");
       return `
-      <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+      <div class="w-full min-w-0 overflow-hidden p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
         <div class="flex items-center gap-3">
           ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
           <div class="flex-1 min-w-0 space-y-1">
@@ -662,7 +662,7 @@
             <div class="flex flex-wrap items-center gap-2 pt-0.5">
               ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
               ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel ✓</span>` : ''}
-              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-words">${j.error}</span>` : ''}
+              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-all text-[11px] leading-snug">${j.error}</span>` : ''}
             </div>
           </div>
         </div>
