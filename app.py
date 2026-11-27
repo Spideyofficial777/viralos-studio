@@ -157,18 +157,28 @@ def get_user_uploaders(uid: int) -> CloudUploaders:
     return CloudUploaders(creds=get_user_creds(uid), allow_env_fallback=is_super)
 
 
-def get_user_mailsetu(uid: int) -> MailSetuClient:
-    c = get_user_creds(uid)
-    overrides = {
-        k: c[k] for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to")
-        if c.get(k)
-    }
+def get_global_mailsetu() -> MailSetuClient:
+    """MailSetu is strictly Admin-managed (stored under default_admin settings, fallback to server .env)."""
+    aid = default_admin["id"]
+    overrides = {}
+    for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
+        v = db.get_setting(aid, k, "").strip()
+        if v:
+            overrides[k] = v
     return MailSetuClient(overrides=overrides) if overrides else mailsetu
 
 
-def user_public_base_url(uid: int) -> str:
-    custom = db.get_setting(uid, "public_base_url", "").strip().rstrip("/")
+def get_global_base_url() -> str:
+    custom = db.get_setting(default_admin["id"], "public_base_url", "").strip().rstrip("/")
     return custom or PUBLIC_BASE_URL or "https://viralos.apps.bot-hosting.cloud"
+
+
+def get_user_mailsetu(uid: int) -> MailSetuClient:
+    return get_global_mailsetu()
+
+
+def user_public_base_url(uid: int) -> str:
+    return get_global_base_url()
 
 
 def user_daily_goal(uid: int) -> int:
@@ -332,7 +342,7 @@ def register_page():
         else:
             uid = db.create_user(name=name, email=email, password=password, role="user", is_verified=False)
             code = db.create_otp(uid, "email_verify", email, ttl_seconds=900)
-            mailsetu.send_email_verification(email, name, code)
+            get_global_mailsetu().send_email_verification(email, name, code)
             log.info("[EMAIL_VERIFY] user=%s code=%s", email, code)
             db.log_event("auth.register", f"Registered new account {email} (awaiting verification)", user_id=uid)
             session["user_id"] = uid
@@ -365,7 +375,7 @@ def resend_verification():
     if not g.user:
         return redirect(url_for("login_page"))
     code = db.create_otp(g.user["id"], "email_verify", g.user["email"], ttl_seconds=900)
-    mailsetu.send_email_verification(g.user["email"], g.user["name"], code)
+    get_global_mailsetu().send_email_verification(g.user["email"], g.user["name"], code)
     log.info("[EMAIL_VERIFY_RESEND] user=%s code=%s", g.user["email"], code)
     flash("A fresh 6-digit verification code has been sent to your email.", "success")
     return redirect(url_for("verify_email_page"))
@@ -554,7 +564,7 @@ def admin_otp_page():
     if request.method == "GET":
         # Automatically dispatch fresh Admin OTP to DEFAULT_ADMIN_EMAIL on arrival!
         code = db.create_otp(g.user["id"], "admin_otp", DEFAULT_ADMIN_EMAIL, ttl_seconds=ADMIN_OTP_TTL_SEC)
-        mailsetu.send_admin_otp(DEFAULT_ADMIN_EMAIL, g.user["name"], code)
+        get_global_mailsetu().send_admin_otp(DEFAULT_ADMIN_EMAIL, g.user["name"], code)
         log.info("[ADMIN_OTP] target=%s code=%s", DEFAULT_ADMIN_EMAIL, code)
         db.log_event("admin.otp_sent", f"Admin OTP sent to default admin email ({_mask_email(DEFAULT_ADMIN_EMAIL)})", user_id=g.user["id"])
     else:
@@ -574,6 +584,16 @@ def admin_dashboard():
     users = db.list_users_admin()
     global_jobs = db.list_jobs(user_id=None, limit=25)
     global_logs = db.recent_logs(user_id=None, limit=40)
+    ms = get_global_mailsetu()
+    ms_cfg = {
+        "configured": ms.configured,
+        "base_url": ms.base_url,
+        "smtp_id": ms.smtp_id,
+        "sender": ms.sender,
+        "default_to": ms.default_to,
+        "has_key": bool(ms.api_key),
+        "public_base_url": get_global_base_url(),
+    }
     return render_template(
         "admin_dashboard.html",
         user=g.user,
@@ -582,7 +602,47 @@ def admin_dashboard():
         jobs=global_jobs,
         logs=global_logs,
         default_admin_email=DEFAULT_ADMIN_EMAIL,
+        ms_cfg=ms_cfg,
     )
+
+
+@app.route("/admin/api/mailsetu", methods=["POST"])
+@require_admin_otp
+def admin_save_mailsetu():
+    aid = default_admin["id"]
+    d = request.get_json(silent=True) or {}
+    if d.get("clear"):
+        for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to", "public_base_url"):
+            db.set_setting(aid, k, "")
+        db.log_event("admin.mailsetu_reset", "Reset global MailSetu settings to .env", user_id=g.user["id"])
+        return jsonify({"status": "cleared"})
+    for k in ("mailsetu_base_url", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to", "public_base_url"):
+        if k in d:
+            db.set_setting(aid, k, (d.get(k) or "").strip())
+    if (d.get("mailsetu_api_key") or "").strip():
+        db.set_setting(aid, "mailsetu_api_key", d["mailsetu_api_key"].strip())
+    db.log_event("admin.mailsetu_updated", f"Updated global MailSetu settings by {g.user['email']}", user_id=g.user["id"])
+    return jsonify({"status": "saved", "configured": get_global_mailsetu().configured})
+
+
+@app.route("/admin/api/mailsetu/test", methods=["POST"])
+@require_admin_otp
+def admin_test_mailsetu():
+    ms = get_global_mailsetu()
+    target = ms.default_to or g.user["email"]
+    res = ms.send(
+        subject="MailSetu Admin Test — ViralOS Studio",
+        text_body=f"Hi {g.user['name']}, your global ViralOS Studio MailSetu configuration is working!",
+        html_body=f"<p>Hi <b>{g.user['name']}</b>, your global <b>ViralOS Studio</b> MailSetu configuration is working!</p>",
+        recipients=[target],
+    )
+    if res is None:
+        return jsonify({"error": "Enter MailSetu API Key and Sender Email (From) first."}), 400
+    if isinstance(res, dict) and res.get("error"):
+        db.log_event("admin.mailsetu_error", res["error"], level="ERROR", user_id=g.user["id"])
+        return jsonify({"error": res["error"]}), 502
+    db.log_event("admin.mailsetu_test", f"Admin test email sent to {target}", user_id=g.user["id"])
+    return jsonify({"status": "sent", "mailsetu_response": res})
 
 
 @app.route("/admin/api/users/<int:target_id>/toggle-role", methods=["POST"])
@@ -852,7 +912,7 @@ def api_settings():
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "poll_interval_seconds", "max_retries", "default_privacy", "public_base_url", "daily_goal"):
+    for k in ("drive_folder_id", "auto_poll_drive", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
@@ -881,16 +941,9 @@ def api_get_credentials():
         "ig_user_id": up.ig_user_id,
         "meta_graph_version": up.meta_version,
         "has_meta_token": bool(up.meta_token),
-        "mailsetu_base_url": db.get_setting(uid, "mailsetu_base_url", ""),
-        "mailsetu_smtp_id": db.get_setting(uid, "mailsetu_smtp_id", str(ms.smtp_id)),
-        "mailsetu_from": db.get_setting(uid, "mailsetu_from", ""),
-        "notify_email_to": db.get_setting(uid, "notify_email_to", ""),
-        "has_mailsetu_key": bool(db.get_setting(uid, "mailsetu_api_key", "")),
         "youtube_ready": up.youtube_ready,
         "drive_ready": up.drive_ready,
         "instagram_ready": up.instagram_ready,
-        "mailsetu_ready": ms.configured,
-        "public_base_url": base_url,
         "poll_interval_seconds": user_poll_sec(uid),
         "max_retries": user_max_retries(uid),
         "daily_goal": user_daily_goal(uid),
@@ -959,25 +1012,6 @@ def api_save_instagram_creds():
         db.set_setting(uid, "meta_graph_version", (d.get("meta_graph_version") or "v21.0").strip())
     db.log_event("creds.instagram_saved", "Updated personal Instagram credentials", user_id=uid)
     return jsonify({"status": "saved", "instagram_ready": get_user_uploaders(uid).instagram_ready})
-
-
-@app.route("/api/credentials/mailsetu", methods=["POST"])
-@require_api_user
-def api_save_mailsetu_creds():
-    uid = g.api_user["id"]
-    d = request.get_json(silent=True) or {}
-    if d.get("clear"):
-        for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
-            db.set_setting(uid, k, "")
-        db.log_event("creds.mailsetu_reset", "Reset MailSetu to server default", user_id=uid)
-        return jsonify({"status": "cleared"})
-    for k in ("mailsetu_base_url", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
-        if k in d:
-            db.set_setting(uid, k, (d.get(k) or "").strip())
-    if (d.get("mailsetu_api_key") or "").strip():
-        db.set_setting(uid, "mailsetu_api_key", d["mailsetu_api_key"].strip())
-    db.log_event("creds.mailsetu_saved", "Updated personal MailSetu credentials", user_id=uid)
-    return jsonify({"status": "saved", "mailsetu_ready": get_user_mailsetu(uid).configured})
 
 
 @app.route("/api/credentials/test-youtube", methods=["POST"])

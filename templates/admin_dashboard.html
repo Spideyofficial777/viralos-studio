@@ -37,6 +37,67 @@
   </div>
 </section>
 
+<!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
+<section class="rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Admin Only</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">MailSetu &amp; Global System Settings</h3>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-0.5">Hidden from regular users. Live changes apply immediately to email verification, Admin OTP &amp; alerts.</p>
+    </div>
+    <span id="adminMsBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if ms_cfg.configured else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+      {{ 'MailSetu Ready' if ms_cfg.configured else 'Needs Setup' }}
+    </span>
+  </div>
+
+  <form onsubmit="saveAdminMailSetu(event)" class="space-y-3 text-xs">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="sm:col-span-2">
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
+        <input id="admMsUrl" type="url" value="{{ ms_cfg.base_url }}" placeholder="https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu SMTP ID</label>
+        <input id="admMsSmtp" type="number" min="1" value="{{ ms_cfg.smtp_id }}"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu API Key {% if ms_cfg.has_key %}<span class="text-emerald-400 font-normal">(Saved ✓)</span>{% endif %}</label>
+        <input id="admMsKey" type="password" placeholder="ms_live_... (blank = keep saved)"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Sender Email (From)</label>
+        <input id="admMsFrom" type="email" value="{{ ms_cfg.sender }}" placeholder="sender@yourdomain.com"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Default Notify Email (To)</label>
+        <input id="admMsTo" type="email" value="{{ ms_cfg.default_to }}" placeholder="{{ default_admin_email }}"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-slate-400 font-semibold mb-1">Global Public Base URL (used for OAuth Redirects &amp; Instagram Reels)</label>
+      <input id="admBaseUrl" type="url" value="{{ ms_cfg.public_base_url }}" placeholder="https://viralos.apps.bot-hosting.cloud"
+        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 pt-1">
+      <button type="submit" class="px-4 py-2.5 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
+      <button type="button" onclick="testAdminMailSetu()" class="px-4 py-2.5 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
+      <button type="button" onclick="resetAdminMailSetu()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset to .env</button>
+    </div>
+  </form>
+</section>
+
 <!-- User Management Table -->
 <section class="rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -126,11 +187,60 @@
 
 {% block scripts %}
 <script>
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4500);
+  }
+
   async function adminAct(url, method) {
     const r = await fetch(url, { method });
     const d = await r.json();
-    if (!r.ok) { alert(d.error || 'Action failed'); return; }
+    if (!r.ok) { toast(d.error || 'Action failed', false); return; }
     location.reload();
+  }
+
+  async function saveAdminMailSetu(e) {
+    e.preventDefault();
+    const r = await fetch('/admin/api/mailsetu', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mailsetu_base_url: document.getElementById('admMsUrl').value.trim(),
+        mailsetu_api_key: document.getElementById('admMsKey').value.trim(),
+        mailsetu_smtp_id: document.getElementById('admMsSmtp').value.trim(),
+        mailsetu_from: document.getElementById('admMsFrom').value.trim(),
+        notify_email_to: document.getElementById('admMsTo').value.trim(),
+        public_base_url: document.getElementById('admBaseUrl').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not save MailSetu settings', false);
+    document.getElementById('admMsKey').value = '';
+    toast('Admin MailSetu & System settings saved live!');
+    setTimeout(() => location.reload(), 900);
+  }
+
+  async function testAdminMailSetu() {
+    toast('Testing global MailSetu connection...');
+    const r = await fetch('/admin/api/mailsetu/test', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'MailSetu test failed', false);
+    toast('Test email sent successfully via MailSetu!');
+  }
+
+  async function resetAdminMailSetu() {
+    const r = await fetch('/admin/api/mailsetu', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true })
+    });
+    if (!r.ok) return toast('Reset failed', false);
+    toast('Reset MailSetu to server .env defaults.');
+    setTimeout(() => location.reload(), 800);
   }
 </script>
 {% endblock %}

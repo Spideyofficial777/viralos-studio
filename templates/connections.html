@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Integrations &amp; Live Credentials · ViralOS Studio{% endblock %}
+{% block title %}Integrations &amp; Accounts · ViralOS Studio{% endblock %}
 
 {% block content %}
 <!-- Clean Page Header -->
 <section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
   <div>
     <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Per-Account Setup</span>
-    <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Custom Integrations &amp; System Settings</h1>
-    <p class="text-xs text-slate-400 mt-1">Connect separate Google accounts for YouTube &amp; Drive, plus your own Instagram Reels &amp; MailSetu live.</p>
+    <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Connected Accounts &amp; Preferences</h1>
+    <p class="text-xs text-slate-400 mt-1">Connect separate Google accounts for YouTube &amp; Drive, plus your own Instagram Reels live.</p>
   </div>
   <a href="{{ url_for('dashboard') }}" class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to Studio</a>
 </section>
@@ -109,13 +109,13 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Drive Client ID <span class="text-slate-500 font-normal">(optional)</span></label>
-          <input id="credDriveClientId" type="text" placeholder="Leave blank to reuse YT App ID"
-            class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+          <input id="credDriveClientId" type="text" placeholder="Blank = reuse YT App ID"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
           <label class="block text-slate-400 font-semibold mb-1">Drive Client Secret <span id="driveSecHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credDriveClientSecret" type="password" placeholder="Leave blank to reuse YT Secret"
-            class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
+          <input id="credDriveClientSecret" type="password" placeholder="Blank = reuse YT Secret"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
         </div>
       </div>
 
@@ -138,7 +138,7 @@
   </section>
 </div>
 
-<!-- ROW 2: INSTAGRAM REELS + CUSTOM MAILSETU & SYSTEM SETTINGS -->
+<!-- ROW 2: INSTAGRAM REELS + PERSONAL STUDIO PREFERENCES (NO MAILSETU FOR REGULAR USERS!) -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
   <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
   <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
@@ -177,90 +177,43 @@
     </form>
   </section>
 
-  <!-- 4. CUSTOM MAILSETU + AUTOMATION PREFERENCES -->
+  <!-- 4. PERSONAL AUTOMATION PREFERENCES -->
   <section class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div>
-        <h2 class="text-base font-bold text-white">4. Custom MailSetu &amp; System Settings</h2>
-        <p class="text-[11px] text-slate-400">Customize email alerts, base URL, Drive auto-sync &amp; daily goal</p>
-      </div>
-      <span id="msBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.mailsetu else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-        {{ 'Ready' if status.mailsetu else 'Setup' }}
-      </span>
+    <div>
+      <h2 class="text-base font-bold text-white">4. Personal Automation Preferences</h2>
+      <p class="text-[11px] text-slate-400">Customize your Drive sync schedule, daily clip goal, retries &amp; default privacy</p>
     </div>
 
-    <form onsubmit="saveMailSetuCreds(event)" class="space-y-3 text-xs">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="sm:col-span-2">
-          <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
-          <input id="credMsUrl" type="url" placeholder="https://...apps.mistral.run"
-            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+    <form onsubmit="saveUserPreferences(event)" class="space-y-4 text-xs">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Drive Poll Interval (sec)</label>
+          <input id="sysPoll" type="number" min="60" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
-          <label class="block text-slate-400 font-semibold mb-1">SMTP ID</label>
-          <input id="credMsSmtp" type="number" min="1" placeholder="1"
-            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-        </div>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">API Key <span id="msKeyHint" class="text-emerald-400 font-normal"></span></label>
-          <input id="credMsKey" type="password" placeholder="ms_live_..."
-            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+          <label class="block text-slate-400 font-semibold mb-1">Max Auto-Retries</label>
+          <input id="sysRetries" type="number" min="0" max="5" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
-          <label class="block text-slate-400 font-semibold mb-1">Sender (From)</label>
-          <input id="credMsFrom" type="email" placeholder="sender@domain.com"
-            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
+          <label class="block text-slate-400 font-semibold mb-1">Daily Clip Goal</label>
+          <input id="sysGoal" type="number" min="1" max="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
         </div>
         <div>
-          <label class="block text-slate-400 font-semibold mb-1">Alert Email (To)</label>
-          <input id="credMsTo" type="email" placeholder="{{ user.email }}"
-            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-sky-500" />
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="submit" class="px-4 py-2 font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu</button>
-        <button type="button" onclick="testEmail()" class="px-3.5 py-2 font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test Email</button>
-        <button type="button" onclick="clearMailSetu()" class="px-3 py-2 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset Default</button>
-      </div>
-    </form>
-
-    <form onsubmit="saveSystemSettings(event)" class="pt-3 border-t border-slate-800/80 space-y-3 text-xs">
-      <div>
-        <label class="block text-slate-400 font-semibold mb-1">Public App Base URL</label>
-        <input id="sysBaseUrl" type="url" placeholder="https://viralos.apps.bot-hosting.cloud"
-          class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Poll (sec)</label>
-          <input id="sysPoll" type="number" min="60" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Retries</label>
-          <input id="sysRetries" type="number" min="0" max="5" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Daily Goal</label>
-          <input id="sysGoal" type="number" min="1" max="50" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 font-semibold mb-1">Privacy</label>
-          <select id="sysPrivacy" class="w-full px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white">
+          <label class="block text-slate-400 font-semibold mb-1">Default Privacy</label>
+          <select id="sysPrivacy" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
             <option value="public">Public</option>
             <option value="unlisted">Unlisted</option>
             <option value="private">Private</option>
           </select>
         </div>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-200">
-          <input id="sysAutoPoll" type="checkbox" class="accent-violet-500 w-4 h-4" />
-          <span>Auto-Sync Drive</span>
-        </label>
-        <button type="submit" class="px-4 py-2 font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">Save System</button>
-      </div>
+
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer font-medium text-slate-200">
+        <input id="sysAutoPoll" type="checkbox" class="accent-violet-500 w-4 h-4" />
+        <span>Enable Background Google Drive Auto-Sync</span>
+      </label>
+
+      <button type="submit" class="w-full sm:w-auto px-5 py-2.5 font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white transition">Save Preferences</button>
     </form>
   </section>
 </div>
@@ -332,15 +285,7 @@
     document.getElementById('igTokHint').textContent = c.has_meta_token ? '(Saved ✓)' : '';
     setBadge('igBadge', c.instagram_ready);
 
-    // 4. MailSetu & System
-    document.getElementById('credMsUrl').value = c.mailsetu_base_url || '';
-    document.getElementById('credMsSmtp').value = c.mailsetu_smtp_id || '1';
-    document.getElementById('credMsFrom').value = c.mailsetu_from || '';
-    document.getElementById('credMsTo').value = c.notify_email_to || '';
-    document.getElementById('msKeyHint').textContent = c.has_mailsetu_key ? '(Saved ✓)' : '';
-    setBadge('msBadge', c.mailsetu_ready, 'Ready', 'Setup');
-
-    document.getElementById('sysBaseUrl').value = c.public_base_url || '';
+    // 4. Personal preferences
     document.getElementById('sysPoll').value = c.poll_interval_seconds || 600;
     document.getElementById('sysRetries').value = c.max_retries ?? 2;
     document.getElementById('sysGoal').value = c.daily_goal || 6;
@@ -453,45 +398,11 @@
     toast(`Instagram connected: @${d.username || d.id}`);
   }
 
-  async function saveMailSetuCreds(e) {
-    e.preventDefault();
-    const r = await fetch('/api/credentials/mailsetu', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mailsetu_base_url: document.getElementById('credMsUrl').value.trim(),
-        mailsetu_api_key: document.getElementById('credMsKey').value.trim(),
-        mailsetu_smtp_id: document.getElementById('credMsSmtp').value.trim(),
-        mailsetu_from: document.getElementById('credMsFrom').value.trim(),
-        notify_email_to: document.getElementById('credMsTo').value.trim(),
-      })
-    });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Could not save MailSetu settings', false);
-    document.getElementById('credMsKey').value = '';
-    toast('Custom MailSetu settings saved!');
-    loadAllCredentials();
-  }
-
-  async function clearMailSetu() {
-    await fetch('/api/credentials/mailsetu', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-    toast('Reset to server default MailSetu.');
-    loadAllCredentials();
-  }
-
-  async function testEmail() {
-    toast('Sending test email via MailSetu...');
-    const r = await fetch('/api/test-email', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Email error', false);
-    toast('Test email sent successfully!');
-  }
-
-  async function saveSystemSettings(e) {
+  async function saveUserPreferences(e) {
     e.preventDefault();
     const r = await fetch('/api/settings', {
       method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        public_base_url: document.getElementById('sysBaseUrl').value.trim(),
         poll_interval_seconds: Number(document.getElementById('sysPoll').value),
         max_retries: Number(document.getElementById('sysRetries').value),
         daily_goal: Number(document.getElementById('sysGoal').value),
@@ -499,8 +410,8 @@
         auto_poll_drive: document.getElementById('sysAutoPoll').checked,
       })
     });
-    if (!r.ok) return toast('Could not save system settings', false);
-    toast('System settings updated live!');
+    if (!r.ok) return toast('Could not save preferences', false);
+    toast('Preferences saved!');
     loadAllCredentials();
   }
 </script>
