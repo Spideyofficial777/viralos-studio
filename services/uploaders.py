@@ -1,8 +1,8 @@
-"""Google Drive, YouTube Shorts (Data API v3), and Instagram Reels (Graph API) uploaders."""
+"""Per-user Google Drive, YouTube Shorts (Data API v3), and Instagram Reels (Graph API) uploaders."""
 import os
 import time
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import requests
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -12,13 +12,15 @@ from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 
 
 class CloudUploaders:
-    def __init__(self):
-        self.google_client_id = os.getenv("GOOGLE_CLIENT_ID", "")
-        self.google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
-        self.google_refresh_token = os.getenv("GOOGLE_REFRESH_TOKEN", "")
-        self.ig_user_id = os.getenv("IG_USER_ID", "")
-        self.meta_token = os.getenv("META_ACCESS_TOKEN", "")
-        self.meta_version = os.getenv("META_GRAPH_VERSION", "v21.0")
+    def __init__(self, creds: Optional[Dict[str, str]] = None, allow_env_fallback: bool = True):
+        c = creds or {}
+        fb = allow_env_fallback
+        self.google_client_id = (c.get("google_client_id") or (os.getenv("GOOGLE_CLIENT_ID", "") if fb else "")).strip()
+        self.google_client_secret = (c.get("google_client_secret") or (os.getenv("GOOGLE_CLIENT_SECRET", "") if fb else "")).strip()
+        self.google_refresh_token = (c.get("google_refresh_token") or (os.getenv("GOOGLE_REFRESH_TOKEN", "") if fb else "")).strip()
+        self.ig_user_id = (c.get("ig_user_id") or (os.getenv("IG_USER_ID", "") if fb else "")).strip()
+        self.meta_token = (c.get("meta_access_token") or (os.getenv("META_ACCESS_TOKEN", "") if fb else "")).strip()
+        self.meta_version = (c.get("meta_graph_version") or os.getenv("META_GRAPH_VERSION", "v21.0")).strip()
 
     @property
     def youtube_ready(self) -> bool:
@@ -30,7 +32,7 @@ class CloudUploaders:
 
     def _google_creds(self) -> Credentials:
         if not self.youtube_ready:
-            raise RuntimeError("Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN.")
+            raise RuntimeError("Connect your YouTube / Google OAuth credentials in the Connect Accounts tab first.")
         creds = Credentials(
             token=None,
             refresh_token=self.google_refresh_token,
@@ -44,6 +46,33 @@ class CloudUploaders:
         )
         creds.refresh(GoogleAuthRequest())
         return creds
+
+    def verify_youtube(self, folder_id: str = "") -> Dict:
+        creds = self._google_creds()
+        info = {"ok": True, "token_valid": bool(creds.token)}
+        if folder_id:
+            drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+            meta = drive.files().get(fileId=folder_id, fields="id,name").execute()
+            info["drive_folder_name"] = meta.get("name", folder_id)
+        return info
+
+    def verify_instagram(self) -> Dict:
+        if not self.instagram_ready:
+            raise RuntimeError("Enter your Instagram User ID and Meta Access Token first.")
+        base = f"https://graph.facebook.com/{self.meta_version}"
+        r = requests.get(
+            f"{base}/{self.ig_user_id}",
+            params={"fields": "id,username", "access_token": self.meta_token},
+            timeout=20,
+        )
+        if not r.ok:
+            try:
+                err = r.json().get("error", {}).get("message") or r.text[:200]
+            except Exception:
+                err = r.text[:200]
+            raise RuntimeError(f"Instagram API HTTP {r.status_code}: {err}")
+        data = r.json()
+        return {"ok": True, "id": data.get("id"), "username": data.get("username", "")}
 
     def list_drive_files(self, folder_id: str) -> List[Dict]:
         drive = build("drive", "v3", credentials=self._google_creds(), cache_discovery=False)
@@ -79,7 +108,7 @@ class CloudUploaders:
                 "title": title[:100],
                 "description": description[:5000],
                 "tags": tags[:15],
-                "categoryId": "20",  # Gaming
+                "categoryId": "20",
             },
             "status": {
                 "privacyStatus": privacy,
@@ -95,7 +124,7 @@ class CloudUploaders:
 
     def upload_instagram_reels(self, public_video_url: str, caption: str) -> str:
         if not self.instagram_ready:
-            raise RuntimeError("Missing IG_USER_ID or META_ACCESS_TOKEN.")
+            raise RuntimeError("Connect your Instagram User ID and Meta Access Token in the Connect Accounts tab first.")
         base = f"https://graph.facebook.com/{self.meta_version}"
         create_resp = requests.post(
             f"{base}/{self.ig_user_id}/media",

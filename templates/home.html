@@ -2,141 +2,97 @@
 {% block title %}ViralOS Studio · Automated Shorts &amp; Reels Platform{% endblock %}
 
 {% block content %}
-<!-- Hero Section -->
-<section class="relative overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-8 lg:p-12 shadow-2xl shadow-black/40">
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-    <div class="lg:col-span-7 space-y-4 sm:space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-[11px] sm:text-xs font-bold">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-        Automated YouTube Shorts &amp; Instagram Reels Engine
-      </div>
+<!-- Clean Hero Section -->
+<section class="relative overflow-hidden rounded-3xl glass border border-slate-800/80 px-6 py-10 sm:px-10 sm:py-14 shadow-2xl shadow-black/40">
+  <div class="max-w-3xl mx-auto text-center space-y-5">
+    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      Multi-User YouTube Shorts &amp; Instagram Reels Studio
+    </div>
 
-      <h1 class="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight">
-        Clip Once. <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">Auto-Publish</span> Everywhere.
-      </h1>
+    <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.15]">
+      Upload Once. <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">Auto-Publish</span> to Shorts &amp; Reels.
+    </h1>
 
-      <p class="text-xs sm:text-base text-slate-300 leading-relaxed max-w-xl">
-        ViralOS Studio connects your Google Drive clips, Secret API triggers, and MailSetu alerts into one isolated creator workspace — built for 6+ daily viral gaming Shorts &amp; Reels on autopilot.
-      </p>
+    <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl mx-auto">
+      Connect your own YouTube channel, Google Drive folder, and Instagram account in seconds. Schedule vertical clips and let ViralOS publish them automatically.
+    </p>
 
-      <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
-        {% if g.user and g.user.is_verified %}
-          <a href="{{ url_for('dashboard') }}"
-            class="text-center px-6 py-3 text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition">
-            Open My Studio Dashboard →
-          </a>
-        {% else %}
-          <a href="{{ url_for('register_page') }}"
-            class="text-center px-6 py-3 text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition">
-            Get Started Free →
-          </a>
-          <a href="{{ url_for('login_page') }}"
-            class="text-center px-6 py-3 text-sm font-bold rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition">
-            Sign In
-          </a>
-        {% endif %}
-      </div>
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
+      {% if g.user and g.user.is_verified %}
+        <a href="{{ url_for('dashboard') }}"
+          class="px-7 py-3.5 text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition">
+          Open My Studio →
+        </a>
+      {% else %}
+        <a href="{{ url_for('register_page') }}"
+          class="px-7 py-3.5 text-sm font-extrabold rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition">
+          Create Free Account →
+        </a>
+        <a href="{{ url_for('login_page') }}"
+          class="px-7 py-3.5 text-sm font-bold rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition">
+          Sign In
+        </a>
+      {% endif %}
+    </div>
+  </div>
 
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-[11px] sm:text-xs text-slate-400">
-        <span>✓ Per-User Isolated Workspace</span>
-        <span>✓ MailSetu Email Verification</span>
-        <span>✓ 24×7 Cloud Drive Sync</span>
+  <!-- 3-Step Visual Flow -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-10 max-w-4xl mx-auto">
+    <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3">
+      <div class="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-300 font-extrabold text-xs flex items-center justify-center shrink-0">1</div>
+      <div>
+        <h3 class="text-xs font-bold text-white">Connect Your Accounts</h3>
+        <p class="text-[11px] text-slate-400 mt-1">Add your own YouTube OAuth &amp; Instagram credentials privately inside your workspace.</p>
       </div>
     </div>
 
-    <!-- Live Pipeline Visual Card -->
-    <div class="lg:col-span-5">
-      <div class="rounded-2xl bg-slate-950/90 border border-slate-800 p-4 sm:p-5 space-y-3 shadow-xl">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <span class="text-xs font-bold text-white">Autopilot Pipeline</span>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">LIVE 24×7</span>
-        </div>
+    <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3">
+      <div class="w-8 h-8 rounded-xl bg-fuchsia-500/20 text-fuchsia-300 font-extrabold text-xs flex items-center justify-center shrink-0">2</div>
+      <div>
+        <h3 class="text-xs font-bold text-white">Upload or Sync Drive</h3>
+        <p class="text-[11px] text-slate-400 mt-1">Drop 9:16 MP4 clips, pick a creator template, or auto-sync from Google Drive.</p>
+      </div>
+    </div>
 
-        <div class="space-y-2.5 text-xs">
-          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-bold text-white truncate">1. Google Drive / Secret API</p>
-              <p class="text-[11px] text-slate-400">1080×1920 MP4 + JSON captions</p>
-            </div>
-            <span class="px-2 py-0.5 rounded-lg bg-violet-500/20 text-violet-300 font-mono text-[10px] shrink-0">AUTO</span>
-          </div>
-
-          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-bold text-white truncate">2. FFmpeg Check &amp; Schedule</p>
-              <p class="text-[11px] text-slate-400">Duration, thumbnail &amp; smart retries</p>
-            </div>
-            <span class="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 font-mono text-[10px] shrink-0">READY</span>
-          </div>
-
-          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-bold text-white truncate">3. YouTube Shorts + IG Reels</p>
-              <p class="text-[11px] text-slate-400">Direct publish + MailSetu confirmation</p>
-            </div>
-            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-[10px] shrink-0">DONE</span>
-          </div>
-        </div>
+    <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3">
+      <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-300 font-extrabold text-xs flex items-center justify-center shrink-0">3</div>
+      <div>
+        <h3 class="text-xs font-bold text-white">Publish &amp; Get Notified</h3>
+        <p class="text-[11px] text-slate-400 mt-1">Automatic retries + instant MailSetu email alerts with your live Shorts &amp; Reels links.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- Feature Grid -->
-<section class="space-y-4">
-  <div class="flex flex-wrap items-end justify-between gap-2">
-    <div>
-      <h2 class="text-base sm:text-lg font-extrabold text-white">Built for High-Volume Gaming &amp; Clip Channels</h2>
-      <p class="text-xs text-slate-400">Everything you need to run 6+ daily vertical clips from any phone or desktop</p>
-    </div>
+<!-- 3 Focused Highlights -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="p-5 rounded-2xl glass border border-slate-800/80 space-y-2">
+    <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-500/15 text-violet-300">Private Per Account</span>
+    <h2 class="text-sm font-bold text-white">Your Own YT &amp; IG Credentials</h2>
+    <p class="text-xs text-slate-400 leading-relaxed">Every creator connects their own YouTube channel, Drive folder, and Instagram account in real time — completely isolated from other users.</p>
   </div>
 
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-500/15 text-violet-300">Dual-Mode Trigger</span>
-      <h3 class="text-sm font-bold text-white">Secret API + Drive Auto-Sync</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Trigger uploads instantly using your personal <code class="text-violet-300">X-API-Secret</code> or drop clips into your Google Drive folder for automatic polling.</p>
-    </div>
+  <div class="p-5 rounded-2xl glass border border-slate-800/80 space-y-2">
+    <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-300">Hands-Free Queue</span>
+    <h2 class="text-sm font-bold text-white">Smart Scheduling &amp; Retries</h2>
+    <p class="text-xs text-slate-400 leading-relaxed">Schedule daily uploads for peak hours with automatic thumbnail checks, exponential retries, and one-tap creator caption templates.</p>
+  </div>
 
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-fuchsia-500/15 text-fuchsia-300">Multi-User Isolation</span>
-      <h3 class="text-sm font-bold text-white">Private Workspace Per Account</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Every registered creator gets isolated jobs, reusable caption templates, Drive folder settings, and MailSetu email verification.</p>
-    </div>
-
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-300">Smart Reliability</span>
-      <h3 class="text-sm font-bold text-white">Scheduled Queue &amp; Auto-Retries</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Schedule clips for peak IST hours with automatic exponential backoff retries and FFmpeg pre-flight thumbnail generation.</p>
-    </div>
-
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300">MailSetu Powered</span>
-      <h3 class="text-sm font-bold text-white">Instant Alerts &amp; Daily Digest</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Get instant emails with live YouTube Shorts URLs, Instagram Reel IDs, failure alerts, and daily publishing summaries.</p>
-    </div>
-
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-300">Creator Templates</span>
-      <h3 class="text-sm font-bold text-white">1-Click Titles &amp; Hashtags</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Save reusable templates per streamer (Shreeman Legend, CarryisLive, etc.) and auto-fill YouTube + Instagram fields in one tap.</p>
-    </div>
-
-    <div class="p-4 sm:p-5 rounded-2xl glass border border-slate-800 space-y-2">
-      <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-500/15 text-rose-300">Account Security</span>
-      <h3 class="text-sm font-bold text-white">Email Verification &amp; Role Access</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">Protected sessions, per-user API secrets, and strict role-based access keep every creator workspace private and secure.</p>
-    </div>
+  <div class="p-5 rounded-2xl glass border border-slate-800/80 space-y-2">
+    <span class="inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300">Instant Alerts</span>
+    <h2 class="text-sm font-bold text-white">MailSetu Email Updates</h2>
+    <p class="text-xs text-slate-400 leading-relaxed">Verify your account securely and receive live publish confirmations, failure alerts, and daily summary digests in your inbox.</p>
   </div>
 </section>
 
 <!-- Footer -->
 <footer class="border-t border-slate-800/80 pt-5 pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-  <span>© 2026 ViralOS Studio · Flask + Tailwind Pro v3</span>
+  <span>© 2026 ViralOS Studio · Pro v3</span>
   <div class="flex items-center gap-4">
     <a href="{{ url_for('login_page') }}" class="hover:text-slate-300">Login</a>
     <a href="{{ url_for('register_page') }}" class="hover:text-slate-300">Register</a>
-    <a href="{{ url_for('health') }}" class="hover:text-slate-300">API Status</a>
+    <a href="{{ url_for('health') }}" class="hover:text-slate-300">Status</a>
   </div>
 </footer>
 {% endblock %}

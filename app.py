@@ -25,7 +25,7 @@ from services.video_tools import extract_thumbnail, inspect_video
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("viralos")
 
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://viralos.apps.bot-hosting.cloud").rstrip("/")
 DEFAULT_DRIVE_FOLDER_ID = os.getenv("DRIVE_FOLDER_ID", "1uj6Gpt7Eisa6W7SAoTNlt4Qv10MyAtWo")
 DEFAULT_AUTO_POLL = os.getenv("AUTO_POLL_DRIVE", "true").lower() == "true"
 DEFAULT_POLL_SEC = int(os.getenv("POLL_INTERVAL_SECONDS", "600"))
@@ -139,6 +139,19 @@ def user_max_retries(uid: int) -> int:
     return max(0, min(5, int(db.get_setting(uid, "max_retries", "2") or 2)))
 
 
+def get_user_creds(uid: int) -> Dict[str, str]:
+    keys = (
+        "google_client_id", "google_client_secret", "google_refresh_token",
+        "ig_user_id", "meta_access_token",
+    )
+    return {k: db.get_setting(uid, k, "") for k in keys}
+
+
+def get_user_uploaders(uid: int) -> CloudUploaders:
+    is_super = (uid == default_admin["id"])
+    return CloudUploaders(creds=get_user_creds(uid), allow_env_fallback=is_super)
+
+
 # --- Core Background Upload Worker ---
 def execute_job(job_id: str):
     job = db.get_job(job_id)
@@ -159,6 +172,7 @@ def execute_job(job_id: str):
     db.update_job(job_id, status="running", error="")
     db.log_event("job.started", f"Started job {job_id}: {yt_title}", user_id=uid)
 
+    user_up = get_user_uploaders(uid)
     yt_url, ig_id = job.get("youtube_url") or "", job.get("instagram_id") or ""
     try:
         src_type = job.get("source_type")
@@ -169,9 +183,9 @@ def execute_job(job_id: str):
                 raise FileNotFoundError("Uploaded video file no longer exists on disk.")
             media_path.write_bytes(src_path.read_bytes())
         elif src_type == "drive":
-            uploaders.download_from_drive(src_ref, media_path)
+            user_up.download_from_drive(src_ref, media_path)
         elif src_type == "url":
-            uploaders.download_from_url(src_ref, media_path)
+            user_up.download_from_url(src_ref, media_path)
         else:
             raise ValueError(f"Unknown source_type: {src_type}")
 
@@ -181,13 +195,13 @@ def execute_job(job_id: str):
         db.update_job(job_id, duration_sec=info["duration_sec"], thumbnail=f"/thumbs/{thumb_name}" if has_thumb else "")
 
         if "youtube" in platforms and not yt_url:
-            yt_url = uploaders.upload_youtube_shorts(media_path, yt_title, yt_desc, tags, privacy)
+            yt_url = user_up.upload_youtube_shorts(media_path, yt_title, yt_desc, tags, privacy)
             db.log_event("youtube.uploaded", f"{yt_title} -> {yt_url}", user_id=uid)
 
         if "instagram" in platforms and not ig_id:
             if not PUBLIC_BASE_URL:
                 raise RuntimeError("PUBLIC_BASE_URL must be set for Instagram Reels upload.")
-            ig_id = uploaders.upload_instagram_reels(f"{PUBLIC_BASE_URL}/media/{token}.mp4", ig_cap)
+            ig_id = user_up.upload_instagram_reels(f"{PUBLIC_BASE_URL}/media/{token}.mp4", ig_cap)
             db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
@@ -216,10 +230,11 @@ def spawn_job(job_id: str):
 
 
 def scan_drive_folder_for_user(uid: int) -> List[str]:
+    user_up = get_user_uploaders(uid)
     folder_id = user_drive_folder(uid)
-    if not folder_id or not uploaders.youtube_ready:
+    if not folder_id or not user_up.youtube_ready:
         return []
-    files = uploaders.list_drive_files(folder_id)
+    files = user_up.list_drive_files(folder_id)
     by_stem = {}
     for f in files:
         by_stem.setdefault(Path(f["name"]).stem, {})[Path(f["name"]).suffix.lower()] = f
@@ -236,7 +251,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         if ".json" in group:
             tmp_json = DATA_DIR / f"{mp4['id']}.json"
             try:
-                uploaders.download_from_drive(group[".json"]["id"], tmp_json)
+                user_up.download_from_drive(group[".json"]["id"], tmp_json)
                 meta = json.loads(tmp_json.read_text(encoding="utf-8"))
             except Exception:
                 pass
@@ -371,10 +386,11 @@ def home_page():
 @require_login
 def dashboard():
     uid = g.user["id"]
+    user_up = get_user_uploaders(uid)
     status = {
-        "youtube": uploaders.youtube_ready,
-        "instagram": uploaders.instagram_ready,
-        "drive": bool(user_drive_folder(uid) and uploaders.youtube_ready),
+        "youtube": user_up.youtube_ready,
+        "instagram": user_up.instagram_ready,
+        "drive": bool(user_drive_folder(uid) and user_up.youtube_ready),
         "mailsetu": mailsetu.configured,
         "auto_poll": user_auto_poll(uid),
         "poll_mins": max(1, user_poll_sec(uid) // 60),
@@ -610,8 +626,9 @@ def api_sync_drive():
     folder_id = user_drive_folder(uid)
     if not folder_id:
         return jsonify({"error": "Google Drive Folder ID is not set. Add it in Settings & Drive tab first."}), 400
-    if not uploaders.youtube_ready:
-        return jsonify({"error": "Google Drive / YouTube OAuth token is not configured on the server yet (add YOUTUBE_CLIENT_SECRETS_JSON & YOUTUBE_TOKEN_JSON)."}), 400
+    user_up = get_user_uploaders(uid)
+    if not user_up.youtube_ready:
+        return jsonify({"error": "Connect your YouTube & Google Drive credentials in the Connect Accounts tab first."}), 400
     try:
         queued = scan_drive_folder_for_user(uid)
         return jsonify({"status": "ok", "queued_jobs": queued})
@@ -693,6 +710,87 @@ def api_settings():
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
     return jsonify({"status": "saved"})
+
+
+@app.route("/api/credentials", methods=["GET"])
+@require_api_user
+def api_get_credentials():
+    uid = g.api_user["id"]
+    up = get_user_uploaders(uid)
+    return jsonify({
+        "google_client_id": up.google_client_id,
+        "has_google_secret": bool(up.google_client_secret),
+        "has_google_refresh": bool(up.google_refresh_token),
+        "drive_folder_id": user_drive_folder(uid),
+        "ig_user_id": up.ig_user_id,
+        "has_meta_token": bool(up.meta_token),
+        "youtube_ready": up.youtube_ready,
+        "instagram_ready": up.instagram_ready,
+    })
+
+
+@app.route("/api/credentials/youtube", methods=["POST"])
+@require_api_user
+def api_save_youtube_creds():
+    uid = g.api_user["id"]
+    d = request.get_json(silent=True) or {}
+    if d.get("clear"):
+        for k in ("google_client_id", "google_client_secret", "google_refresh_token"):
+            db.set_setting(uid, k, "")
+        db.log_event("creds.youtube_cleared", "Disconnected YouTube credentials", user_id=uid)
+        return jsonify({"status": "cleared"})
+    if "google_client_id" in d:
+        db.set_setting(uid, "google_client_id", (d.get("google_client_id") or "").strip())
+    if (d.get("google_client_secret") or "").strip():
+        db.set_setting(uid, "google_client_secret", d["google_client_secret"].strip())
+    if (d.get("google_refresh_token") or "").strip():
+        db.set_setting(uid, "google_refresh_token", d["google_refresh_token"].strip())
+    if "drive_folder_id" in d:
+        db.set_setting(uid, "drive_folder_id", (d.get("drive_folder_id") or "").strip())
+    db.log_event("creds.youtube_saved", "Updated personal YouTube/Drive credentials", user_id=uid)
+    return jsonify({"status": "saved", "youtube_ready": get_user_uploaders(uid).youtube_ready})
+
+
+@app.route("/api/credentials/instagram", methods=["POST"])
+@require_api_user
+def api_save_instagram_creds():
+    uid = g.api_user["id"]
+    d = request.get_json(silent=True) or {}
+    if d.get("clear"):
+        for k in ("ig_user_id", "meta_access_token"):
+            db.set_setting(uid, k, "")
+        db.log_event("creds.instagram_cleared", "Disconnected Instagram credentials", user_id=uid)
+        return jsonify({"status": "cleared"})
+    if "ig_user_id" in d:
+        db.set_setting(uid, "ig_user_id", (d.get("ig_user_id") or "").strip())
+    if (d.get("meta_access_token") or "").strip():
+        db.set_setting(uid, "meta_access_token", d["meta_access_token"].strip())
+    db.log_event("creds.instagram_saved", "Updated personal Instagram credentials", user_id=uid)
+    return jsonify({"status": "saved", "instagram_ready": get_user_uploaders(uid).instagram_ready})
+
+
+@app.route("/api/credentials/test-youtube", methods=["POST"])
+@require_api_user
+def api_test_youtube():
+    uid = g.api_user["id"]
+    up = get_user_uploaders(uid)
+    try:
+        res = up.verify_youtube(folder_id=user_drive_folder(uid))
+        return jsonify(res)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/credentials/test-instagram", methods=["POST"])
+@require_api_user
+def api_test_instagram():
+    uid = g.api_user["id"]
+    up = get_user_uploaders(uid)
+    try:
+        res = up.verify_instagram()
+        return jsonify(res)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @app.route("/api/logs", methods=["GET"])
