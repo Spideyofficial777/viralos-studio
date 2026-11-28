@@ -22,7 +22,7 @@ def _normalize_netscape_cookies(raw_text: str) -> str:
     out = ["# Netscape HTTP Cookie File"]
     for line in (raw_text or "").splitlines():
         s = line.strip()
-        if not s or s.startswith("#"):
+        if not s or (s.startswith("#") and not s.startswith("#HttpOnly_")):
             continue
         if "\t" in s:
             out.append(s)

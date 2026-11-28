@@ -73,15 +73,16 @@ def get_fetcher_config(db, uid: int, data_dir: Path) -> Dict[str, Any]:
     }
 
 
-def _ytdlp_base_cmd(cookies_path: Optional[Path]) -> List[str]:
+def _ytdlp_base_cmd(cookies_path: Optional[Path], client: str = "android_vr") -> List[str]:
     cmd = [
         sys.executable, "-m", "yt_dlp",
         "--no-progress", "--retries", "3",
-        "--extractor-args", "youtube:player_client=tv,android_vr,web_safari,default",
+        "--extractor-args", f"youtube:player_client={client}",
     ]
     if shutil.which("node"):
         cmd += ["--js-runtimes", "node"]
-    if cookies_path and cookies_path.exists() and cookies_path.stat().st_size > 20:
+    # Note: android_vr does not accept cookies (passing cookies forces yt-dlp to skip android_vr!)
+    if client != "android_vr" and cookies_path and cookies_path.exists() and cookies_path.stat().st_size > 20:
         cmd += ["--cookies", str(cookies_path)]
     return cmd
 
@@ -240,7 +241,7 @@ def fetch_segment_direct_to_drive(
     tmp_dir = Path(tempfile.mkdtemp(prefix="vos_fetch_"))
     tmp_mp4 = tmp_dir / f"{base_name}.mp4"
     try:
-        cmd = _ytdlp_base_cmd(cookies_path) + [
+        dl_tail = [
             "--no-playlist",
             "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
             "--download-sections", section_arg,
@@ -249,7 +250,11 @@ def fetch_segment_direct_to_drive(
             "-o", str(tmp_mp4),
             canonical_url,
         ]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=240, check=False)
+        # 1) Try cookieless android_vr first (bypasses datacenter bot-check cleanly!)
+        r = subprocess.run(_ytdlp_base_cmd(None, client="android_vr") + dl_tail, capture_output=True, text=True, timeout=240, check=False)
+        # 2) Fallback to tv/web_safari with cookies if android_vr fails
+        if r.returncode != 0 or not tmp_mp4.exists() or tmp_mp4.stat().st_size < 100_000:
+            r = subprocess.run(_ytdlp_base_cmd(cookies_path, client="tv,web_safari,default") + dl_tail, capture_output=True, text=True, timeout=240, check=False)
         if r.returncode != 0 or not tmp_mp4.exists() or tmp_mp4.stat().st_size < 100_000:
             err = (r.stderr or r.stdout or "yt-dlp failed to cut segment")[-350:]
             db.record_fetched_segment(
