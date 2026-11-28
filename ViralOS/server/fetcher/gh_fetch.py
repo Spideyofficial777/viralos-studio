@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ViralOS.server.services.db import Database
-from ViralOS.server.services.uploaders import UploaderClient
+from ViralOS.server.services.uploaders import CloudUploaders
 from ViralOS.server.fetcher.routes import _normalize_netscape_cookies
 from ViralOS.server.fetcher.engine import (
     DEFAULT_RAW_CLIPS_FOLDER_ID,
@@ -25,7 +25,7 @@ from ViralOS.server.fetcher.engine import (
 VID_RE = re.compile(r"_([A-Za-z0-9_-]{11})\.mp4$")
 
 
-def _seed_existing_drive_clips(db: Database, uid: int, up: UploaderClient, raw_folder_id: str):
+def _seed_existing_drive_clips(db: Database, uid: int, up: CloudUploaders, raw_folder_id: str):
     """Ensure any video already present in Google Drive Raw Clips is marked fetched."""
     try:
         files = up.list_drive_files(raw_folder_id)
@@ -76,7 +76,7 @@ def main() -> int:
         (data_dir / f"yt_cookies_{uid}.txt").write_text(norm, encoding="utf-8")
         print(f"[INFO] Loaded {max(0, len(norm.splitlines()) - 1)} normalized YouTube cookie entries (including #HttpOnly_).")
 
-    up = UploaderClient(
+    up = CloudUploaders(
         drive_client_id=drive_client_id,
         drive_client_secret=drive_client_secret,
         drive_refresh_token=drive_refresh_token,
