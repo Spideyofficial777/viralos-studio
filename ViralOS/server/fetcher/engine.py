@@ -74,7 +74,11 @@ def get_fetcher_config(db, uid: int, data_dir: Path) -> Dict[str, Any]:
 
 
 def _ytdlp_base_cmd(cookies_path: Optional[Path]) -> List[str]:
-    cmd = [sys.executable, "-m", "yt_dlp", "--no-progress", "--retries", "3"]
+    cmd = [
+        sys.executable, "-m", "yt_dlp",
+        "--no-progress", "--retries", "3",
+        "--extractor-args", "youtube:player_client=tv,android_vr,web_safari,default",
+    ]
     if shutil.which("node"):
         cmd += ["--js-runtimes", "node"]
     if cookies_path and cookies_path.exists() and cookies_path.stat().st_size > 20:

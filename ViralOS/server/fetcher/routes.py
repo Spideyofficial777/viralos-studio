@@ -15,6 +15,24 @@ from .engine import (
 )
 
 
+
+def _normalize_netscape_cookies(raw_text: str) -> str:
+    """Fix mobile copy-paste where tabs become spaces and ensure valid Netscape header."""
+    lines = ["\n".strip()]
+    out = ["# Netscape HTTP Cookie File"]
+    for line in (raw_text or "").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if "\t" in s:
+            out.append(s)
+        else:
+            parts = s.split()
+            if len(parts) >= 7:
+                out.append("\t".join(parts[:6] + [" ".join(parts[6:])]))
+    return "\n".join(out) + "\n"
+
+
 def create_fetcher_blueprint(db, require_login: Callable, require_api_user: Callable, get_user_uploaders: Callable, data_dir: Path) -> Blueprint:
     bp = Blueprint("fetcher", __name__)
 
@@ -58,13 +76,29 @@ def create_fetcher_blueprint(db, require_login: Callable, require_api_user: Call
                 db.set_setting(uid, "fetch_creators_json", json.dumps(cleaned))
         if (d.get("yt_cookies_text") or "").strip():
             cookies_path = data_dir / f"yt_cookies_{uid}.txt"
-            cookies_path.write_text(d["yt_cookies_text"].strip() + "\n", encoding="utf-8")
+            cookies_path.write_text(_normalize_netscape_cookies(d["yt_cookies_text"]), encoding="utf-8")
         if d.get("clear_cookies"):
             cookies_path = data_dir / f"yt_cookies_{uid}.txt"
             cookies_path.unlink(missing_ok=True)
 
         db.log_event("fetcher.config_saved", "Updated Raw Clip Fetcher settings", user_id=uid)
         return jsonify({"ok": True, "config": get_fetcher_config(db, uid, data_dir)})
+
+    @bp.route("/api/fetcher/upload-cookies", methods=["POST"])
+    @require_api_user
+    def api_upload_cookies():
+        uid = g.api_user["id"]
+        f = request.files.get("file")
+        if not f or not f.filename:
+            return jsonify({"error": "Select a cookies.txt file first."}), 400
+        raw = f.read().decode("utf-8", errors="replace")
+        norm = _normalize_netscape_cookies(raw)
+        if len(norm.splitlines()) < 3:
+            return jsonify({"error": "Invalid cookies.txt file — export using 'Get cookies.txt LOCALLY'."}), 400
+        cookies_path = data_dir / f"yt_cookies_{uid}.txt"
+        cookies_path.write_text(norm, encoding="utf-8")
+        db.log_event("fetcher.cookies_uploaded", f"Uploaded YouTube cookies ({len(norm.splitlines()) - 1} entries)", user_id=uid)
+        return jsonify({"ok": True, "entries": len(norm.splitlines()) - 1})
 
     @bp.route("/api/fetcher/history", methods=["GET"])
     @require_api_user
