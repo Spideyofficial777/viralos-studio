@@ -92,6 +92,20 @@ class Database:
                     PRIMARY KEY (user_id, key)
                 );
 
+                CREATE TABLE IF NOT EXISTS fetched_segments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL DEFAULT 0,
+                    video_id TEXT NOT NULL,
+                    creator TEXT DEFAULT '',
+                    title TEXT DEFAULT '',
+                    start_sec INTEGER DEFAULT 0,
+                    end_sec INTEGER DEFAULT 0,
+                    drive_file_id TEXT DEFAULT '',
+                    drive_filename TEXT DEFAULT '',
+                    status TEXT DEFAULT 'done',
+                    error TEXT DEFAULT '',
+                    created_at REAL NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS activity_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id INTEGER DEFAULT 0,
@@ -482,3 +496,45 @@ class Database:
             "total_users": total_users,
             "verified_users": verified_users,
         }
+
+    # ---------- Fetched Raw Segments (Zero-Duplicate Registry) ----------
+    def has_fetched_segment(self, user_id: int, video_id: str, start_sec: int, tolerance_sec: int = 90) -> bool:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM fetched_segments WHERE user_id=? AND video_id=? AND status='done' AND ABS(start_sec - ?) <= ? LIMIT 1",
+                (user_id, video_id, int(start_sec), int(tolerance_sec)),
+            ).fetchone()
+            return row is not None
+
+    def record_fetched_segment(
+        self,
+        user_id: int,
+        video_id: str,
+        creator: str,
+        title: str,
+        start_sec: int,
+        end_sec: int,
+        drive_file_id: str,
+        drive_filename: str,
+        status: str = "done",
+        error: str = "",
+    ) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO fetched_segments (user_id, video_id, creator, title, start_sec, end_sec, drive_file_id, drive_filename, status, error, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, video_id, creator, title, int(start_sec), int(end_sec), drive_file_id, drive_filename, status, error, time.time()),
+            )
+            return int(cur.lastrowid)
+
+    def list_fetched_segments(self, user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM fetched_segments WHERE user_id=? ORDER BY created_at DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def delete_fetched_segment(self, seg_id: int, user_id: int):
+        with self._conn() as conn:
+            conn.execute("DELETE FROM fetched_segments WHERE id=? AND user_id=?", (seg_id, user_id))

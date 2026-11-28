@@ -26,6 +26,7 @@ from flask import (
 from ViralOS.server.services.db import Database
 from ViralOS.server.services.mailsetu import MailSetuClient
 from ViralOS.server.services.uploaders import CloudUploaders
+from ViralOS.server.fetcher import create_fetcher_blueprint, maybe_run_scheduled_fetch
 from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -410,6 +411,10 @@ def _background_scheduler():
                 if not (u["is_active"] and u["is_verified"]):
                     continue
                 uid = int(u["id"])
+                try:
+                    maybe_run_scheduled_fetch(uid, db, get_user_uploaders, DATA_DIR)
+                except Exception as fexc:
+                    log.warning("Auto-fetch scheduler error (uid=%s): %s", uid, fexc)
                 if not user_auto_poll(uid):
                     continue
                 interval = user_poll_sec(uid)
@@ -1505,6 +1510,8 @@ def api_test_instagram():
 def api_logs():
     return jsonify({"logs": db.recent_logs(user_id=g.api_user["id"], limit=60)})
 
+
+app.register_blueprint(create_fetcher_blueprint(db, require_login, require_api_user, get_user_uploaders, DATA_DIR))
 
 if os.getenv("DISABLE_POLLER") != "1":
     threading.Thread(target=_background_scheduler, daemon=True).start()

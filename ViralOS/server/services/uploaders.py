@@ -8,7 +8,9 @@ import requests
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+import io
+import json as _json
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload, MediaIoBaseUpload
 
 
 class CloudUploaders:
@@ -133,6 +135,24 @@ class CloudUploaders:
             while not done:
                 _, done = downloader.next_chunk()
         return dest
+
+    def upload_to_drive(self, file_path: Path, folder_id: str, filename: str, mime_type: str = "video/mp4") -> Dict:
+        """Stream-upload a local file into a specific Google Drive folder using resumable chunks."""
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        meta = {"name": filename, "parents": [folder_id]}
+        media = MediaFileUpload(str(file_path), mimetype=mime_type, resumable=True, chunksize=4 * 1024 * 1024)
+        req = drive.files().create(body=meta, media_body=media, fields="id,name,webViewLink", supportsAllDrives=True)
+        resp = None
+        while resp is None:
+            _, resp = req.next_chunk()
+        return resp
+
+    def upload_json_to_drive(self, data: Dict, folder_id: str, filename: str) -> Dict:
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        raw_bytes = _json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+        meta = {"name": filename, "parents": [folder_id]}
+        media = MediaIoBaseUpload(io.BytesIO(raw_bytes), mimetype="application/json", resumable=False)
+        return drive.files().create(body=meta, media_body=media, fields="id,name", supportsAllDrives=True).execute()
 
     def delete_drive_file(self, file_id: str, allowed_folder_id: str) -> bool:
         """Permanently delete a file ONLY if it is directly inside allowed_folder_id."""

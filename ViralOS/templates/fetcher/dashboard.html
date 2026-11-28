@@ -1,0 +1,402 @@
+{% extends "base.html" %}
+{% block title %}Raw Clip Fetcher · ViralOS Studio{% endblock %}
+
+{% block content %}
+<section class="glass border border-slate-800/90 rounded-3xl p-5 sm:p-7">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="space-y-2 min-w-0">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider rounded-full bg-violet-500/20 text-violet-200 border border-violet-400/30">Zero-Storage Stream Mode</span>
+        <span class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">bot-hosting.net Safe · &lt;30 MB Peak</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Auto Raw Clip Fetcher</h1>
+      <p class="text-sm text-slate-400 max-w-2xl">
+        Automatically discovers fresh 1080p gaming moments from your creator roster, cuts ONLY a 50–55s clip (never downloads full multi-hour livestreams), streams it straight to your Google Drive <span class="text-slate-200 font-semibold">Raw Clips</span> folder, and wipes server temp files immediately.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 shrink-0">
+      <button id="btnRunFetchNow" type="button" onclick="runFetchNow()"
+        class="btn-pro bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span id="btnRunFetchLabel">Fetch Fresh Clips Now</span>
+      </button>
+      <a href="{{ url_for('dashboard') }}" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700">
+        ← Back to Studio
+      </a>
+    </div>
+  </div>
+</section>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <!-- Left: Daily Auto-Fetch Config + Creators -->
+  <section class="lg:col-span-7 glass border border-slate-800/90 rounded-3xl p-5 sm:p-6 space-y-5 min-w-0">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-white">Daily Auto-Fetch Settings</h2>
+        <p class="text-xs text-slate-400">Runs automatically before your Morning (6 AM) &amp; Evening (7 PM) clip batches.</p>
+      </div>
+      <label class="inline-flex items-center gap-2.5 cursor-pointer select-none px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800">
+        <input id="autoFetchToggle" type="checkbox" class="w-5 h-5 rounded accent-violet-500" />
+        <span class="text-xs font-bold text-slate-200">Daily Auto-Fetch</span>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="sm:col-span-2">
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">Google Drive "Raw Clips" Folder ID</label>
+        <input id="rawFolderId" type="text" placeholder="1g1skRUFKv1rGNFBa0F1pJXQyFaw4hkkR"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">Phase Keyword Filter (blank = All Games)</label>
+        <input id="keywordFilter" type="text" placeholder="GTA 6, GTA VI"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">Clips / Run</label>
+          <input id="dailyCount" type="number" min="1" max="6" value="3"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">Clip Secs</label>
+          <input id="clipSeconds" type="number" min="35" max="60" value="52"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">Morning Fetch Hour (IST, 0–23)</label>
+        <input id="morningHour" type="number" min="0" max="23" value="5"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">Evening Fetch Hour (IST, 0–23)</label>
+        <input id="eveningHour" type="number" min="0" max="23" value="18"
+          class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-violet-500" />
+      </div>
+    </div>
+
+    <!-- Creators Roster -->
+    <div class="space-y-3 pt-2 border-t border-slate-800/80">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-extrabold text-white">Creator Channels Roster</h3>
+        <button type="button" onclick="addCreatorRow()"
+          class="px-3.5 py-2 text-xs font-bold rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-200 border border-violet-500/30 transition">
+          + Add Creator
+        </button>
+      </div>
+      <div id="creatorsList" class="space-y-2.5"></div>
+    </div>
+
+    <!-- Optional YouTube Cookies -->
+    <details class="rounded-2xl bg-slate-950/70 border border-slate-800 p-4">
+      <summary class="text-xs font-bold text-slate-300 cursor-pointer flex items-center justify-between">
+        <span>Optional: YouTube cookies.txt (if hosting IP triggers bot-check)</span>
+        <span id="cookiesBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400">Not Set</span>
+      </summary>
+      <div class="mt-3 space-y-2.5">
+        <textarea id="ytCookies" rows="3" placeholder="Paste Netscape cookies.txt content here only if YouTube asks to sign in..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 font-mono focus:outline-none focus:border-violet-500"></textarea>
+        <button type="button" onclick="clearCookies()" class="text-xs font-semibold text-rose-400 hover:text-rose-300">
+          Remove saved cookies
+        </button>
+      </div>
+    </details>
+
+    <button id="btnSaveConfig" type="button" onclick="saveFetcherConfig()"
+      class="btn-pro w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+      Save Auto-Fetcher Settings
+    </button>
+  </section>
+
+  <!-- Right: Manual 1-Tap URL -> Drive 55s Cutter -->
+  <section class="lg:col-span-5 glass border border-slate-800/90 rounded-3xl p-5 sm:p-6 space-y-5 min-w-0">
+    <div>
+      <span class="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/30">Direct to Drive</span>
+      <h2 class="text-lg font-extrabold text-white mt-2">Manual 1080p Segment Cutter</h2>
+      <p class="text-xs text-slate-400 mt-1">
+        Paste any YouTube video or 10-hour livestream link. ViralOS cuts ONLY 52 seconds in 1080p straight into Google Drive <span class="text-slate-200 font-semibold">Raw Clips</span> — 0 MB kept on server.
+      </p>
+    </div>
+
+    <div class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">YouTube Video / Livestream URL</label>
+        <input id="manualUrl" type="url" placeholder="https://www.youtube.com/watch?v=..."
+          class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-fuchsia-500" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">Creator Name (optional)</label>
+          <input id="manualCreator" type="text" placeholder="Techno Gamerz"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-fuchsia-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">Start Time (MM:SS, auto if blank)</label>
+          <input id="manualStart" type="text" placeholder="05:30"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-white focus:outline-none focus:border-fuchsia-500" />
+        </div>
+      </div>
+
+      <button id="btnFetchUrl" type="button" onclick="fetchSingleUrl()"
+        class="btn-pro w-full bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white">
+        Cut 1080p Segment → Google Drive
+      </button>
+
+      <div id="manualResult" class="hidden p-4 rounded-2xl bg-emerald-950/60 border border-emerald-700/60 text-xs text-emerald-200 space-y-1.5"></div>
+    </div>
+
+    <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2">
+      <p class="text-xs font-extrabold text-slate-200">How the Full Auto Pipeline Works</p>
+      <ol class="text-xs text-slate-400 space-y-1.5 list-decimal list-inside">
+        <li><span class="text-slate-200 font-semibold">5:00 AM &amp; 6:00 PM IST</span>: ViralOS cuts 3 fresh 1080p clips directly into Drive <span class="text-violet-300">Raw Clips</span> (0 duplicates, 0 MB server storage).</li>
+        <li><span class="text-slate-200 font-semibold">6:00 AM &amp; 7:00 PM IST</span>: Gemini edits those raw clips with ClipKaro (Zero-Delay Captions, rotating Caption UI, small watermark) → <span class="text-emerald-300">Daily Viral Clips</span>.</li>
+        <li><span class="text-slate-200 font-semibold">Auto-Post</span>: ViralOS posts them to YouTube Shorts &amp; Instagram Reels automatically.</li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<!-- Fetched History & Zero-Duplicate Log -->
+<section class="glass border border-slate-800/90 rounded-3xl p-5 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-extrabold text-white">Fetched Raw Clips &amp; Zero-Duplicate Registry</h2>
+      <p class="text-xs text-slate-400">Every video window logged here is skipped automatically on future runs.</p>
+    </div>
+    <button type="button" onclick="loadHistory()"
+      class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700">
+      ↻ Refresh History
+    </button>
+  </div>
+  <div id="historyList" class="space-y-2.5">
+    <p class="text-sm text-slate-400 py-4 text-center">Loading fetched clips history...</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let creatorsState = [];
+
+function showToast(msg, ok = true) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.className = 'fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-5 py-3.5 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50 ' +
+    (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 4500);
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function renderCreators() {
+  const el = document.getElementById('creatorsList');
+  if (!creatorsState.length) {
+    el.innerHTML = '<p class="text-xs text-slate-500">No creators added yet.</p>';
+    return;
+  }
+  el.innerHTML = creatorsState.map((c, idx) => `
+    <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+      <div class="flex items-center gap-2.5 sm:w-44 shrink-0">
+        <input type="checkbox" ${c.enabled !== false ? 'checked' : ''} onchange="creatorsState[${idx}].enabled = this.checked" class="w-4 h-4 accent-violet-500 shrink-0" />
+        <input type="text" value="${esc(c.name)}" oninput="creatorsState[${idx}].name = this.value" placeholder="Creator Name"
+          class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-white focus:outline-none focus:border-violet-500" />
+      </div>
+      <input type="url" value="${esc(c.url)}" oninput="creatorsState[${idx}].url = this.value" placeholder="https://www.youtube.com/@handle/videos"
+        class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-violet-500" />
+      <button type="button" onclick="removeCreator(${idx})"
+        class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 shrink-0">
+        Remove
+      </button>
+    </div>
+  `).join('');
+}
+
+function addCreatorRow() {
+  creatorsState.push({ name: '', url: '', enabled: true });
+  renderCreators();
+}
+
+function removeCreator(idx) {
+  creatorsState.splice(idx, 1);
+  renderCreators();
+}
+
+async function loadConfig() {
+  const r = await fetch('/api/fetcher/config');
+  const d = await r.json();
+  document.getElementById('autoFetchToggle').checked = !!d.auto_fetch_enabled;
+  document.getElementById('rawFolderId').value = d.raw_clips_folder_id || '';
+  document.getElementById('keywordFilter').value = d.fetch_keyword_filter || '';
+  document.getElementById('dailyCount').value = d.fetch_daily_count || 3;
+  document.getElementById('clipSeconds').value = d.fetch_clip_seconds || 52;
+  document.getElementById('morningHour').value = d.fetch_morning_hour_ist ?? 5;
+  document.getElementById('eveningHour').value = d.fetch_evening_hour_ist ?? 18;
+  creatorsState = Array.isArray(d.creators) ? d.creators : [];
+  renderCreators();
+  const badge = document.getElementById('cookiesBadge');
+  if (d.has_cookies) {
+    badge.textContent = 'Saved ✓';
+    badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300';
+  }
+  updateRunBtn(!!d.running);
+}
+
+function updateRunBtn(running) {
+  const btn = document.getElementById('btnRunFetchNow');
+  const lbl = document.getElementById('btnRunFetchLabel');
+  if (!btn || !lbl) return;
+  btn.disabled = running;
+  btn.classList.toggle('opacity-60', running);
+  lbl.textContent = running ? 'Fetching to Drive...' : 'Fetch Fresh Clips Now';
+}
+
+async function saveFetcherConfig() {
+  const btn = document.getElementById('btnSaveConfig');
+  btn.disabled = true;
+  try {
+    const payload = {
+      auto_fetch_enabled: document.getElementById('autoFetchToggle').checked,
+      raw_clips_folder_id: document.getElementById('rawFolderId').value.trim(),
+      fetch_keyword_filter: document.getElementById('keywordFilter').value.trim(),
+      fetch_daily_count: Number(document.getElementById('dailyCount').value || 3),
+      fetch_clip_seconds: Number(document.getElementById('clipSeconds').value || 52),
+      fetch_morning_hour_ist: Number(document.getElementById('morningHour').value || 5),
+      fetch_evening_hour_ist: Number(document.getElementById('eveningHour').value || 18),
+      creators: creatorsState,
+      yt_cookies_text: document.getElementById('ytCookies').value.trim(),
+    };
+    const r = await fetch('/api/fetcher/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed to save settings');
+    document.getElementById('ytCookies').value = '';
+    showToast('Auto-Fetcher settings saved!', true);
+    loadConfig();
+  } catch (e) {
+    showToast(e.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearCookies() {
+  const r = await fetch('/api/fetcher/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clear_cookies: true }),
+  });
+  if (r.ok) {
+    showToast('Saved YouTube cookies removed.', true);
+    loadConfig();
+  }
+}
+
+async function runFetchNow() {
+  updateRunBtn(true);
+  try {
+    const r = await fetch('/api/fetcher/run-now', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not start fetcher');
+    showToast(d.message || 'Fetching fresh 1080p clips to Drive!', true);
+    setTimeout(loadHistory, 4000);
+  } catch (e) {
+    showToast(e.message, false);
+    updateRunBtn(false);
+  }
+}
+
+async function fetchSingleUrl() {
+  const btn = document.getElementById('btnFetchUrl');
+  const box = document.getElementById('manualResult');
+  btn.disabled = true;
+  btn.textContent = 'Cutting 1080p → Streaming to Drive...';
+  box.classList.add('hidden');
+  try {
+    const r = await fetch('/api/fetcher/fetch-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: document.getElementById('manualUrl').value.trim(),
+        creator: document.getElementById('manualCreator').value.trim(),
+        start_time: document.getElementById('manualStart').value.trim(),
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Failed to cut segment');
+    box.innerHTML = `
+      <p class="font-bold text-emerald-200">Uploaded directly to Google Drive Raw Clips (${esc(d.size_mb)} MB, 0 MB kept on server)</p>
+      <p class="text-slate-300 truncate">${esc(d.filename)} · ${esc(d.section)}</p>
+      <a href="${esc(d.drive_url)}" target="_blank" class="inline-block font-bold text-violet-300 underline">Open in Google Drive ↗</a>
+    `;
+    box.classList.remove('hidden');
+    document.getElementById('manualUrl').value = '';
+    showToast('1080p clip streamed straight to Google Drive!', true);
+    loadHistory();
+  } catch (e) {
+    showToast(e.message, false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Cut 1080p Segment → Google Drive';
+  }
+}
+
+async function loadHistory() {
+  const r = await fetch('/api/fetcher/history');
+  const d = await r.json();
+  updateRunBtn(!!d.running);
+  const el = document.getElementById('historyList');
+  const items = d.items || [];
+  if (!items.length) {
+    el.innerHTML = '<p class="text-sm text-slate-400 py-6 text-center">No raw clips fetched yet. Click <b>Fetch Fresh Clips Now</b> to test!</p>';
+    return;
+  }
+  el.innerHTML = items.map(it => {
+    const ok = it.status === 'done';
+    const badge = ok
+      ? '<span class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Uploaded to Drive</span>'
+      : '<span class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">Failed</span>';
+    const driveLink = it.drive_file_id
+      ? `<a href="https://drive.google.com/file/d/${esc(it.drive_file_id)}/view" target="_blank" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-violet-600/25 text-violet-200 border border-violet-500/40">Drive ↗</a>`
+      : '';
+    return `
+      <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-md bg-slate-800 text-slate-200">${esc(it.creator)}</span>
+            ${badge}
+            <span class="text-[11px] text-slate-400 font-mono">${it.start_sec}s – ${it.end_sec}s</span>
+          </div>
+          <p class="text-sm font-bold text-white truncate">${esc(it.title)}</p>
+          ${it.error ? `<p class="text-xs text-rose-300 break-words">${esc(it.error)}</p>` : `<p class="text-xs text-slate-400 truncate">${esc(it.drive_filename)}</p>`}
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${driveLink}
+          <button type="button" onclick="deleteHistory(${it.id})" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300">Del</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function deleteHistory(id) {
+  await fetch(`/api/fetcher/history/${id}`, { method: 'DELETE' });
+  loadHistory();
+}
+
+loadConfig();
+loadHistory();
+setInterval(loadHistory, 12000);
+</script>
+{% endblock %}
