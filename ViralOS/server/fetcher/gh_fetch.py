@@ -77,9 +77,12 @@ def main() -> int:
         print(f"[INFO] Loaded {max(0, len(norm.splitlines()) - 1)} normalized YouTube cookie entries (including #HttpOnly_).")
 
     up = CloudUploaders(
-        drive_client_id=drive_client_id,
-        drive_client_secret=drive_client_secret,
-        drive_refresh_token=drive_refresh_token,
+        creds={
+            "drive_client_id": drive_client_id,
+            "drive_client_secret": drive_client_secret,
+            "drive_refresh_token": drive_refresh_token,
+        },
+        allow_env_fallback=True,
     )
     _seed_existing_drive_clips(db, uid, up, raw_folder_id)
 
