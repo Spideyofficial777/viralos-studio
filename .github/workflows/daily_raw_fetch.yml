@@ -1,0 +1,60 @@
+name: Daily 1080p Raw Clips Fetcher
+
+on:
+  schedule:
+    # 5:00 AM IST (23:30 UTC) and 6:00 PM IST (12:30 UTC)
+    - cron: '30 23 * * *'
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+    inputs:
+      keyword_filter:
+        description: 'Game keyword filter (e.g. GTA 6, or leave blank for all games)'
+        required: false
+        default: 'GTA 6'
+      clip_count:
+        description: 'Number of fresh 1080p clips to fetch'
+        required: false
+        default: '3'
+
+jobs:
+  fetch-raw-clips:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Deno (YouTube EJS Challenge Solver runtime)
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Restore Zero-Duplicate Fetcher DB Cache
+        uses: actions/cache@v4
+        with:
+          path: .gh_fetcher_cache
+          key: raw-fetcher-db-${{ github.run_id }}
+          restore-keys: |
+            raw-fetcher-db-
+
+      - name: Install FFmpeg & Dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Fetch Fresh 1080p Clips Directly to Google Drive Raw Clips
+        env:
+          DATA_DIR: .gh_fetcher_cache
+          DRIVE_CLIENT_ID: ${{ secrets.DRIVE_CLIENT_ID }}
+          DRIVE_CLIENT_SECRET: ${{ secrets.DRIVE_CLIENT_SECRET }}
+          DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
+          RAW_CLIPS_FOLDER_ID: ${{ secrets.RAW_CLIPS_FOLDER_ID }}
+          YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
+          FETCH_KEYWORD_FILTER: ${{ github.event.inputs.keyword_filter || 'GTA 6' }}
+          FETCH_DAILY_COUNT: ${{ github.event.inputs.clip_count || '3' }}
+        run: python -m ViralOS.server.fetcher.gh_fetch
