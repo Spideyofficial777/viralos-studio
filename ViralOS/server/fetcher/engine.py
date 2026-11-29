@@ -1,8 +1,10 @@
 """Zero-storage 1080p YouTube segment fetcher that streams clips directly into Google Drive.
 
-Designed specifically for low-storage hosts like bot-hosting.net:
+Designed specifically for low-storage hosts like bot-hosting.net & GitHub Actions:
 - Never downloads full multi-hour livestreams to disk.
-- Discovers latest videos via `yt-dlp --flat-playlist --dump-single-json` (0 MB video data).
+- Discovers latest videos across BOTH /videos AND /streams tabs via `yt-dlp --flat-playlist --dump-single-json`.
+- Randomly shuffles all enabled creators AND their matching videos on every run so every creator
+  (Techno Gamerz, BeastBoyShub, Shreeman Legend Live, CarryisLive, Live Insaan, Mythpat) gets fair random picks.
 - Downloads ONLY a single 50-55s 1080p section (`--download-sections`) to a temporary file (<25 MB),
   immediately stream-uploads it + companion `.meta.json` to Google Drive's `Raw Clips` folder,
   and deletes the temporary file in a `finally:` block (0 MB retained on server).
@@ -10,6 +12,7 @@ Designed specifically for low-storage hosts like bot-hosting.net:
 from datetime import datetime, timezone, timedelta
 import json
 import logging
+import random
 import re
 import secrets
 import shutil
@@ -27,12 +30,12 @@ IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_RAW_CLIPS_FOLDER_ID = "1g1skRUFKv1rGNFBa0F1pJXQyFaw4hkkR"
 
 DEFAULT_CREATORS: List[Dict[str, Any]] = [
-    {"name": "Techno Gamerz", "url": "https://www.youtube.com/@TechnoGamerzOfficial/videos", "enabled": True},
-    {"name": "BeastBoyShub", "url": "https://www.youtube.com/@BeastBoyShub/videos", "enabled": True},
-    {"name": "Shreeman Legend Live", "url": "https://www.youtube.com/@shreemanlegendlive/streams", "enabled": True},
-    {"name": "CarryisLive", "url": "https://www.youtube.com/@CarryisLive/streams", "enabled": True},
-    {"name": "Live Insaan", "url": "https://www.youtube.com/@LiveInsaan/videos", "enabled": True},
-    {"name": "Mythpat", "url": "https://www.youtube.com/@Mythpat/videos", "enabled": True},
+    {"name": "Techno Gamerz", "url": "https://www.youtube.com/@TechnoGamerzOfficial", "enabled": True},
+    {"name": "BeastBoyShub", "url": "https://www.youtube.com/@BeastBoyShub", "enabled": True},
+    {"name": "Shreeman Legend Live", "url": "https://www.youtube.com/@shreemanlegendlive", "enabled": True},
+    {"name": "CarryisLive", "url": "https://www.youtube.com/@CarryisLive", "enabled": True},
+    {"name": "Live Insaan", "url": "https://www.youtube.com/@LiveInsaan", "enabled": True},
+    {"name": "Mythpat", "url": "https://www.youtube.com/@Mythpat", "enabled": True},
 ]
 
 _running_locks: Dict[int, bool] = {}
@@ -71,6 +74,20 @@ def get_fetcher_config(db, uid: int, data_dir: Path) -> Dict[str, Any]:
         "has_cookies": cookies_path.exists() and cookies_path.stat().st_size > 20,
         "running": is_fetch_running(uid),
     }
+
+
+def _expand_keywords(kw_raw: str) -> List[str]:
+    """Expand common game title aliases so e.g. 'GTA 6' also matches 'GTA VI', 'GTA6', 'Grand Theft Auto 6/VI'."""
+    base = [k.strip().lower() for k in re.split(r"[,|]+", kw_raw or "") if k.strip()]
+    expanded: List[str] = []
+    for k in base:
+        if k not in expanded:
+            expanded.append(k)
+        if k in ("gta 6", "gta vi", "gta6"):
+            for alias in ("gta 6", "gta vi", "gta6", "grand theft auto 6", "grand theft auto vi"):
+                if alias not in expanded:
+                    expanded.append(alias)
+    return expanded
 
 
 def _ytdlp_base_cmd(cookies_path: Optional[Path], client: str = "tv,web_safari,default") -> List[str]:
@@ -119,34 +136,54 @@ def _slug(text: str, max_len: int = 34) -> str:
     return (s[:max_len].strip("_") or "clip")
 
 
-def _discover_channel_videos(channel_url: str, cookies_path: Optional[Path], limit: int = 8) -> List[Dict[str, Any]]:
-    """Fetch only lightweight JSON metadata (0 MB video download)."""
-    cmd = _ytdlp_base_cmd(cookies_path) + [
-        "--flat-playlist",
-        "--playlist-end", str(limit),
-        "--dump-single-json",
-        channel_url,
-    ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
-    if r.returncode != 0 or not r.stdout.strip():
-        raise RuntimeError((r.stderr or "Failed to fetch channel playlist")[-300:])
-    data = json.loads(r.stdout)
-    entries = data.get("entries") or ([data] if data.get("id") else [])
-    out = []
-    for e in entries:
-        if not e or not e.get("id"):
+def _discover_channel_videos(channel_url: str, cookies_path: Optional[Path], limit: int = 15) -> List[Dict[str, Any]]:
+    """Fetch BOTH regular highlight videos (/videos) AND past livestreams (/streams) cleanly."""
+    base = re.sub(r"/(videos|streams|shorts|live)/?$", "", channel_url.strip().rstrip("/"))
+    tabs = [f"{base}/videos", f"{base}/streams"] if ("youtube.com/@" in base or "youtube.com/channel/" in base) else [channel_url]
+
+    seen_ids = set()
+    out: List[Dict[str, Any]] = []
+    last_err = ""
+
+    for tab_url in tabs:
+        cmd = _ytdlp_base_cmd(cookies_path) + [
+            "--flat-playlist",
+            "--playlist-end", str(limit),
+            "--dump-single-json",
+            tab_url,
+        ]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+        if r.returncode != 0 or not r.stdout.strip():
+            last_err = (r.stderr or "Failed to fetch channel playlist")[-300:]
             continue
-        dur = int(e.get("duration") or 0)
-        # Skip Shorts (< 90s) or active live streams with unknown/0 duration if not VOD
-        if dur and dur < 90:
+        try:
+            data = json.loads(r.stdout)
+        except Exception:
             continue
-        vid = e["id"]
-        out.append({
-            "id": vid,
-            "title": e.get("title") or vid,
-            "duration": dur,
-            "url": e.get("url") if str(e.get("url") or "").startswith("http") else f"https://www.youtube.com/watch?v={vid}",
-        })
+        entries = data.get("entries") or ([data] if data.get("id") else [])
+        for e in entries:
+            if not e or not e.get("id"):
+                continue
+            vid = e["id"]
+            if vid in seen_ids:
+                continue
+            dur = int(e.get("duration") or 0)
+            # Skip Shorts (< 90s)
+            if dur and dur < 90:
+                continue
+            # Skip currently active live broadcasts (only clip finished videos/VODs)
+            if e.get("live_status") in ("is_live", "is_upcoming"):
+                continue
+            seen_ids.add(vid)
+            out.append({
+                "id": vid,
+                "title": e.get("title") or vid,
+                "duration": dur,
+                "url": e.get("url") if str(e.get("url") or "").startswith("http") else f"https://www.youtube.com/watch?v={vid}",
+            })
+
+    if not out and last_err:
+        raise RuntimeError(last_err)
     return out
 
 
@@ -167,9 +204,8 @@ def _probe_single_video(url: str, cookies_path: Optional[Path]) -> Dict[str, Any
 
 
 def _pick_unfetched_window(db, uid: int, video_id: str, duration: int, clip_sec: int) -> Optional[int]:
-    """Pick a fresh, un-fetched 1080p window skipping stream intros (zero duplicate)."""
+    """Pick a random, fresh, un-fetched 1080p window skipping stream intros (zero duplicate)."""
     if duration <= 0:
-        # Unknown duration fallback: try safe mid-early anchors
         candidates = [300, 720, 1200, 1800]
     elif duration < clip_sec + 25:
         candidates = [5]
@@ -177,15 +213,17 @@ def _pick_unfetched_window(db, uid: int, video_id: str, duration: int, clip_sec:
         max_start = max(15, duration - clip_sec - 15)
         anchors = [
             int(duration * 0.16),
-            int(duration * 0.34),
-            int(duration * 0.52),
-            int(duration * 0.70),
-            int(duration * 0.84),
+            int(duration * 0.30),
+            int(duration * 0.45),
+            int(duration * 0.60),
+            int(duration * 0.74),
+            int(duration * 0.85),
         ]
-        # Skip first 3 minutes on long livestreams (>20 min) to avoid "Starting Soon" screens
+        # Skip first 4 minutes on long livestreams (>20 min) to avoid "Starting Soon" screens
         min_start = 240 if duration >= 1200 else 25
         candidates = [max(min_start, min(max_start, a)) for a in anchors]
 
+    random.shuffle(candidates)
     for start_s in candidates:
         if not db.has_fetched_segment(uid, video_id, start_s, tolerance_sec=90):
             return start_s
@@ -241,6 +279,7 @@ def fetch_segment_direct_to_drive(
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="vos_fetch_"))
     tmp_mp4 = tmp_dir / f"{base_name}.mp4"
+
     try:
         dl_tail = [
             "--no-playlist",
@@ -323,16 +362,17 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
         target_count = count_override or cfg["fetch_daily_count"]
         clip_sec = cfg["fetch_clip_seconds"]
         kw_raw = (cfg["fetch_keyword_filter"] or "").strip()
-        keywords = [k.strip().lower() for k in re.split(r"[,|]+", kw_raw) if k.strip()]
+        keywords = _expand_keywords(kw_raw)
 
         creators = [c for c in cfg["creators"] if c.get("enabled", True) and (c.get("url") or "").strip()]
         if not creators:
             raise RuntimeError("Enable at least one creator channel in Raw Fetcher.")
 
-        # Rotate starting creator each run so all creators get balanced coverage
-        rot = int(db.get_setting(uid, "fetch_creator_cursor", "0") or 0) % len(creators)
-        ordered = creators[rot:] + creators[:rot]
-        db.set_setting(uid, "fetch_creator_cursor", str((rot + 1) % len(creators)))
+        # True random shuffle on EVERY run so any of the creators (including Shreeman & Carry) can be picked!
+        ordered = list(creators)
+        random.shuffle(ordered)
+        print(f"[INFO] Shuffled creator order for this run: {[c.get('name') for c in ordered]}")
+        print(f"[INFO] Active keyword filter aliases: {keywords or ['ALL GAMES']}")
 
         cookies_path = data_dir / f"yt_cookies_{uid}.txt"
         fetched: List[Dict[str, Any]] = []
@@ -344,18 +384,23 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
             cname = ch.get("name") or "Creator"
             curl = ch["url"].strip()
             try:
-                vids = _discover_channel_videos(curl, cookies_path, limit=8)
-                # Filter by phase keywords if configured (e.g., "GTA 6, GTA VI")
+                vids = _discover_channel_videos(curl, cookies_path, limit=15)
+                # Filter by phase keywords if configured (with smart GTA 6 / GTA VI / GTA6 aliases)
                 if keywords:
                     matched = [v for v in vids if any(k in v["title"].lower() for k in keywords)]
                     if matched:
                         vids = matched
                     else:
+                        print(f"[INFO] Skipping {cname}: 0 of {len(vids)} recent videos/streams matched {keywords}")
                         continue
+
+                # Shuffle matching videos so we pick a random episode/stream, not always the same latest one
+                random.shuffle(vids)
                 for v in vids:
                     win = _pick_unfetched_window(db, uid, v["id"], v["duration"], clip_sec)
                     if win is None:
                         continue
+                    print(f"[INFO] Selected [{cname}] -> {v['title']} ({v['id']}) @ {_fmt_hhmmss(win)}")
                     res = fetch_segment_direct_to_drive(
                         db=db,
                         uid=uid,
