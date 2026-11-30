@@ -51,14 +51,28 @@ def _seed_existing_drive_clips(db: Database, uid: int, up: CloudUploaders, raw_f
 
 def main() -> int:
     data_dir = Path(os.getenv("DATA_DIR", ".gh_fetcher_cache"))
+    try:
+        return _run(data_dir)
+    finally:
+        # actions/cache saves DATA_DIR after this step; never leave YouTube session cookies in it.
+        (data_dir / "yt_cookies_1.txt").unlink(missing_ok=True)
+
+
+def _run(data_dir: Path) -> int:
     data_dir.mkdir(parents=True, exist_ok=True)
 
     drive_client_id = (os.getenv("DRIVE_CLIENT_ID") or "").strip()
     drive_client_secret = (os.getenv("DRIVE_CLIENT_SECRET") or "").strip()
     drive_refresh_token = (os.getenv("DRIVE_REFRESH_TOKEN") or "").strip()
     raw_folder_id = (os.getenv("RAW_CLIPS_FOLDER_ID") or DEFAULT_RAW_CLIPS_FOLDER_ID).strip()
-    keyword_filter = (os.getenv("FETCH_KEYWORD_FILTER") or "GTA 6").strip()
-    daily_count = int(os.getenv("FETCH_DAILY_COUNT") or "3")
+    # An empty value means "all games" (manual run with blank filter); only an unset variable falls back to GTA 6.
+    keyword_env = os.getenv("FETCH_KEYWORD_FILTER")
+    keyword_filter = "GTA 6" if keyword_env is None else keyword_env.strip()
+    try:
+        daily_count = int(os.getenv("FETCH_DAILY_COUNT") or "3")
+    except ValueError:
+        print("[WARN] FETCH_DAILY_COUNT is not a number; using 3.")
+        daily_count = 3
     cookies_txt = (os.getenv("YT_COOKIES_TXT") or "").strip()
 
     if not (drive_client_id and drive_client_secret and drive_refresh_token):

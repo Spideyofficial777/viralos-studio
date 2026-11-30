@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import socket
 socket.setdefaulttimeout(90)
 import threading
@@ -243,6 +244,40 @@ def user_auto_platforms(uid: int, up: CloudUploaders) -> List[str]:
     return plats or ["youtube"]
 
 
+def _parse_schedule(iso_str, ts_val) -> float:
+    """Return a Unix timestamp from an ISO 8601 string (preferred) or a numeric timestamp.
+
+    Raises ValueError with a user-facing message so callers can return HTTP 400
+    instead of letting a bad date crash the request with a 500.
+    """
+    text = iso_str.strip() if isinstance(iso_str, str) else ""
+    if text:
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            raise ValueError("Invalid schedule date/time. Use ISO 8601, e.g. 2026-12-01T19:00:00+05:30.")
+    try:
+        return float(ts_val or 0)
+    except (TypeError, ValueError):
+        raise ValueError("scheduled_for must be a Unix timestamp number.")
+
+
+def _normalise_platforms(value) -> List[str]:
+    """Accept 'youtube,instagram' or ['youtube', ...]; keep only known platforms, no duplicates."""
+    if isinstance(value, str):
+        items = value.split(",")
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        items = []
+    out: List[str] = []
+    for p in items:
+        p = str(p).strip().lower()
+        if p in ("youtube", "instagram") and p not in out:
+            out.append(p)
+    return out or ["youtube", "instagram"]
+
+
 # --- Core Background Upload Worker ---
 def execute_job(job_id: str):
     with _active_jobs_lock:
@@ -284,7 +319,9 @@ def _execute_job_inner(job_id: str):
             src_path = Path(src_ref)
             if not src_path.exists():
                 raise FileNotFoundError("Uploaded video file no longer exists on disk.")
-            media_path.write_bytes(src_path.read_bytes())
+            # Stream-copy instead of read_bytes(): a 512 MB clip would otherwise be loaded
+            # fully into RAM, which can OOM small hosts (e.g. Render free tier).
+            shutil.copyfile(src_path, media_path)
         elif src_type == "drive":
             db.update_job(job_id, error="Step 1/2: Downloading clip from Google Drive...")
             user_up.download_from_drive(src_ref, media_path)
@@ -310,7 +347,6 @@ def _execute_job_inner(job_id: str):
             db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
-        get_user_mailsetu(uid).notify_upload_success(job_id, yt_title, yt_url, ig_id, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     except Exception as exc:
         err_msg = str(exc)
         retries = int(job.get("retry_count") or 0) + 1
@@ -328,6 +364,18 @@ def _execute_job_inner(job_id: str):
             get_user_mailsetu(uid).notify_upload_failure(job_id, yt_title, err_msg, retries, max_r, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     finally:
         media_path.unlink(missing_ok=True)
+
+    # Notify only AFTER the job has been committed as done, and outside the try above.
+    # Previously a MailSetu hiccup here was caught as an upload failure, which marked
+    # an already-live YouTube/Instagram post as failed and could trigger a retry.
+    if db.get_job(job_id, user_id=uid) and db.get_job(job_id, user_id=uid)["status"] == "done":
+        try:
+            get_user_mailsetu(uid).notify_upload_success(
+                job_id, yt_title, yt_url, ig_id,
+                recipient=db.get_setting(uid, "notify_email_to", "") or owner_email,
+            )
+        except Exception as nexc:
+            log.warning("Upload succeeded but success email failed (job=%s): %s", job_id, nexc)
 
 
 def spawn_job(job_id: str):
@@ -350,7 +398,10 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         if not mp4:
             continue
         source_key = f"drive:{mp4['id']}"
-        if db.is_source_processed(uid, source_key):
+        # Skip anything that already has a job in ANY state (incl. failed): failed clips are
+        # retried manually. Previously a failed clip raised a UNIQUE error here and aborted
+        # the whole poll, so every clip after it in the folder was never queued.
+        if db.source_has_job(uid, source_key):
             continue
         meta = {}
         if ".json" in group:
@@ -477,7 +528,7 @@ def register_page():
             uid = db.create_user(name=name, email=email, password=password, role="user", is_verified=False, username=username)
             code = db.create_otp(uid, "email_verify", email, ttl_seconds=900)
             get_global_mailsetu().send_email_verification(email, name, code)
-            log.info("[EMAIL_VERIFY] user=%s code=%s", email, code)
+            _log_otp_fallback("EMAIL_VERIFY", email, code)
             db.log_event("auth.register", f"Registered new account {email} (awaiting verification)", user_id=uid)
             session["user_id"] = uid
             session.pop("admin_otp_verified_at", None)
@@ -510,7 +561,7 @@ def resend_verification():
         return redirect(url_for("login_page"))
     code = db.create_otp(g.user["id"], "email_verify", g.user["email"], ttl_seconds=900)
     get_global_mailsetu().send_email_verification(g.user["email"], g.user["name"], code)
-    log.info("[EMAIL_VERIFY_RESEND] user=%s code=%s", g.user["email"], code)
+    _log_otp_fallback("EMAIL_VERIFY_RESEND", g.user["email"], code)
     flash("A fresh 6-digit verification code has been sent to your email.", "success")
     return redirect(url_for("verify_email_page"))
 
@@ -702,6 +753,15 @@ def _mask_email(email: str) -> str:
     return f"{local[:3]}***{local[-1]}@{domain}"
 
 
+def _log_otp_fallback(tag: str, email: str, code: str):
+    """Never write OTP codes to logs. Only when MailSetu is unconfigured (so the code can't
+    be delivered by email at all) is the code logged, as a last-resort recovery aid."""
+    if get_global_mailsetu().configured:
+        log.info("[%s] code issued for %s", tag, _mask_email(email))
+    else:
+        log.warning("[%s] MailSetu not configured - code for %s: %s", tag, _mask_email(email), code)
+
+
 @app.route("/admin/otp", methods=["GET", "POST"])
 @require_admin_role
 def admin_otp_page():
@@ -710,7 +770,7 @@ def admin_otp_page():
         # Automatically dispatch fresh Admin OTP to DEFAULT_ADMIN_EMAIL on arrival!
         code = db.create_otp(g.user["id"], "admin_otp", DEFAULT_ADMIN_EMAIL, ttl_seconds=ADMIN_OTP_TTL_SEC)
         get_global_mailsetu().send_admin_otp(DEFAULT_ADMIN_EMAIL, g.user["name"], code)
-        log.info("[ADMIN_OTP] target=%s code=%s", DEFAULT_ADMIN_EMAIL, code)
+        _log_otp_fallback("ADMIN_OTP", DEFAULT_ADMIN_EMAIL, code)
         db.log_event("admin.otp_sent", f"Admin OTP sent to default admin email ({_mask_email(DEFAULT_ADMIN_EMAIL)})", user_id=g.user["id"])
     else:
         code = (request.form.get("otp") or "").strip()
@@ -814,9 +874,15 @@ def admin_block_user(target_id: int):
         db.log_event("admin.user_suspended", f"Permanently suspended {target['email']} ({reason})", user_id=g.user["id"])
         return jsonify({"status": "suspended"})
     until_iso = (d.get("until_iso") or "").strip()
-    mins = int(d.get("duration_minutes") or 0)
+    try:
+        mins = int(d.get("duration_minutes") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "duration_minutes must be a whole number."}), 400
     if until_iso:
-        until_ts = datetime.fromisoformat(until_iso.replace("Z", "+00:00")).timestamp()
+        try:
+            until_ts = datetime.fromisoformat(until_iso.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return jsonify({"error": "Invalid 'until' date/time."}), 400
     elif mins > 0:
         until_ts = time.time() + (mins * 60)
     else:
@@ -962,6 +1028,8 @@ def api_run_job_now(job_id: str):
     job = db.get_job(job_id, user_id=g.api_user["id"])
     if not job:
         return jsonify({"error": "Job not found."}), 404
+    if job["status"] in ("done", "running"):
+        return jsonify({"error": f"This clip is already {job['status']}."}), 409
     db.update_job(job_id, status="queued", scheduled_for=0, error="")
     db.log_event("job.run_now", f"Manually triggered scheduled job {job_id}", user_id=g.api_user["id"])
     spawn_job(job_id)
@@ -976,6 +1044,8 @@ def api_post_job_now(job_id: str):
     job = db.get_job(job_id, user_id=uid)
     if not job:
         return jsonify({"error": "Job not found."}), 404
+    if job["status"] in ("done", "running"):
+        return jsonify({"error": f"This clip is already {job['status']} — it won't be uploaded twice."}), 409
     db.update_job(job_id, status="queued", scheduled_for=0, retry_count=0, error="Starting immediate upload...")
     execute_job(job_id)
     updated = db.get_job(job_id, user_id=uid)
@@ -1024,6 +1094,8 @@ def api_approve_job(job_id: str):
     job = db.get_job(job_id, user_id=uid)
     if not job:
         return jsonify({"error": "Clip not found."}), 404
+    if job["status"] in ("done", "running"):
+        return jsonify({"error": f"This clip is already {job['status']}."}), 409
     d = request.get_json(silent=True) or {}
     plats = [pl for pl in (d.get("platforms") or []) if pl in ("youtube", "instagram")]
     if not plats:
@@ -1044,11 +1116,16 @@ def api_reschedule_job(job_id: str):
     job = db.get_job(job_id, user_id=uid)
     if not job:
         return jsonify({"error": "Job not found."}), 404
+    if job["status"] in ("done", "running"):
+        return jsonify({"error": f"This clip is already {job['status']} and can't be rescheduled."}), 409
     d = request.get_json(silent=True) or {}
     sched_iso = (d.get("scheduled_for_iso") or "").strip()
     if not sched_iso:
         return jsonify({"error": "Provide a valid schedule date & time."}), 400
-    sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp()
+    try:
+        sched_ts = _parse_schedule(sched_iso, None)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     if sched_ts <= time.time():
         db.update_job(job_id, status="queued", scheduled_for=0, error="")
         spawn_job(job_id)
@@ -1196,15 +1273,19 @@ def api_trigger():
     yt_title = (data.get("yt_title") or "").strip()
     if not yt_title or (not drive_id and not video_url):
         return jsonify({"error": "Provide yt_title and either drive_file_id or video_url."}), 400
-    sched_iso = (data.get("scheduled_for_iso") or "").strip()
-    sched_ts = float(data.get("scheduled_for") or 0)
-    if sched_iso:
-        sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp()
-    plats = data.get("platforms") or ["youtube", "instagram"]
+    try:
+        sched_ts = _parse_schedule(data.get("scheduled_for_iso"), data.get("scheduled_for"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    plats = _normalise_platforms(data.get("platforms"))
     plat_sig = ",".join(sorted(plats))
     source_key = f"drive:{drive_id}:{plat_sig}" if drive_id else f"url:{video_url}:{plat_sig}"
     if not data.get("force") and (db.is_source_processed(uid, source_key) or (drive_id and db.is_source_processed(uid, f"drive:{drive_id}"))):
         return jsonify({"error": "Duplicate prevented: this clip was already queued or uploaded!"}), 409
+    if data.get("force"):
+        # Force re-uploads need a unique key: the UNIQUE(user_id, source_key) constraint
+        # otherwise made them crash with a 500.
+        source_key = f"{source_key}#{secrets.token_hex(4)}"
     job_id = secrets.token_hex(8)
     needs_app = user_require_approval(uid) and not data.get("skip_approval")
     status = "pending_approval" if needs_app else ("scheduled" if sched_ts > time.time() else "queued")
@@ -1236,6 +1317,10 @@ def api_upload_file():
         return jsonify({"error": "Missing video file."}), 400
     f = request.files["file"]
     yt_title = (request.form.get("yt_title") or Path(f.filename or "clip").stem).strip()
+    try:
+        sched_ts = _parse_schedule(request.form.get("scheduled_for_iso"), None)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     job_id = secrets.token_hex(8)
     saved_path = UPLOAD_DIR / f"{job_id}.mp4"
     f.save(saved_path)
@@ -1243,13 +1328,13 @@ def api_upload_file():
     with open(saved_path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             h.update(chunk)
-    plats = [p.strip().lower() for p in (request.form.get("platforms") or "youtube,instagram").split(",") if p.strip()]
+    plats = _normalise_platforms(request.form.get("platforms") or "youtube,instagram")
     source_key = f"sha256:{h.hexdigest()[:24]}:{','.join(sorted(plats))}"
     if not request.form.get("force") and db.is_source_processed(uid, source_key):
         saved_path.unlink(missing_ok=True)
         return jsonify({"error": "Duplicate prevented: this exact video was already uploaded to these platform(s)!"}), 409
-    sched_iso = (request.form.get("scheduled_for_iso") or "").strip()
-    sched_ts = datetime.fromisoformat(sched_iso.replace("Z", "+00:00")).timestamp() if sched_iso else 0.0
+    if request.form.get("force"):
+        source_key = f"{source_key}#{secrets.token_hex(4)}"
     needs_app = user_require_approval(uid) and not request.form.get("skip_approval")
     status = "pending_approval" if needs_app else ("scheduled" if sched_ts > time.time() else "queued")
     db.create_job({
@@ -1364,9 +1449,28 @@ def api_settings():
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
+    # Validate numeric fields BEFORE storing: a non-number saved here would make the
+    # dashboard and scheduler raise ValueError on every page load.
+    numeric_limits = {
+        "poll_interval_seconds": (60, 86400),
+        "max_retries": (0, 5),
+        "daily_goal": (1, 50),
+        "schedule_gap_minutes": (5, 1440),
+    }
+    cleaned = {}
+    for k, (lo, hi) in numeric_limits.items():
         if k in d:
-            db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
+            try:
+                cleaned[k] = str(max(lo, min(hi, int(d[k]))))
+            except (TypeError, ValueError):
+                return jsonify({"error": f"{k.replace('_', ' ').capitalize()} must be a whole number."}), 400
+    if "default_privacy" in d and d["default_privacy"] not in ("public", "unlisted", "private"):
+        return jsonify({"error": "Default privacy must be public, unlisted or private."}), 400
+    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "auto_youtube", "auto_instagram", "require_approval_before_post", "default_privacy"):
+        if k in d:
+            cleaned[k] = str(d[k]).lower() if isinstance(d[k], bool) else str(d[k])
+    for k, v in cleaned.items():
+        db.set_setting(uid, k, v)
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
     return jsonify({"status": "saved"})
 

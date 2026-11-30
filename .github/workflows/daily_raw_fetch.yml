@@ -16,6 +16,14 @@ on:
         required: false
         default: '3'
 
+permissions:
+  contents: read
+
+# Serialize runs: they share one SQLite cache, so overlapping runs could fetch duplicate clips.
+concurrency:
+  group: raw-clips-fetcher
+  cancel-in-progress: false
+
 jobs:
   fetch-raw-clips:
     runs-on: ubuntu-latest
@@ -55,6 +63,7 @@ jobs:
           DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
           RAW_CLIPS_FOLDER_ID: ${{ secrets.RAW_CLIPS_FOLDER_ID }}
           YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
-          FETCH_KEYWORD_FILTER: ${{ github.event.inputs.keyword_filter || 'GTA 6' }}
+          # Scheduled runs use GTA 6; a manual run uses the typed value, where blank means all games.
+          FETCH_KEYWORD_FILTER: ${{ github.event_name == 'schedule' && 'GTA 6' || github.event.inputs.keyword_filter }}
           FETCH_DAILY_COUNT: ${{ github.event.inputs.clip_count || '3' }}
         run: python -m ViralOS.server.fetcher.gh_fetch

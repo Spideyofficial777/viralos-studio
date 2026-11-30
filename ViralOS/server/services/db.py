@@ -4,8 +4,9 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -16,10 +17,23 @@ class Database:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.init_schema()
 
-    def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+    @contextmanager
+    def _conn(self) -> Iterator[sqlite3.Connection]:
+        """Commit on success, roll back on error, and ALWAYS close the connection.
+
+        sqlite3's own context manager only commits/rolls back; it never closes the
+        handle, so every query used to leak a file descriptor.
+        """
+        conn = sqlite3.connect(self.db_path, timeout=15)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def init_schema(self):
         with self._conn() as conn:
@@ -383,9 +397,27 @@ class Database:
             ).fetchone()
             return row is not None and row["status"] in ("queued", "scheduled", "running", "pending_approval", "done")
 
+    def source_has_job(self, user_id: int, source_key: str) -> bool:
+        """True if ANY job (any status, including failed) already uses this source.
+
+        Used by the Drive poller so a clip that failed is not silently re-queued every
+        poll cycle; failed clips are retried manually from the Queue.
+        """
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM jobs WHERE user_id = ? AND source_key = ? LIMIT 1", (user_id, source_key)
+            ).fetchone()
+            return row is not None
+
     def create_job(self, job: Dict[str, Any]):
         now = time.time()
         with self._conn() as conn:
+            # A previously failed attempt for the same source is replaced by this new job,
+            # so re-submitting a failed clip no longer hits the UNIQUE constraint (HTTP 500).
+            conn.execute(
+                "DELETE FROM jobs WHERE user_id = ? AND source_key = ? AND status = 'failed'",
+                (int(job["user_id"]), job["source_key"]),
+            )
             conn.execute(
                 """
                 INSERT INTO jobs (

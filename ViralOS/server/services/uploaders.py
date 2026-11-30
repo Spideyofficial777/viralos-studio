@@ -9,8 +9,27 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 import io
+import ipaddress
 import json as _json
+import socket
+from urllib.parse import urljoin, urlparse
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload, MediaIoBaseUpload
+
+
+def _assert_public_http_url(url: str) -> None:
+    """Reject non-http(s) URLs and hosts that resolve to private, loopback, link-local or reserved addresses."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Only public http(s) video links are allowed.")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve video host: {parsed.hostname}") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if not ip.is_global:
+            raise ValueError("Video link points to a private or local address, which is not allowed.")
 
 
 class CloudUploaders:
@@ -173,13 +192,21 @@ class CloudUploaders:
         return True
 
     def download_from_url(self, url: str, dest: Path) -> Path:
-        with requests.get(url, stream=True, timeout=300) as resp:
-            resp.raise_for_status()
-            with open(dest, "wb") as fh:
-                for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        fh.write(chunk)
-        return dest
+        # Follow redirects by hand so every hop is checked against the private-address guard.
+        current = url
+        for _ in range(5):
+            _assert_public_http_url(current)
+            with requests.get(current, stream=True, timeout=300, allow_redirects=False) as resp:
+                if resp.is_redirect and resp.headers.get("Location"):
+                    current = urljoin(current, resp.headers["Location"])
+                    continue
+                resp.raise_for_status()
+                with open(dest, "wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                        if chunk:
+                            fh.write(chunk)
+                return dest
+        raise ValueError("Too many redirects while downloading the video link.")
 
     def upload_youtube_shorts(self, video_path: Path, title: str, description: str,
                               tags: List[str], privacy: str = "public") -> str:
@@ -230,7 +257,9 @@ class CloudUploaders:
                 params={"fields": "status_code,status", "access_token": self.meta_token},
                 timeout=60,
             )
-            st.raise_for_status()
+            # Do not call raise_for_status(): its message embeds the URL, which carries the access token.
+            if not st.ok:
+                raise RuntimeError(f"Instagram status check failed: HTTP {st.status_code}")
             code = st.json().get("status_code")
             if code == "FINISHED":
                 break

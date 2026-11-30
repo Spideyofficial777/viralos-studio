@@ -39,11 +39,15 @@ def extract_thumbnail(video_path: Path, out_jpg: Path) -> bool:
     if not shutil.which("ffmpeg") or not video_path.exists():
         return False
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(
-        [
-            "ffmpeg", "-v", "error", "-y", "-ss", "3", "-i", str(video_path),
-            "-frames:v", "1", "-vf", "scale=270:-2", str(out_jpg),
-        ],
-        capture_output=True, timeout=25, check=False,
-    )
+    try:
+        r = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-y", "-ss", "3", "-i", str(video_path),
+                "-frames:v", "1", "-vf", "scale=270:-2", str(out_jpg),
+            ],
+            capture_output=True, stdin=subprocess.DEVNULL, timeout=25, check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        # A stuck or missing ffmpeg must not fail the whole publish job; the thumbnail is optional.
+        return False
     return r.returncode == 0 and out_jpg.exists()

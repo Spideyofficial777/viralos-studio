@@ -1,294 +1,301 @@
 {% extends "base.html" %}
 
+{% block title %}Studio · ViralOS Studio{% endblock %}
+
 {% block content %}
-<!-- Clean Greeting + Quick Stats Strip -->
-<section class="rounded-3xl glass border border-slate-800/80 p-4 sm:p-6 space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div>
-      <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
-      <p class="text-xs text-slate-400 mt-0.5">Schedule YouTube Shorts &amp; Instagram Reels independently or together in one clean studio.</p>
+<!-- Greeting + goal strip -->
+<section class="rounded-3xl glass border border-slate-800/80 p-4 sm:p-6 space-y-5">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="min-w-0">
+      <p class="text-[11px] font-bold uppercase tracking-widest text-violet-300/90">Studio</p>
+      <h1 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight mt-0.5">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
+      <p class="text-xs sm:text-sm text-slate-400 mt-1">Schedule YouTube Shorts &amp; Instagram Reels separately or together.</p>
     </div>
-    <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+
+    <!-- Integration health badges -->
+    <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold" aria-label="Integration status">
+      {% for label, ok in [('YouTube', status.youtube), ('Drive', status.drive), ('Instagram', status.instagram)] %}
       <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.youtube else 'bg-amber-400' }}"></span>
-        YouTube
+        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border transition {{ 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20' if ok else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
+        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if ok else 'bg-amber-400' }}" aria-hidden="true"></span>
+        {{ label }}<span class="sr-only">{{ ' connected' if ok else ' not connected' }}</span>
       </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.drive else 'bg-amber-400' }}"></span>
-        Drive
-      </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.instagram else 'bg-amber-400' }}"></span>
-        Instagram
-      </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700 transition">
-        ⚙ Integrations
-      </a>
+      {% endfor %}
+      <a href="{{ url_for('connections_page') }}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700 transition">⚙ Integrations</a>
     </div>
   </div>
 
-  <!-- Simple 3-Stat Bar -->
-  <div class="grid grid-cols-3 gap-2.5 sm:gap-4 pt-1">
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
+  <!-- Stats -->
+  <div class="grid grid-cols-3 gap-2.5 sm:gap-4">
+    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80 min-w-0">
       <div class="flex items-center justify-between gap-1">
-        <span class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Goal</span>
+        <span class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Today</span>
         <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300 whitespace-nowrap">0 / {{ status.daily_goal }}</span>
       </div>
-      <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5">
+      <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5" role="progressbar" aria-label="Daily goal progress" aria-valuemin="0" aria-valuemax="100" id="goalTrack">
         <div id="goalBar" class="h-full w-0 bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-all duration-500"></div>
       </div>
     </div>
-
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-      <p class="text-[11px] text-slate-400 font-medium">Published</p>
-      <div class="flex items-baseline gap-2 mt-1">
+    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80 min-w-0">
+      <p class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Published</p>
+      <div class="flex items-baseline gap-2 mt-1 flex-wrap">
         <span id="statDone" class="text-xl sm:text-2xl font-extrabold text-emerald-400">0</span>
-        <span id="statRate" class="text-[10px] text-slate-500 hidden sm:inline">100%</span>
+        <span id="statRate" class="text-[10px] text-slate-500 hidden sm:inline">100% ok</span>
       </div>
     </div>
-
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-      <p class="text-[11px] text-slate-400 font-medium">In Queue</p>
+    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80 min-w-0">
+      <p class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">In queue</p>
       <p id="statActive" class="text-xl sm:text-2xl font-extrabold text-sky-400 mt-1">0</p>
     </div>
   </div>
 </section>
 
-<!-- Clean 3-Tab Navigation -->
-<nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
-  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25">Upload &amp; Schedule</button>
-  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
-  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
-</nav>
+<!-- Tabs -->
+<div role="tablist" aria-label="Studio sections" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
+  <button role="tab" aria-selected="true" aria-controls="tab-publish" onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25">Upload &amp; Schedule</button>
+  <button role="tab" aria-selected="false" aria-controls="tab-jobs" onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
+  <button role="tab" aria-selected="false" aria-controls="tab-templates" onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
+</div>
 
-<!-- TAB 1: UPLOAD & SEPARATE YT / IG SCHEDULER -->
-<section id="tab-publish" class="tab-pane max-w-4xl space-y-5">
-  <div class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-xl shadow-black/20">
+<!-- TAB 1: UPLOAD & SCHEDULE -->
+<section id="tab-publish" role="tabpanel" aria-labelledby="nav-publish" class="tab-pane max-w-4xl space-y-5">
+  <div class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-6 shadow-xl shadow-black/20">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-base font-bold text-white">New Short / Reel</h2>
-        <p class="text-xs text-slate-400">Pick a video, customize captions, and schedule YouTube &amp; Instagram separately</p>
+        <p class="text-xs text-slate-400 mt-0.5">Pick a video, write the captions, then schedule each platform.</p>
       </div>
-      <div class="inline-flex self-start sm:self-auto rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs">
-        <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold">MP4 File</button>
-        <button type="button" id="modeApi" onclick="switchInput('api')" class="px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold">Drive / URL</button>
+      <div role="group" aria-label="Video source" class="inline-flex self-start sm:self-auto rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs">
+        <button type="button" id="modeFile" aria-pressed="true" onclick="switchInput('file')" class="px-3.5 py-2 rounded-lg bg-violet-600 text-white font-semibold">MP4 File</button>
+        <button type="button" id="modeApi" aria-pressed="false" onclick="switchInput('api')" class="px-3.5 py-2 rounded-lg text-slate-400 font-semibold hover:text-white">Drive / URL</button>
       </div>
     </div>
 
-    <div class="space-y-4">
-      <!-- Video Source: File -->
+    <!-- Step 1: video source -->
+    <div class="space-y-3">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">1 · Video</p>
+
       <div id="wrapFile">
         <label for="videoFile" id="dropZone"
-          class="flex flex-col items-center justify-center w-full py-7 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-violet-500/70 bg-slate-950/60 cursor-pointer transition text-center">
-          <span class="text-xs sm:text-sm font-bold text-violet-300">Tap to select 9:16 MP4 video</span>
-          <span id="fileMeta" class="text-[11px] text-slate-500 mt-1">Up to 512 MB · MP4 with AAC audio</span>
-          <input id="videoFile" type="file" accept="video/mp4" class="hidden" onchange="onFilePicked(this)" />
+          class="flex flex-col items-center justify-center w-full py-8 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-violet-500/70 bg-slate-950/60 cursor-pointer transition text-center">
+          <span class="text-3xl mb-2" aria-hidden="true">🎬</span>
+          <span class="text-sm font-bold text-violet-300">Tap to choose a 9:16 MP4, or drop it here</span>
+          <span id="fileMeta" class="text-[11px] text-slate-500 mt-1.5">Up to 512 MB · MP4 with AAC audio</span>
+          <input id="videoFile" type="file" accept="video/mp4,.mp4" class="sr-only" onchange="onFilePicked(this)" />
         </label>
+        <button type="button" id="clearFile" onclick="clearFile()" class="hidden mt-2 text-[11px] font-bold text-rose-300 hover:text-rose-200">✕ Remove selected file</button>
       </div>
 
-      <!-- Video Source: Drive / URL + Live Drive Picker -->
-      <div id="wrapApi" class="hidden space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="text-xs font-semibold text-slate-400">Google Drive File ID</label>
-              <button type="button" onclick="openDriveBrowser()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300">📂 Browse Drive Clips</button>
-            </div>
-            <input id="driveFileId" type="text" placeholder="1AbCdEf... or click Browse Drive"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+      <div id="wrapApi" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <div class="flex items-center justify-between mb-1.5 gap-2">
+            <label for="driveFileId" class="text-xs font-semibold text-slate-400">Google Drive file ID</label>
+            <button type="button" onclick="openDriveBrowser()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300">📂 Browse Drive</button>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-400 mb-1.5">Or Direct MP4 URL</label>
-            <input id="videoUrl" type="url" placeholder="https://.../clip.mp4"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-          </div>
+          <input id="driveFileId" type="text" placeholder="1AbCdEf… or browse Drive"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-violet-500" />
+        </div>
+        <div>
+          <label for="videoUrl" class="block text-xs font-semibold text-slate-400 mb-1.5">Or direct MP4 URL</label>
+          <input id="videoUrl" type="url" placeholder="https://…/clip.mp4"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-violet-500" />
         </div>
       </div>
+    </div>
 
-      <!-- Template Picker -->
+    <!-- Step 2: captions -->
+    <div class="space-y-3.5">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">2 · Captions</p>
+
       <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Caption Template (Optional)</label>
+        <label for="tplPicker" class="block text-xs font-semibold text-slate-400 mb-1.5">Caption template <span class="text-slate-600 font-normal">(optional)</span></label>
         <select id="tplPicker" onchange="applyTemplate()" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500">
-          <option value="">— Write custom or choose saved template —</option>
+          <option value="">— Write your own or pick a saved template —</option>
         </select>
       </div>
 
-      <!-- Title -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
-          <label class="text-xs font-semibold text-slate-400">Title (YouTube Shorts)</label>
-          <span id="ytCount" class="text-[11px] text-slate-500">0 / 100</span>
+          <label for="ytTitle" class="text-xs font-semibold text-slate-400">Title <span class="text-slate-600 font-normal">(YouTube Shorts)</span></label>
+          <span id="ytCount" class="text-[11px] text-slate-500 tabular-nums">0 / 100</span>
         </div>
-        <input id="ytTitle" type="text" required maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 Moment! 🔥 #shorts"
-          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+        <input id="ytTitle" type="text" maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 moment! 🔥 #shorts"
+          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-violet-500" />
       </div>
 
-      <!-- Captions + 1-Tap Hashtag Chips -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
-          <label class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube Description</label>
-          <textarea id="ytDesc" rows="3" placeholder="Short description &amp; hashtags..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+          <label for="ytDesc" class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube description</label>
+          <textarea id="ytDesc" rows="4" placeholder="Short description &amp; hashtags…"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-violet-500"></textarea>
         </div>
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="text-xs font-semibold text-slate-400">Instagram Reels Caption</label>
-            <span id="igCount" class="text-[11px] text-slate-500">0 / 2200</span>
+            <label for="igCaption" class="text-xs font-semibold text-slate-400">Instagram Reels caption</label>
+            <span id="igCount" class="text-[11px] text-slate-500 tabular-nums">0 / 2200</span>
           </div>
-          <textarea id="igCaption" rows="3" maxlength="2200" oninput="updateCounts()" placeholder="Hook + hashtags for Reels..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+          <textarea id="igCaption" rows="4" maxlength="2200" oninput="updateCounts()" placeholder="Hook + hashtags for Reels…"
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-violet-500"></textarea>
         </div>
       </div>
 
-      <!-- 1-Tap Viral Hashtag Chips -->
       <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span class="text-slate-500 font-semibold mr-1">Quick Tags:</span>
+        <span class="text-slate-500 font-semibold mr-1">Quick tags:</span>
         <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-violet-300 border border-slate-800 transition">+ #shorts #gta6</button>
         <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-fuchsia-300 border border-slate-800 transition">+ #reels #indiangaming</button>
         <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 transition">+ #funny #viral</button>
       </div>
+    </div>
 
-      <!-- SEPARATE MANUAL SCHEDULE CONTROLS FOR YOUTUBE & INSTAGRAM -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-        <!-- YouTube Manual Schedule Card -->
+    <!-- Step 3: schedule -->
+    <div class="space-y-3.5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">3 · Schedule</p>
+        <p class="text-[11px] text-slate-500">Times use your timezone: <span id="tzName" class="text-slate-400 font-semibold"></span></p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- YouTube -->
         <div class="p-4 rounded-2xl bg-slate-950/80 border border-rose-500/25 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-rose-500/20 text-rose-300 font-extrabold text-[10px] flex items-center justify-center">YT</span>
-              <span class="text-xs font-bold text-white">YouTube Shorts Schedule</span>
+              <span class="w-7 h-7 rounded-lg bg-rose-500/20 text-rose-300 font-extrabold text-[10px] flex items-center justify-center" aria-hidden="true">YT</span>
+              <span class="text-xs font-bold text-white">YouTube Shorts</span>
             </div>
-            <select id="privacy" class="px-2.5 py-1 text-[11px] rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+            <label class="sr-only" for="privacy">Privacy</label>
+            <select id="privacy" class="px-2.5 py-1.5 text-[11px] rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
               <option value="public">Public</option>
               <option value="unlisted">Unlisted</option>
               <option value="private">Private</option>
             </select>
           </div>
-
-          <input id="ytSchedTime" type="datetime-local" title="Leave blank to upload YouTube immediately"
+          <input id="ytSchedTime" type="datetime-local" aria-label="YouTube publish time" title="Leave blank to upload immediately"
             class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
-
-          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
+          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold" role="group" aria-label="YouTube time presets">
             <button type="button" onclick="setPreset('ytSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
+            <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 hr</button>
             <button type="button" onclick="setPreset('ytSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tomorrow 9 AM</button>
           </div>
-
-          <button type="button" onclick="submitPlatform('youtube')"
-            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-rose-600 to-red-600 text-white">
-            Schedule / Publish YouTube Only
+          <button type="button" onclick="submitPlatform('youtube')" class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-rose-600 to-red-600 text-white">
+            Schedule / publish YouTube only
           </button>
         </div>
 
-        <!-- Instagram Manual Schedule Card -->
+        <!-- Instagram -->
         <div class="p-4 rounded-2xl bg-slate-950/80 border border-fuchsia-500/25 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-fuchsia-500/20 text-fuchsia-300 font-extrabold text-[10px] flex items-center justify-center">IG</span>
-              <span class="text-xs font-bold text-white">Instagram Reels Schedule</span>
+              <span class="w-7 h-7 rounded-lg bg-fuchsia-500/20 text-fuchsia-300 font-extrabold text-[10px] flex items-center justify-center" aria-hidden="true">IG</span>
+              <span class="text-xs font-bold text-white">Instagram Reels</span>
             </div>
             <span class="text-[10px] font-semibold text-fuchsia-300/80">Reels + Feed</span>
           </div>
-
-          <input id="igSchedTime" type="datetime-local" title="Leave blank to upload Instagram immediately"
+          <input id="igSchedTime" type="datetime-local" aria-label="Instagram publish time" title="Leave blank to upload immediately"
             class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
-
-          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
+          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold" role="group" aria-label="Instagram time presets">
             <button type="button" onclick="setPreset('igSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
+            <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 hr</button>
             <button type="button" onclick="setPreset('igSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tomorrow 9 AM</button>
           </div>
-
-          <button type="button" onclick="submitPlatform('instagram')"
-            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white">
-            Schedule / Publish Instagram Only
+          <button type="button" onclick="submitPlatform('instagram')" class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white">
+            Schedule / publish Instagram only
           </button>
         </div>
       </div>
 
-      <!-- Publish / Schedule Both Button -->
-      <button type="button" onclick="submitPlatform('both')"
-        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
-        Schedule / Publish Both (YouTube + Instagram)
+      <button type="button" onclick="submitPlatform('both')" class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
+        Schedule / publish both (YouTube + Instagram)
       </button>
     </div>
   </div>
 
-  <!-- Slim Quick Utilities Strip -->
+  <!-- Utilities -->
   <div class="flex flex-wrap items-center gap-2.5">
-    <button onclick="syncDrive()" class="btn-soft bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition">Sync Google Drive Now</button>
-    <button onclick="openDriveBrowser()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">📂 Browse Drive Folder</button>
-    <button onclick="sendDigest()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Email Daily Digest</button>
+    <button onclick="syncDrive()" class="btn-soft bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition">↻ Sync Google Drive</button>
+    <button onclick="openDriveBrowser()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">📂 Browse Drive folder</button>
+    <button onclick="sendDigest()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">✉ Email daily digest</button>
     <button onclick="testEmail()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Test MailSetu</button>
   </div>
 </section>
 
 <!-- TAB 2: QUEUE & HISTORY -->
-<section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto min-w-0">
-      <h2 class="text-base font-bold text-white shrink-0">Upload Queue &amp; History</h2>
-      <input id="jobSearch" oninput="filterJobsUI()" placeholder="Search clips..."
-        class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+<section id="tab-jobs" role="tabpanel" aria-labelledby="nav-jobs" class="tab-pane hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4 min-w-0">
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-base font-bold text-white">Queue &amp; history</h2>
+        <button onclick="refreshAll()" class="sm:hidden px-3 py-2 text-xs rounded-xl bg-violet-600/20 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
+      </div>
+      <div class="relative w-full sm:w-56">
+        <label for="jobSearch" class="sr-only">Search clips</label>
+        <input id="jobSearch" type="search" oninput="filterJobsUI()" placeholder="Search clips…"
+          class="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </div>
     </div>
-    <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
-      <button onclick="loadJobs('all')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
-      <button onclick="loadJobs('pending_approval')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold">Needs Approval</button>
-      <button onclick="loadJobs('scheduled')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
-      <button onclick="loadJobs('running')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
-      <button onclick="loadJobs('done')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
-      <button onclick="loadJobs('failed')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
-      <button onclick="retryAllFailed()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry Failed</button>
-      <button onclick="refreshAll()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
+
+    <!-- Status filter chips (the active chip now stays selected across auto-refresh) -->
+    <div id="filterChips" role="group" aria-label="Filter by status" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
+      <button data-filter="all" onclick="setFilter('all')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">All</button>
+      <button data-filter="pending_approval" onclick="setFilter('pending_approval')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">Needs approval</button>
+      <button data-filter="scheduled" onclick="setFilter('scheduled')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">Scheduled</button>
+      <button data-filter="running" onclick="setFilter('running')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">Running</button>
+      <button data-filter="done" onclick="setFilter('done')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">Done</button>
+      <button data-filter="failed" onclick="setFilter('failed')" class="chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold">Failed</button>
+      <span class="flex-1"></span>
+      <button onclick="retryAllFailed()" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry failed</button>
+      <button onclick="refreshAll()" class="hidden sm:inline-flex shrink-0 px-3.5 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
     </div>
   </div>
-  <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-    <div class="col-span-full py-10 text-center text-slate-500">Loading your clips...</div>
+
+  <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" aria-live="polite">
+    <div class="col-span-full py-12 text-center text-slate-500">Loading your clips…</div>
   </div>
 </section>
 
-<!-- TAB 3: TEMPLATES & COLLAPSIBLE DEVELOPER API -->
-<section id="tab-templates" class="tab-pane hidden space-y-5">
+<!-- TAB 3: TEMPLATES & DEVELOPER API -->
+<section id="tab-templates" role="tabpanel" aria-labelledby="nav-templates" class="tab-pane hidden space-y-5">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
     <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-3xl glass border border-slate-800/90 p-5 space-y-3 h-fit">
-      <h2 class="text-sm font-bold text-white">New Caption Template</h2>
-      <input id="tName" required placeholder="Template Name (e.g. GTA 6 Funny)" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <input id="tCreator" placeholder="Creator Name" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <input id="tPrefix" placeholder="YouTube Title Prefix" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <textarea id="tDesc" rows="2" placeholder="Default YouTube Description" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none"></textarea>
-      <textarea id="tIg" rows="2" placeholder="Default Instagram Caption" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none"></textarea>
-      <input id="tTags" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <button type="submit" class="w-full py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white">Save Template</button>
+      <div>
+        <h2 class="text-sm font-bold text-white">New caption template</h2>
+        <p class="text-[11px] text-slate-500 mt-0.5">Reuse titles, captions and hashtags in one tap.</p>
+      </div>
+      <label class="sr-only" for="tName">Template name</label>
+      <input id="tName" required maxlength="60" placeholder="Template name (e.g. GTA 6 funny)" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none" />
+      <input id="tCreator" maxlength="60" placeholder="Creator name" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none" />
+      <input id="tPrefix" maxlength="100" placeholder="YouTube title prefix" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none" />
+      <textarea id="tDesc" rows="2" placeholder="Default YouTube description" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none"></textarea>
+      <textarea id="tIg" rows="2" placeholder="Default Instagram caption" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none"></textarea>
+      <input id="tTags" maxlength="300" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-violet-500 focus:outline-none" />
+      <button type="submit" class="btn-soft w-full text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white">Save template</button>
     </form>
 
-    <div class="lg:col-span-3 rounded-3xl glass border border-slate-800/90 p-5 space-y-4">
+    <div class="lg:col-span-3 rounded-3xl glass border border-slate-800/90 p-5 space-y-4 min-w-0">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h2 class="text-sm font-bold text-white">Saved Templates</h2>
-        <input id="tplSearch" oninput="renderTemplates()" placeholder="Search templates..."
-          class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        <h2 class="text-sm font-bold text-white">Saved templates</h2>
+        <input id="tplSearch" type="search" oninput="renderTemplates()" placeholder="Search templates…"
+          class="w-full sm:w-52 px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
       </div>
       <div id="templatesList" class="grid grid-cols-1 gap-3 text-xs"></div>
     </div>
   </div>
 
   <details class="rounded-3xl glass border border-slate-800/90 p-5 group">
-    <summary class="cursor-pointer list-none flex items-center justify-between text-sm font-bold text-white">
-      <span>Developer API &amp; Activity Logs</span>
+    <summary class="cursor-pointer list-none flex items-center justify-between gap-3 text-sm font-bold text-white">
+      <span>Developer API &amp; activity log</span>
       <span class="text-xs font-semibold text-violet-300 group-open:hidden">Show ▾</span>
       <span class="text-xs font-semibold text-slate-400 hidden group-open:inline">Hide ▴</span>
     </summary>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4 pt-4 border-t border-slate-800/80">
       <div class="space-y-3 min-w-0">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-xs font-bold text-slate-200">Your Secret API Trigger (cURL)</h3>
-          <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white shrink-0">Copy cURL</button>
+          <h3 class="text-xs font-bold text-slate-200">Secret API trigger (cURL)</h3>
+          <button onclick="copyCurl()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white shrink-0">Copy</button>
         </div>
-        <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-violet-300 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
+        <p class="text-[11px] text-slate-500">Keep your API secret private — anyone with it can queue uploads.</p>
+        <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-violet-300 overflow-x-auto text-[11px] whitespace-pre">curl -X POST "{{ status.public_base_url }}/api/trigger" \
   -H "Content-Type: application/json" \
   -H "X-API-Secret: {{ user.api_secret }}" \
   -d '{
@@ -298,44 +305,45 @@
     "platforms": ["youtube", "instagram"]
   }'</pre>
       </div>
-      <div class="space-y-3">
+      <div class="space-y-3 min-w-0">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold text-slate-200">Recent Activity Logs</h3>
-          <button onclick="loadLogs()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button>
+          <h3 class="text-xs font-bold text-slate-200">Recent activity</h3>
+          <button onclick="loadLogs()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button>
         </div>
-        <div id="logsList" class="space-y-1.5 max-h-60 overflow-y-auto font-mono text-[11px]"></div>
+        <div id="logsList" class="space-y-1.5 max-h-64 overflow-y-auto font-mono text-[11px]"></div>
       </div>
     </div>
   </details>
 </section>
 
-<!-- LIVE GOOGLE DRIVE CLIP BROWSER MODAL -->
-<div id="driveModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+<!-- DRIVE CLIP BROWSER MODAL -->
+<div id="driveModal" class="modal fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="driveModalTitle" onclick="if (event.target === this) closeDriveBrowser()">
   <div class="w-full max-w-lg rounded-3xl bg-slate-950 border border-slate-800 p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
-    <div class="flex items-center justify-between gap-2">
-      <div>
-        <h3 class="text-sm font-bold text-white">Select Clip from Google Drive</h3>
-        <p class="text-[11px] text-slate-400">Auto-fills File ID, title &amp; caption from matching JSON</p>
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 id="driveModalTitle" class="text-sm font-bold text-white">Pick a clip from Google Drive</h3>
+        <p class="text-[11px] text-slate-400 mt-0.5">“Fill” loads the title &amp; captions from the matching JSON. “Post YT” publishes now.</p>
       </div>
-      <button onclick="closeDriveBrowser()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
+      <button onclick="closeDriveBrowser()" aria-label="Close" class="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
     </div>
     <div id="driveFilesList" class="space-y-2 overflow-y-auto text-xs flex-1 pr-1">
-      <p class="text-center py-8 text-slate-500">Loading Drive folder...</p>
+      <p class="text-center py-8 text-slate-500">Loading Drive folder…</p>
     </div>
   </div>
 </div>
 
-<!-- RESCHEDULE JOB MODAL -->
-<div id="reschedModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+<!-- RESCHEDULE MODAL -->
+<div id="reschedModal" class="modal fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reschedTitle" onclick="if (event.target === this) closeResched()">
   <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-slate-800 p-5 space-y-4 shadow-2xl">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-bold text-white">Reschedule Clip</h3>
-      <button onclick="closeResched()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
+      <h3 id="reschedTitle" class="text-sm font-bold text-white">Reschedule clip</h3>
+      <button onclick="closeResched()" aria-label="Close" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
     </div>
+    <label class="sr-only" for="reschedInput">New date and time</label>
     <input id="reschedInput" type="datetime-local" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900 border border-slate-700 text-white" />
     <div class="flex justify-end gap-2">
-      <button onclick="closeResched()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300">Cancel</button>
-      <button onclick="confirmResched()" class="px-4 py-2 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save New Time</button>
+      <button onclick="closeResched()" class="px-4 py-2.5 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+      <button onclick="confirmResched()" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save new time</button>
     </div>
   </div>
 </div>
@@ -343,31 +351,37 @@
 
 {% block scripts %}
 <script>
+  const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+  const BASE_URL = {{ status.public_base_url|tojson }};
+  const hdrs = () => ({ 'X-API-Secret': USER_API_SECRET });
+
   let inputMode = 'file';
   let cachedTemplates = [];
+  let cachedJobs = [];
+  let cachedDriveFiles = [];
+  let currentFilter = 'all';
   let reschedJobId = null;
-  const USER_API_SECRET = {{ user.api_secret|tojson }};
-  function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
-  setTimeout(() => { refreshAll(); if (new URLSearchParams(location.search).get('tab') === 'jobs') openTab('jobs'); }, 100);
-  setInterval(() => { if (!document.getElementById('tab-jobs').classList.contains('hidden')) refreshAll(); }, 10000);
+  let isSubmittingClip = false;
 
-  function toast(msg, ok = true) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
-      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
-    t.classList.remove('hidden');
-    setTimeout(() => t.classList.add('hidden'), 4500);
+  // ---------- Small helpers ----------
+  // Fetch JSON safely: a gateway timeout returns HTML, which would otherwise throw in r.json().
+  async function api(url, opts = {}) {
+    const r = await fetch(url, { ...opts, headers: { ...hdrs(), ...(opts.headers || {}) } });
+    let data = {};
+    try { data = await r.json(); } catch (e) { data = { error: `Server error (${r.status}). Please try again.` }; }
+    return { ok: r.ok, status: r.status, data };
   }
 
-  function onFilePicked(input) {
-    const f = input.files[0];
-    document.getElementById('fileMeta').textContent = f ? `${f.name} (${(f.size / (1024*1024)).toFixed(1)} MB)` : 'Up to 512 MB · MP4 with AAC audio';
-  }
+  function errorText(data, fallback) { return (data && data.error) || fallback; }
 
   function updateCounts() {
-    document.getElementById('ytCount').textContent = `${document.getElementById('ytTitle').value.length} / 100`;
-    document.getElementById('igCount').textContent = `${document.getElementById('igCaption').value.length} / 2200`;
+    const t = document.getElementById('ytTitle').value.length;
+    const g = document.getElementById('igCaption').value.length;
+    const ytEl = document.getElementById('ytCount');
+    ytEl.textContent = `${t} / 100`;
+    ytEl.classList.toggle('text-amber-300', t > 90);
+    document.getElementById('igCount').textContent = `${g} / 2200`;
   }
 
   function appendTags(tags) {
@@ -376,7 +390,7 @@
     if (!d.value.includes(tags)) d.value = (d.value.trim() + ' ' + tags).trim();
     if (!ig.value.includes(tags)) ig.value = (ig.value.trim() + ' ' + tags).trim();
     updateCounts();
-    toast('Added hashtags!');
+    toast('Hashtags added');
   }
 
   function toLocalInputValue(date) {
@@ -386,7 +400,7 @@
 
   function setPreset(elId, preset) {
     const el = document.getElementById(elId);
-    if (preset === 'now') { el.value = ''; toast('Set to upload immediately'); return; }
+    if (preset === 'now') { el.value = ''; toast('Will publish immediately'); return; }
     const d = new Date();
     if (preset === '1h') d.setHours(d.getHours() + 1);
     else if (preset === '7pm') { d.setHours(19, 0, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); }
@@ -394,136 +408,213 @@
     el.value = toLocalInputValue(d);
   }
 
+  function setMinSchedule() {
+    const min = toLocalInputValue(new Date());
+    ['ytSchedTime', 'igSchedTime', 'reschedInput'].forEach(id => document.getElementById(id).min = min);
+  }
+
+  // ---------- Tabs ----------
   function openTab(name) {
     document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
     document.getElementById('tab-' + name).classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
-    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25';
-    if (name === 'jobs') loadJobs('all');
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800';
+      b.setAttribute('aria-selected', 'false');
+    });
+    const active = document.getElementById('nav-' + name);
+    active.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25';
+    active.setAttribute('aria-selected', 'true');
+    if (name === 'jobs') loadJobs();
     if (name === 'templates') loadLogs();
   }
 
+  // ---------- Video source ----------
   function switchInput(m) {
     inputMode = m;
     document.getElementById('wrapFile').classList.toggle('hidden', m !== 'file');
     document.getElementById('wrapApi').classList.toggle('hidden', m !== 'api');
-    document.getElementById('modeFile').className = m === 'file' ? 'px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
-    document.getElementById('modeApi').className = m === 'api' ? 'px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
+    ['file', 'api'].forEach(k => {
+      const btn = document.getElementById(k === 'file' ? 'modeFile' : 'modeApi');
+      const on = k === m;
+      btn.className = on ? 'px-3.5 py-2 rounded-lg bg-violet-600 text-white font-semibold' : 'px-3.5 py-2 rounded-lg text-slate-400 font-semibold hover:text-white';
+      btn.setAttribute('aria-pressed', String(on));
+    });
   }
 
+  function setSelectedFile(file) {
+    const meta = document.getElementById('fileMeta');
+    const isMp4 = file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4');
+    if (!isMp4) { toast('Please choose an MP4 video.', false); return false; }
+    if (file.size > MAX_UPLOAD_BYTES) { toast('That file is over the 512 MB limit.', false); return false; }
+    meta.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+    meta.classList.remove('text-slate-500');
+    meta.classList.add('text-emerald-300');
+    document.getElementById('clearFile').classList.remove('hidden');
+    return true;
+  }
+
+  function onFilePicked(input) {
+    const f = input.files[0];
+    if (!f) return clearFile();
+    if (!setSelectedFile(f)) { clearFile(); }
+  }
+
+  function clearFile() {
+    const input = document.getElementById('videoFile');
+    input.value = '';
+    const meta = document.getElementById('fileMeta');
+    meta.textContent = 'Up to 512 MB · MP4 with AAC audio';
+    meta.classList.add('text-slate-500');
+    meta.classList.remove('text-emerald-300');
+    document.getElementById('clearFile').classList.add('hidden');
+  }
+
+  // Drag & drop onto the drop zone
+  (function setupDropZone() {
+    const dz = document.getElementById('dropZone');
+    const input = document.getElementById('videoFile');
+    const on = e => { e.preventDefault(); dz.classList.add('border-violet-500', 'bg-violet-500/5'); };
+    const off = e => { e.preventDefault(); dz.classList.remove('border-violet-500', 'bg-violet-500/5'); };
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, on));
+    ['dragleave', 'dragend'].forEach(ev => dz.addEventListener(ev, off));
+    dz.addEventListener('drop', e => {
+      off(e);
+      const f = e.dataTransfer.files[0];
+      if (!f) return;
+      if (!setSelectedFile(f)) return;
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      input.files = dt.files;
+    });
+  })();
+
+  // Time zone label, so scheduled times are unambiguous
+  try {
+    document.getElementById('tzName').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+  } catch (e) {}
+
+  // ---------- Drive browser ----------
   async function openDriveBrowser() {
-    document.getElementById('driveModal').classList.remove('hidden');
+    const modal = document.getElementById('driveModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
     const box = document.getElementById('driveFilesList');
-    box.innerHTML = '<p class="text-center py-8 text-slate-500">Loading your Google Drive folder...</p>';
-    const r = await fetch('/api/drive/files', { headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) {
-      box.innerHTML = `<p class="text-center py-6 text-rose-400">${d.error || 'Could not load Drive files'}</p>`;
-      return;
+    box.innerHTML = '<p class="text-center py-8 text-slate-500">Loading your Google Drive folder…</p>';
+    try {
+      const { ok, data } = await api('/api/drive/files');
+      if (!ok) { box.innerHTML = `<p class="text-center py-6 text-rose-400">${esc(errorText(data, 'Could not load Drive files'))}</p>`; return; }
+      cachedDriveFiles = data.files || [];
+      if (!cachedDriveFiles.length) { box.innerHTML = '<p class="text-center py-8 text-slate-500">No MP4 clips found in your Drive folder.</p>'; return; }
+      box.innerHTML = cachedDriveFiles.map((f, i) => `
+        <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-bold text-white truncate" title="${esc(f.name)}">${esc(f.name)}</p>
+            <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${f.already_uploaded ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-300'}">${f.already_uploaded ? 'Already synced' : 'New clip'}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="pickDriveClip(${i})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Fill</button>
+            <button onclick="instantPostDriveClip(${i}, this)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post YT</button>
+          </div>
+        </div>`).join('');
+    } catch (e) {
+      box.innerHTML = '<p class="text-center py-6 text-rose-400">Network error while loading Drive. Check your connection and try again.</p>';
     }
-    if (!d.files.length) {
-      box.innerHTML = '<p class="text-center py-8 text-slate-500">No MP4 clips found in your Drive folder.</p>';
-      return;
-    }
-    box.innerHTML = d.files.map(f => `
-      <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="font-bold text-white truncate">${f.name}</p>
-          <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${f.already_uploaded ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-300'}">${f.already_uploaded ? 'Already Synced' : 'New Clip'}</span>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick='pickDriveClip(${JSON.stringify(f)})' class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Fill</button>
-          <button onclick='instantPostDriveClip(${JSON.stringify(f)}, this)' class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post YT</button>
-        </div>
-      </div>`).join('');
   }
 
-  function closeDriveBrowser() { document.getElementById('driveModal').classList.add('hidden'); }
+  function closeDriveBrowser() {
+    const modal = document.getElementById('driveModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
 
-  async function pickDriveClip(f) {
+  async function pickDriveClip(i) {
+    const f = cachedDriveFiles[i];
+    if (!f) return;
     switchInput('api');
     document.getElementById('driveFileId').value = f.id;
     document.getElementById('ytTitle').value = f.title_guess;
     closeDriveBrowser();
     if (f.json_id) {
-      const r = await fetch(`/api/drive/meta/${f.json_id}`, { headers: hdrs() });
-      if (r.ok) {
-        const meta = await r.json();
-        if (meta.yt_title) document.getElementById('ytTitle').value = meta.yt_title;
-        if (meta.yt_description) document.getElementById('ytDesc').value = meta.yt_description;
-        if (meta.ig_caption) document.getElementById('igCaption').value = meta.ig_caption;
+      const { ok, data } = await api(`/api/drive/meta/${encodeURIComponent(f.json_id)}`);
+      if (ok) {
+        if (data.yt_title) document.getElementById('ytTitle').value = data.yt_title;
+        if (data.yt_description) document.getElementById('ytDesc').value = data.yt_description;
+        if (data.ig_caption) document.getElementById('igCaption').value = data.ig_caption;
       }
     }
     updateCounts();
-    toast(`Loaded Drive clip: ${f.name}`);
+    toast(`Loaded “${f.name}”`);
   }
 
+  // ---------- Publishing ----------
   async function dispatchSingle(platforms, schedVal) {
     const title = document.getElementById('ytTitle').value.trim();
-    if (!title) { toast('Enter a clip title first.', false); return null; }
+    if (!title) { toast('Enter a title first.', false); document.getElementById('ytTitle').focus(); return null; }
     const schedIso = schedVal ? new Date(schedVal).toISOString() : '';
+    if (schedVal && new Date(schedVal) < new Date(Date.now() - 60000)) { toast('That time is in the past. Pick a future time.', false); return null; }
 
-    let r;
+    const desc = document.getElementById('ytDesc').value;
+    const ig = document.getElementById('igCaption').value;
+    const privacy = document.getElementById('privacy').value;
+    let res;
     if (inputMode === 'file') {
       const file = document.getElementById('videoFile').files[0];
       if (!file) { toast('Choose an MP4 file first.', false); return null; }
       const fd = new FormData();
       fd.append('file', file);
       fd.append('yt_title', title);
-      fd.append('yt_description', document.getElementById('ytDesc').value);
-      fd.append('ig_caption', document.getElementById('igCaption').value);
+      fd.append('yt_description', desc);
+      fd.append('ig_caption', ig);
       fd.append('platforms', platforms.join(','));
-      fd.append('privacy', document.getElementById('privacy').value);
+      fd.append('privacy', privacy);
       if (schedIso) fd.append('scheduled_for_iso', schedIso);
-      r = await fetch('/api/upload-file', { method: 'POST', headers: hdrs(), body: fd });
+      res = await api('/api/upload-file', { method: 'POST', body: fd });
     } else {
       const dfid = document.getElementById('driveFileId').value.trim();
       const vurl = document.getElementById('videoUrl').value.trim();
-      if (!dfid && !vurl) { toast('Enter a Drive File ID or MP4 URL first.', false); return null; }
-      r = await fetch('/api/trigger', {
-        method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+      if (!dfid && !vurl) { toast('Enter a Drive file ID or MP4 URL first.', false); return null; }
+      res = await api('/api/trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           drive_file_id: dfid || null,
           video_url: vurl || null,
           yt_title: title,
-          yt_description: document.getElementById('ytDesc').value,
-          ig_caption: document.getElementById('igCaption').value,
+          yt_description: desc,
+          ig_caption: ig,
           platforms,
-          privacy: document.getElementById('privacy').value,
+          privacy,
           scheduled_for_iso: schedIso || null,
-        })
+        }),
       });
     }
-    const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Upload failed', false); return null; }
-    return d;
+    if (!res.ok) { toast(errorText(res.data, 'Upload failed'), false); return null; }
+    return res.data;
   }
-
-  let isSubmittingClip = false;
 
   async function submitPlatform(mode) {
     if (isSubmittingClip) return;
     isSubmittingClip = true;
     const btns = document.querySelectorAll('#tab-publish button');
     btns.forEach(b => b.disabled = true);
+    if (mode === 'youtube' || mode === 'instagram') toast(`Submitting ${mode === 'youtube' ? 'YouTube' : 'Instagram'}…`);
     try {
       const ytSched = document.getElementById('ytSchedTime').value;
       const igSched = document.getElementById('igSchedTime').value;
+      const label = s => s === 'pending_approval' ? 'Queued for your approval (email sent)!' : s;
       if (mode === 'youtube') {
         const d = await dispatchSingle(['youtube'], ytSched);
-        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube clip ${d.status}!`); refreshAll(); }
+        if (d) { toast(d.status === 'pending_approval' ? label(d.status) : `YouTube clip ${d.status}!`); refreshAll(); }
       } else if (mode === 'instagram') {
         const d = await dispatchSingle(['instagram'], igSched);
-        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `Instagram clip ${d.status}!`); refreshAll(); }
+        if (d) { toast(d.status === 'pending_approval' ? label(d.status) : `Instagram clip ${d.status}!`); refreshAll(); }
+      } else if (ytSched === igSched) {
+        const d = await dispatchSingle(['youtube', 'instagram'], ytSched);
+        if (d) { toast(d.status === 'pending_approval' ? label(d.status) : `YouTube + Instagram ${d.status}!`); refreshAll(); }
       } else {
-        if (ytSched === igSched) {
-          const d = await dispatchSingle(['youtube', 'instagram'], ytSched);
-          if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube + Instagram ${d.status}!`); refreshAll(); }
-        } else {
-          const d1 = await dispatchSingle(['youtube'], ytSched);
-          const d2 = await dispatchSingle(['instagram'], igSched);
-          if (d1 && d2) { toast('Scheduled YouTube & Instagram separately!'); refreshAll(); }
-        }
+        const d1 = await dispatchSingle(['youtube'], ytSched);
+        const d2 = d1 ? await dispatchSingle(['instagram'], igSched) : null;
+        if (d1 && d2) { toast('Scheduled YouTube and Instagram separately!'); refreshAll(); }
       }
     } finally {
       isSubmittingClip = false;
@@ -531,54 +622,44 @@
     }
   }
 
-  async function approveJob(id, btn) {
-    const plats = [];
-    if (document.getElementById(`app-yt-${id}`)?.checked) plats.push('youtube');
-    if (document.getElementById(`app-ig-${id}`)?.checked) plats.push('instagram');
-    if (!plats.length) return toast('Check at least YouTube or Instagram first.', false);
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
-    toast(`Approved! Posting to ${plats.join(' + ')}...`);
-    try {
-      const r = await fetch(`/api/jobs/${id}/approve`, {
-        method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platforms: plats })
-      });
-      const d = await r.json();
-      if (!r.ok) toast(d.error || 'Upload failed after approval', false);
-      else toast('Approved clip published live!');
-    } finally {
-      refreshAll();
-    }
-  }
-
-  async function refreshAll() {
-    const ok = await loadStats();
-    if (ok) {
-      await Promise.all([loadJobs('all'), loadTemplates(), loadLogs()]);
-    }
-  }
-
+  // ---------- Stats & refresh ----------
   async function loadStats() {
-    const r = await fetch('/api/stats', { headers: hdrs() });
-    if (!r.ok) return false;
-    const s = await r.json();
+    const { ok, data: s } = await api('/api/stats');
+    if (!ok) return false;
     document.getElementById('statToday').textContent = `${s.today_done} / ${s.daily_goal}`;
     const pct = Math.min(100, Math.round((s.today_done / Math.max(1, s.daily_goal)) * 100));
     document.getElementById('goalBar').style.width = `${pct}%`;
+    document.getElementById('goalTrack').setAttribute('aria-valuenow', String(pct));
     document.getElementById('statDone').textContent = s.done;
     document.getElementById('statActive').textContent = s.active;
     document.getElementById('statRate').textContent = `${s.success_rate}% ok`;
     return true;
   }
 
+  async function refreshAll() {
+    const ok = await loadStats();
+    if (!ok) return;
+    const jobsVisible = !document.getElementById('tab-jobs').classList.contains('hidden');
+    await Promise.all([jobsVisible ? loadJobs() : Promise.resolve(), loadTemplates()]);
+  }
+
+  // Light poll: stats always (when tab is visible), jobs only while the Queue tab is open.
+  setInterval(() => {
+    if (document.hidden) return;
+    loadStats();
+    if (!document.getElementById('tab-jobs').classList.contains('hidden')) loadJobs();
+  }, 10000);
+
+  // ---------- Templates ----------
   async function loadTemplates() {
-    const r = await fetch('/api/templates', { headers: hdrs() });
-    if (!r.ok) return;
-    const d = await r.json();
-    cachedTemplates = d.templates || [];
+    const { ok, data } = await api('/api/templates');
+    if (!ok) return;
+    cachedTemplates = data.templates || [];
     const picker = document.getElementById('tplPicker');
-    picker.innerHTML = '<option value="">— Write custom or choose saved template —</option>' +
-      cachedTemplates.map(t => `<option value="${t.id}">${t.name} (${t.creator})</option>`).join('');
+    const keep = picker.value;
+    picker.innerHTML = '<option value="">— Write your own or pick a saved template —</option>' +
+      cachedTemplates.map(t => `<option value="${Number(t.id)}">${esc(t.name)} (${esc(t.creator)})</option>`).join('');
+    if (keep && cachedTemplates.some(t => String(t.id) === keep)) picker.value = keep;
     renderTemplates();
   }
 
@@ -587,19 +668,19 @@
     const list = cachedTemplates.filter(t => !q || `${t.name} ${t.creator} ${t.hashtags}`.toLowerCase().includes(q));
     document.getElementById('templatesList').innerHTML = list.length ? list.map(t => `
       <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 hover:border-violet-500/40 transition flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div class="space-y-1 min-w-0">
+        <div class="space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-white">${t.name}</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">${t.creator}</span>
+            <span class="font-bold text-white break-words">${esc(t.name)}</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">${esc(t.creator)}</span>
           </div>
-          <p class="text-slate-400 break-words">${t.ig_caption}</p>
-          <p class="text-fuchsia-300/80 font-medium break-words">${t.hashtags}</p>
+          <p class="text-slate-400 break-words line-clamp-2">${esc(t.ig_caption)}</p>
+          <p class="text-fuchsia-300/80 font-medium break-words">${esc(t.hashtags)}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold">Use</button>
-          <button onclick="delTemplate(${t.id})" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold">Delete</button>
+          <button onclick="useTemplateNow(${Number(t.id)})" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold">Use</button>
+          <button onclick="delTemplate(${Number(t.id)})" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold">Delete</button>
         </div>
-      </div>`).join('') : '<p class="text-center py-8 text-slate-500">No templates yet.</p>';
+      </div>`).join('') : '<p class="text-center py-10 text-slate-500">No templates match. Create one on the left.</p>';
   }
 
   function useTemplateNow(id) {
@@ -610,19 +691,20 @@
 
   function applyTemplate() {
     const id = Number(document.getElementById('tplPicker').value);
-    const t = cachedTemplates.find(x => x.id === id);
+    const t = cachedTemplates.find(x => Number(x.id) === id);
     if (!t) return;
-    document.getElementById('ytTitle').value = t.yt_title_prefix;
-    document.getElementById('ytDesc').value = `${t.yt_description}\n\n${t.hashtags}`;
-    document.getElementById('igCaption').value = `${t.ig_caption}\n\n${t.hashtags}`;
+    document.getElementById('ytTitle').value = t.yt_title_prefix || '';
+    document.getElementById('ytDesc').value = `${t.yt_description || ''}\n\n${t.hashtags || ''}`.trim();
+    document.getElementById('igCaption').value = `${t.ig_caption || ''}\n\n${t.hashtags || ''}`.trim();
     updateCounts();
-    toast(`Applied template: ${t.name}`);
+    toast(`Applied “${t.name}”`);
   }
 
   async function addTemplate(e) {
     e.preventDefault();
-    const r = await fetch('/api/templates', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+    const { ok, data } = await api('/api/templates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: document.getElementById('tName').value,
         creator: document.getElementById('tCreator').value,
@@ -630,45 +712,66 @@
         yt_description: document.getElementById('tDesc').value,
         ig_caption: document.getElementById('tIg').value,
         hashtags: document.getElementById('tTags').value,
-      })
+      }),
     });
-    if (!r.ok) return toast('Failed to save template', false);
-    toast('Template saved!');
+    if (!ok) return toast(errorText(data, 'Failed to save template'), false);
+    toast('Template saved');
     e.target.reset();
     loadTemplates();
   }
 
   async function delTemplate(id) {
-    await fetch(`/api/templates/${id}`, { method: 'DELETE', headers: hdrs() });
+    if (!confirm('Delete this template?')) return;
+    await api(`/api/templates/${Number(id)}`, { method: 'DELETE' });
+    toast('Template deleted');
     loadTemplates();
   }
 
-  let cachedJobs = [];
+  // ---------- Queue ----------
+  function setFilter(status) {
+    currentFilter = status;
+    paintChips();
+    loadJobs();
+  }
 
-  async function loadJobs(status = 'all') {
-    const r = await fetch(`/api/jobs?status=${status}`, { headers: hdrs() });
-    if (!r.ok) return;
-    const d = await r.json();
-    cachedJobs = d.jobs || [];
+  function paintChips() {
+    document.querySelectorAll('#filterChips .chip').forEach(b => {
+      const status = currentFilter;
+      const on = b.dataset.filter === status;
+      b.className = 'chip shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold ' + (on
+        ? 'bg-violet-600 text-white border-violet-500 shadow-lg shadow-violet-600/20'
+        : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800');
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  async function loadJobs(status = currentFilter) {
+    const { ok, data } = await api(`/api/jobs?status=${encodeURIComponent(status)}`);
+    if (!ok) { toast(errorText(data, 'Could not load the queue'), false); return; }
+    cachedJobs = data.jobs || [];
     filterJobsUI();
   }
+
+  const BADGE = {
+    done: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    running: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+    pending_approval: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
+    scheduled: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    queued: 'bg-slate-700/40 text-slate-200 border-slate-600',
+  };
+  const BADGE_LABEL = { pending_approval: 'needs approval', running: 'uploading' };
 
   function filterJobsUI() {
     const q = (document.getElementById('jobSearch')?.value || '').toLowerCase();
     const list = cachedJobs.filter(j => !q || (j.title || '').toLowerCase().includes(q));
     const grid = document.getElementById('jobsGrid');
     if (!list.length) {
-      grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-500">No clips found.</div>';
+      grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">
+        <p class="text-sm font-semibold text-slate-300">${q ? 'No clips match your search.' : 'Nothing here yet.'}</p>
+        <p class="mt-1">${q ? '' : 'Uploaded and scheduled clips will appear here.'}</p></div>`;
       return;
     }
-    const badge = {
-      done: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-      running: 'bg-sky-500/15 text-sky-300 border-sky-500/30 animate-pulse',
-      pending_approval: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
-      scheduled: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-      failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    };
-    const baseUrl = {{ status.public_base_url|tojson }};
     grid.innerHTML = list.map(j => {
       let plats = [];
       try { plats = JSON.parse(j.platforms_json || '[]'); } catch (e) {}
@@ -676,210 +779,236 @@
         ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold">YT</span>'
         : '<span class="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 text-[9px] font-bold">IG</span>').join('');
       const schedTxt = (j.status === 'scheduled' && j.scheduled_for)
-        ? ` · ⏱ ${new Date(j.scheduled_for * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}` : '';
-      const shareTarget = j.youtube_url || `${baseUrl}/s/${j.job_id}`;
-      const safeTitle = (j.title || '').replace(/'/g, "\\'");
+        ? ` · ⏱ ${new Date(j.scheduled_for * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
+      // Progress messages ("Step 2/2…") are stored in the error column; only real failures are red.
+      const errTone = j.status === 'failed' ? 'text-rose-400' : (j.status === 'scheduled' ? 'text-amber-300' : 'text-sky-300');
+      const label = BADGE_LABEL[j.status] || j.status;
+      const id = esc(j.job_id);
+      const shareTarget = j.youtube_url || `${BASE_URL}/s/${j.job_id}`;
       return `
-      <div class="w-full min-w-0 overflow-hidden p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
-        <div class="flex items-center gap-3">
-          ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
+      <article class="w-full min-w-0 p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 hover:border-slate-700 transition space-y-2.5">
+        <div class="flex items-start gap-3">
+          ${j.thumbnail
+            ? `<img src="${esc(j.thumbnail)}" alt="" loading="lazy" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />`
+            : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0" aria-hidden="true">9:16</div>`}
           <div class="flex-1 min-w-0 space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <p class="font-bold text-white truncate">${j.title}</p>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
+            <div class="flex items-start justify-between gap-2">
+              <p class="font-bold text-white break-words line-clamp-2 min-w-0" title="${esc(j.title)}">${esc(j.title)}</p>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap ${BADGE[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'} ${j.status === 'running' ? 'animate-pulse' : ''}">${esc(label)}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
               ${platTags}
-              <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}${schedTxt}</span>
+              <span>${j.duration_sec ? esc(Math.round(j.duration_sec)) + 's · ' : ''}${esc(j.source_type)}${esc(schedTxt)}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2 pt-0.5">
-              ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]">
+              ${j.youtube_url ? `<a href="${esc(j.youtube_url)}" target="_blank" rel="noopener" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
               ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel ✓</span>` : ''}
-              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-all text-[11px] leading-snug">${j.error}</span>` : ''}
+              ${j.error ? `<span class="${errTone} break-words leading-snug">${esc(j.error)}</span>` : ''}
             </div>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70 text-[11px]">
           ${j.status === 'done' ? `
-            <button onclick="shareClip('${safeTitle}', '${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
-            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
-            <button onclick="copyClipLink('${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
-            <a href="/s/${j.job_id}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
-            ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-3.5 py-2 text-xs rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
+            <button onclick="shareJob('${id}')" class="px-3 py-2 rounded-xl bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
+            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
+            <button onclick="copyText('${esc(shareTarget)}', 'Clip link copied')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy link</button>
+            <a href="/s/${id}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
+            ${!j.instagram_id ? `<button onclick="crosspostIG('${id}', this)" class="px-3 py-2 rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
           ` : j.status === 'pending_approval' ? `
-            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
-              <input id="app-yt-${j.job_id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
+              <input id="app-yt-${id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
             </label>
-            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
-              <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-fuchsia-500 w-3.5 h-3.5" /> IG
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
+              <input id="app-ig-${id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-fuchsia-500 w-3.5 h-3.5" /> IG
             </label>
-            <button onclick="approveJob('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
+            <button onclick="approveJob('${id}', this)" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; post</button>
           ` : `
-            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
-            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Reschedule</button>` : ''}
+            ${j.status === 'running'
+              ? `<span class="px-2.5 py-2 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading…</span>`
+              : `<button onclick="postJobNow('${id}', this)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ ${j.status === 'failed' ? 'Retry now' : 'Post now'}</button>`}
+            ${(j.status === 'scheduled' || j.status === 'failed' || j.status === 'queued') ? `<button onclick="openResched('${id}')" class="px-3 py-2 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 font-semibold">Reschedule</button>` : ''}
           `}
-          <button onclick="deleteJob('${j.job_id}')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
+          ${j.status === 'running' ? '' : `<button onclick="deleteJob('${id}')" class="px-3 py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Delete</button>`}
         </div>
-      </div>`;
+      </article>`;
     }).join('');
   }
 
-  async function shareClip(title, url) {
-    if (navigator.share) {
-      try { await navigator.share({ title, text: title, url }); return; } catch (e) {}
-    }
-    await copyClipLink(url);
+  function jobById(id) { return cachedJobs.find(j => j.job_id === id); }
+
+  async function copyText(text, msg) {
+    try { await navigator.clipboard.writeText(text); toast(msg || 'Copied'); }
+    catch (e) { toast('Copy failed — select the text and copy it manually.', false); }
   }
 
-  async function copyClipLink(url) {
-    await navigator.clipboard.writeText(url);
-    toast('Clip link copied!');
+  async function shareJob(id) {
+    const j = jobById(id);
+    if (!j) return;
+    const url = j.youtube_url || `${BASE_URL}/s/${j.job_id}`;
+    if (navigator.share) {
+      try { await navigator.share({ title: j.title, text: j.title, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    copyText(url, 'Clip link copied');
+  }
+
+  async function approveJob(id, btn) {
+    const plats = [];
+    if (document.getElementById(`app-yt-${id}`)?.checked) plats.push('youtube');
+    if (document.getElementById(`app-ig-${id}`)?.checked) plats.push('instagram');
+    if (!plats.length) return toast('Check at least YouTube or Instagram first.', false);
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting…'; }
+    toast(`Approved — posting to ${plats.join(' + ')}…`);
+    try {
+      const { ok, data } = await api(`/api/jobs/${id}/approve`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platforms: plats }),
+      });
+      toast(ok ? 'Approved clip published live!' : errorText(data, 'Upload failed after approval'), ok);
+    } finally {
+      refreshAll();
+    }
   }
 
   async function crosspostIG(id, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting IG...'; }
-    toast('Cross-posting clip to Instagram Reels...');
-    const r = await fetch(`/api/jobs/${id}/crosspost-ig`, { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Instagram cross-post failed', false); }
-    else { toast(`Posted to Instagram Reels! ID: ${d.instagram_id}`); }
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting IG…'; }
+    toast('Cross-posting clip to Instagram Reels…');
+    const { ok, data } = await api(`/api/jobs/${id}/crosspost-ig`, { method: 'POST' });
+    toast(ok ? `Posted to Instagram Reels! ID: ${data.instagram_id}` : errorText(data, 'Instagram cross-post failed'), ok);
     refreshAll();
   }
 
   function openResched(id) {
     reschedJobId = id;
     const d = new Date(Date.now() + 3600 * 1000);
+    d.setSeconds(0, 0);
     document.getElementById('reschedInput').value = toLocalInputValue(d);
-    document.getElementById('reschedModal').classList.remove('hidden');
+    setMinSchedule();
+    const modal = document.getElementById('reschedModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.getElementById('reschedInput').focus();
   }
-  function closeResched() { document.getElementById('reschedModal').classList.add('hidden'); reschedJobId = null; }
+  function closeResched() {
+    const modal = document.getElementById('reschedModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    reschedJobId = null;
+  }
   async function confirmResched() {
     if (!reschedJobId) return;
     const val = document.getElementById('reschedInput').value;
-    if (!val) return toast('Pick a date & time.', false);
-    const r = await fetch(`/api/jobs/${reschedJobId}/reschedule`, {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scheduled_for_iso: new Date(val).toISOString() })
+    if (!val) return toast('Pick a date and time.', false);
+    const { ok, data } = await api(`/api/jobs/${reschedJobId}/reschedule`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scheduled_for_iso: new Date(val).toISOString() }),
     });
-    if (!r.ok) return toast('Could not reschedule', false);
+    if (!ok) return toast(errorText(data, 'Could not reschedule'), false);
     closeResched();
-    toast('Clip rescheduled!');
-    refreshAll();
-  }
-
-  async function runJobNow(id) {
-    await fetch(`/api/jobs/${id}/run-now`, { method: 'POST', headers: hdrs() });
-    toast('Starting upload right now!');
+    toast('Clip rescheduled');
     refreshAll();
   }
 
   async function postJobNow(id, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
-    toast('Uploading clip right now — please wait ~15s...');
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting…'; }
+    toast('Uploading now — this can take about 15–30 seconds…');
     try {
-      const r = await fetch(`/api/jobs/${id}/post-now`, { method: 'POST', headers: hdrs() });
-      const d = await r.json();
-      if (!r.ok) {
-        toast(d.error || 'Upload failed', false);
-      } else {
-        toast(d.youtube_url ? `Live on YouTube! ${d.youtube_url}` : 'Clip published!');
-      }
+      const { ok, data } = await api(`/api/jobs/${id}/post-now`, { method: 'POST' });
+      if (!ok) toast(errorText(data, 'Upload failed'), false);
+      else toast(data.youtube_url ? 'Live on YouTube!' : 'Clip published!');
     } catch (err) {
-      toast('Network timeout while uploading — check Queue status.', false);
+      toast('Network timeout while uploading — check the queue for status.', false);
     } finally {
       refreshAll();
     }
   }
 
-  async function instantPostDriveClip(f, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+  async function instantPostDriveClip(i, btn) {
+    const f = cachedDriveFiles[i];
+    if (!f) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting…'; }
     let title = f.title_guess, desc = f.title_guess + ' #shorts', ig = f.title_guess + ' #reels';
     if (f.json_id) {
-      try {
-        const mr = await fetch(`/api/drive/meta/${f.json_id}`, { headers: hdrs() });
-        if (mr.ok) {
-          const meta = await mr.json();
-          if (meta.yt_title) title = meta.yt_title;
-          if (meta.yt_description) desc = meta.yt_description;
-          if (meta.ig_caption) ig = meta.ig_caption;
-        }
-      } catch (e) {}
+      const { ok, data } = await api(`/api/drive/meta/${encodeURIComponent(f.json_id)}`);
+      if (ok) {
+        if (data.yt_title) title = data.yt_title;
+        if (data.yt_description) desc = data.yt_description;
+        if (data.ig_caption) ig = data.ig_caption;
+      }
     }
-    toast(`Posting "${title.slice(0, 32)}..." to YouTube now...`);
-    const tr = await fetch('/api/trigger', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+    toast(`Posting “${title.slice(0, 32)}…” to YouTube now…`);
+    const tr = await api('/api/trigger', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         drive_file_id: f.id, yt_title: title, yt_description: desc, ig_caption: ig,
         platforms: ['youtube'], privacy: document.getElementById('privacy')?.value || 'public',
-      })
+      }),
     });
-    const td = await tr.json();
     closeDriveBrowser();
     openTab('jobs');
-    if (tr.ok && td.job_id) {
-      await postJobNow(td.job_id, null);
-    } else {
-      toast(td.error || 'Could not start instant post', false);
-    }
-  }
-
-  async function retryJob(id) {
-    await fetch(`/api/jobs/${id}/retry`, { method: 'POST', headers: hdrs() });
-    toast('Job requeued!');
-    refreshAll();
+    if (tr.ok && tr.data.job_id) await postJobNow(tr.data.job_id, null);
+    else toast(errorText(tr.data, 'Could not start instant post'), false);
   }
 
   async function retryAllFailed() {
-    const r = await fetch('/api/jobs/retry-failed', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    toast(d.requeued ? `Retrying ${d.requeued} failed clip(s)!` : 'No failed clips to retry.');
+    const { ok, data } = await api('/api/jobs/retry-failed', { method: 'POST' });
+    if (!ok) return toast(errorText(data, 'Retry failed'), false);
+    toast(data.requeued ? `Retrying ${data.requeued} failed clip(s)` : 'No failed clips to retry.', true);
     refreshAll();
   }
 
   async function deleteJob(id) {
     if (!confirm('Delete this clip from your queue history?')) return;
-    await fetch(`/api/jobs/${id}`, { method: 'DELETE', headers: hdrs() });
+    const { ok, data } = await api(`/api/jobs/${id}`, { method: 'DELETE' });
+    if (!ok) toast(errorText(data, 'Could not delete'), false);
     refreshAll();
   }
 
   async function syncDrive() {
-    const r = await fetch('/api/sync-drive', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Drive sync error', false);
-    toast(`Synced Drive! Queued ${d.queued_jobs.length} clip(s).`);
+    const { ok, data } = await api('/api/sync-drive', { method: 'POST' });
+    if (!ok) return toast(errorText(data, 'Drive sync error'), false);
+    const n = (data.queued_jobs || []).length;
+    toast(n ? `Synced Drive — queued ${n} new clip(s).` : 'Drive is up to date. No new clips.');
     refreshAll();
   }
 
   async function testEmail() {
-    const r = await fetch('/api/test-email', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Email error', false);
-    toast('Test email sent via MailSetu!');
+    const { ok, data } = await api('/api/test-email', { method: 'POST' });
+    toast(ok ? 'Test email sent via MailSetu!' : errorText(data, 'Email error'), ok);
   }
 
   async function sendDigest() {
-    const r = await fetch('/api/digest', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Digest error', false);
-    toast('Daily report sent via MailSetu!');
+    const { ok, data } = await api('/api/digest', { method: 'POST' });
+    toast(ok ? 'Daily digest sent via MailSetu!' : errorText(data, 'Digest error'), ok);
   }
 
   async function loadLogs() {
-    const r = await fetch('/api/logs', { headers: hdrs() });
-    if (!r.ok) return;
-    const d = await r.json();
-    document.getElementById('logsList').innerHTML = (d.logs || []).map(l => `
+    const { ok, data } = await api('/api/logs');
+    if (!ok) return;
+    const logs = data.logs || [];
+    document.getElementById('logsList').innerHTML = logs.length ? logs.map(l => `
       <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 break-words">
-        <span class="${l.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'} font-bold">[${l.level}]</span>
-        <span class="text-violet-300 font-semibold">${l.event}</span>
-        <span class="text-slate-400"> — ${l.detail}</span>
-      </div>`).join('') || '<p class="text-slate-500 py-4 text-center">No logs yet.</p>';
+        <span class="${l.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'} font-bold">[${esc(l.level)}]</span>
+        <span class="text-violet-300 font-semibold">${esc(l.event)}</span>
+        <span class="text-slate-400"> — ${esc(l.detail)}</span>
+      </div>`).join('') : '<p class="text-slate-500 py-4 text-center">No activity yet.</p>';
   }
 
-  function copyCurl() {
-    navigator.clipboard.writeText(document.getElementById('curlBox').textContent);
-    toast('Copied cURL snippet!');
+  async function copyCurl() {
+    await copyText(document.getElementById('curlBox').textContent, 'cURL snippet copied');
   }
+
+  // ---------- Modal keyboard handling ----------
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    closeDriveBrowser();
+    closeResched();
+  });
+
+  // ---------- Init ----------
+  setMinSchedule();
+  updateCounts();
+  paintChips();
+  refreshAll();
+  if (new URLSearchParams(location.search).get('tab') === 'jobs') openTab('jobs');
 </script>
 {% endblock %}

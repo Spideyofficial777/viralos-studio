@@ -2,45 +2,49 @@
 {% block title %}{{ job.title }} · ViralOS Studio{% endblock %}
 
 {% block content %}
+{# Only link to YouTube when the stored URL is https; anything else falls back to this share page. #}
+{% set watch_url = job.youtube_url if (job.youtube_url or '').startswith('https://') else '' %}
+{% set link = watch_url or share_url %}
 <div class="w-full max-w-md mx-auto min-w-0 overflow-hidden py-4 sm:py-8">
   <article class="rounded-3xl glass border border-slate-800/90 overflow-hidden shadow-2xl shadow-black/40">
     {% if job.thumbnail %}
     <div class="relative aspect-[9/16] max-h-[420px] w-full bg-slate-950 overflow-hidden flex items-center justify-center">
-      <img src="{{ job.thumbnail }}" alt="{{ job.title }}" class="w-full h-full object-cover" />
-      <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent"></div>
+      <img src="{{ job.thumbnail }}" alt="Preview frame for {{ job.title }}" class="w-full h-full object-cover" loading="lazy" />
+      <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" aria-hidden="true"></div>
       <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur">LIVE CLIP</span>
     </div>
     {% endif %}
 
     <div class="p-5 sm:p-6 space-y-4">
-      <div class="space-y-1.5">
-        <p class="text-[11px] font-semibold text-violet-300">Published by {{ creator_name }}</p>
-        <h1 class="text-lg font-extrabold text-white leading-snug">{{ job.title }}</h1>
+      <div class="space-y-1.5 min-w-0">
+        <p class="text-[11px] font-semibold text-violet-300 break-words">Published by {{ creator_name }}</p>
+        <h1 class="text-lg font-extrabold text-white leading-snug break-words">{{ job.title }}</h1>
         {% if job.duration_sec %}
         <p class="text-xs text-slate-400">Duration: {{ job.duration_sec }}s · Vertical 9:16</p>
         {% endif %}
       </div>
 
       <div class="space-y-2.5 pt-1">
-        {% if job.youtube_url %}
-        <a href="{{ job.youtube_url }}" target="_blank" rel="noopener"
-          class="flex items-center justify-center gap-2 w-full py-3 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-rose-600/25 transition">
+        {% if watch_url %}
+        <a href="{{ watch_url }}" target="_blank" rel="noopener noreferrer"
+          class="flex items-center justify-center gap-2 w-full min-h-[48px] py-3 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 text-white text-sm font-extrabold shadow-lg shadow-rose-600/25 transition">
           ▶ Watch on YouTube Shorts
         </a>
         {% endif %}
 
         {% if job.instagram_id %}
-        <div class="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold">
-          Instagram Reel Published (ID: {{ job.instagram_id }})
-        </div>
+        <p class="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold text-center break-all">
+          Instagram Reel published (ID: {{ job.instagram_id }})
+        </p>
         {% endif %}
 
         <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <button onclick="shareNow()" class="py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition">
-            ↗ Share Clip
+          <button type="button" id="shareBtn" onclick="shareNow(this)"
+            class="btn-soft w-full bg-violet-600 hover:bg-violet-500 text-white font-bold transition">
+            ↗ Share clip
           </button>
-          <a id="waShareBtn" href="#" target="_blank" rel="noopener"
-            class="text-center py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+          <a id="waShareBtn" href="{{ 'https://wa.me/?text=' ~ (job.title ~ '\n' ~ link)|urlencode }}" target="_blank" rel="noopener noreferrer"
+            class="btn-soft w-full bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold transition">
             WhatsApp
           </a>
         </div>
@@ -51,17 +55,28 @@
 {% endblock %}
 
 {% block scripts %}
+{% set link = (job.youtube_url if (job.youtube_url or '').startswith('https://') else share_url) %}
 <script>
   const SHARE_TITLE = {{ job.title|tojson }};
-  const SHARE_URL = {{ (job.youtube_url or share_url)|tojson }};
-  document.getElementById('waShareBtn').href = `https://wa.me/?text=${encodeURIComponent(SHARE_TITLE + '\n' + SHARE_URL)}`;
+  const SHARE_URL = {{ link|tojson }};
 
-  async function shareNow() {
+  // Native share sheet first. If it is not available, copy the link. A cancelled share is not
+  // an error and should not copy anything.
+  async function shareNow(btn) {
     if (navigator.share) {
-      try { await navigator.share({ title: SHARE_TITLE, text: SHARE_TITLE, url: SHARE_URL }); return; } catch (e) {}
+      try {
+        await navigator.share({ title: SHARE_TITLE, text: SHARE_TITLE, url: SHARE_URL });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
     }
-    await navigator.clipboard.writeText(SHARE_URL);
-    alert('Link copied to clipboard!');
+    try {
+      await navigator.clipboard.writeText(SHARE_URL);
+      toast('Link copied to clipboard!');
+    } catch (_) {
+      toast('Could not copy automatically. Long-press the WhatsApp button or copy the page link from your browser.', false);
+    }
   }
 </script>
 {% endblock %}

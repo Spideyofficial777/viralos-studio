@@ -3,264 +3,274 @@
 
 {% block content %}
 <div class="w-full min-w-0 space-y-5 sm:space-y-8 pb-6">
-  <!-- Clean Page Header -->
+  <!-- Page header -->
   <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/20">
-    <div class="space-y-1.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Setup</span>
-        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">Persistent Storage ✓</span>
-      </div>
+    <div class="space-y-1.5 min-w-0">
+      <p class="text-[11px] font-bold uppercase tracking-widest text-violet-300/90">Integrations</p>
       <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Connected Accounts &amp; Schedule</h1>
       <p class="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
-        Connect your YouTube channel and Google Drive separately, link Instagram Reels, and control Auto-Schedule. Saved credentials persist safely across restarts.
+        Connect YouTube and Google Drive (use two different Google accounts if you need to), link Instagram Reels, and set up auto-scheduling. Saved details stay on your account.
       </p>
     </div>
     <a href="{{ url_for('dashboard') }}"
-      class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700 transition shrink-0">
+      class="btn-soft text-center bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700 shrink-0">
       ← Back to Studio
     </a>
   </section>
 
-  <!-- ROW 1: SEPARATE YOUTUBE ACCOUNT + SEPARATE GOOGLE DRIVE ACCOUNT -->
-  <div class="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-    <!-- 1. YOUTUBE SHORTS (GOOGLE ACCOUNT #1) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
-      <div class="min-w-0 space-y-5">
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center font-extrabold text-xs shrink-0">YT</div>
-            <div class="min-w-0">
-              <h2 class="text-base font-bold text-white">YouTube Shorts Account</h2>
-              <p class="text-xs text-slate-400 mt-0.5">Sign in with the Google account that owns your channel</p>
-            </div>
-          </div>
-          <span id="ytBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-            {{ 'Connected' if status.youtube else 'Not Connected' }}
-          </span>
-        </div>
-
-        <div id="ytEmailBanner" class="{{ '' if status.yt_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-3 text-xs">
-          <div class="min-w-0">
-            <span class="text-emerald-300 font-bold">Signed in:</span>
-            <span id="ytEmailText" class="text-white font-semibold ml-1 break-all">{{ status.yt_email }}</span>
-          </div>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-1.5 text-[11px]">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-slate-400 font-semibold">YouTube Redirect URI</span>
-            <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold transition shrink-0">Copy</button>
-          </div>
-          <code id="ytRedirectUri" class="block text-violet-300 break-all font-mono text-[11px] leading-relaxed">{{ status.yt_redirect_uri }}</code>
-        </div>
-
-        <form id="ytForm" onsubmit="saveYouTubeCreds(event)" class="space-y-4 text-xs">
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client ID</label>
-            <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
-              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
-          </div>
-
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
-            <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (leave blank to keep saved)"
-              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
-          </div>
-
-          <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
-            <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Refresh Token Manually <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
-            <input id="credYtRefresh" type="password" placeholder="1//0g... (auto-saved after Google Sign-In)"
-              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
-          </details>
-
-          <div class="flex flex-wrap items-center gap-2.5 pt-2">
-            <button type="submit" class="btn-pro bg-violet-600 hover:bg-violet-500 hover:bg-violet-500 text-white transition">Save YT</button>
-            <button type="button" onclick="connectGoogleOAuth('youtube')" class="btn-pro bg-white hover:bg-slate-100 text-slate-900 shadow transition">
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
-              Sign in YouTube
-            </button>
-            <button type="button" onclick="testYouTube()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
-            <button type="button" onclick="clearYouTube()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- 2. GOOGLE DRIVE (SEPARATE GOOGLE ACCOUNT #2) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
-      <div class="min-w-0 space-y-5">
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-extrabold text-xs shrink-0">GD</div>
-            <div class="min-w-0">
-              <h2 class="text-base font-bold text-white">Google Drive Account</h2>
-              <p class="text-xs text-slate-400 mt-0.5">Connect a separate Gmail for your Drive clips folder</p>
-            </div>
-          </div>
-          <span id="driveBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-            {{ 'Connected' if status.drive else 'Not Connected' }}
-          </span>
-        </div>
-
-        <div id="driveEmailBanner" class="{{ '' if status.drive_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex items-center justify-between gap-3 text-xs">
-          <div class="min-w-0">
-            <span class="text-emerald-300 font-bold">Signed in:</span>
-            <span id="driveEmailText" class="text-white font-semibold ml-1 break-all">{{ status.drive_email }}</span>
-          </div>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold shrink-0">Active</span>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-1.5 text-[11px]">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-slate-400 font-semibold">Drive Redirect URI</span>
-            <button type="button" onclick="copyText('driveRedirectUri', 'Copied Drive Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition shrink-0">Copy</button>
-          </div>
-          <code id="driveRedirectUri" class="block text-emerald-300 break-all font-mono text-[11px] leading-relaxed">{{ status.drive_redirect_uri }}</code>
-        </div>
-
-        <form id="driveForm" onsubmit="saveDriveCreds(event)" class="space-y-4 text-xs">
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1.5">Google Drive Folder ID</label>
-            <input id="credDriveFolder" type="text" placeholder="1uj6Gpt7Eisa6W7..."
-              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label class="block text-slate-300 font-semibold mb-1.5">Drive Client ID <span class="text-slate-500 font-normal">(optional)</span></label>
-              <input id="credDriveClientId" type="text" placeholder="Blank = reuse YT App ID"
-                class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
-            </div>
-            <div>
-              <label class="block text-slate-300 font-semibold mb-1.5">Drive Client Secret <span id="driveSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
-              <input id="credDriveClientSecret" type="password" placeholder="Blank = reuse YT Secret"
-                class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
-            </div>
-          </div>
-
-          <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
-            <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Drive Refresh Token <span id="driveRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
-            <input id="credDriveRefresh" type="password" placeholder="1//0g... (auto-saved after Google Sign-In)"
-              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500" />
-          </details>
-
-          <div class="flex flex-wrap items-center gap-2.5 pt-2">
-            <button type="submit" class="btn-pro bg-emerald-600 hover:bg-emerald-500 hover:bg-emerald-500 text-white transition">Save Drive</button>
-            <button type="button" onclick="connectGoogleOAuth('drive')" class="btn-pro bg-white hover:bg-slate-100 text-slate-900 shadow transition">
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
-              Sign in Drive
-            </button>
-            <button type="button" onclick="testDrive()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
-            <button type="button" onclick="clearDrive()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
-          </div>
-        </form>
-      </div>
-    </section>
+  <!-- Load error banner (shown only if saved settings could not be read) -->
+  <div id="loadError" role="alert" class="hidden">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-rose-950/70 border border-rose-700/60 text-xs text-rose-100">
+      <span>We could not load your saved settings. Forms are locked so nothing gets overwritten. Check your connection and try again.</span>
+      <button type="button" onclick="loadAllCredentials()" class="btn-soft bg-rose-600 hover:bg-rose-500 text-white shrink-0">Try again</button>
+    </div>
   </div>
 
-  <!-- ROW 2: INSTAGRAM REELS + AUTO-SCHEDULE & UPLOAD SETTINGS -->
+  <!-- ROW 1: YOUTUBE + GOOGLE DRIVE -->
   <div class="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-    <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+    <!-- 1. YouTube Shorts -->
+    <section aria-labelledby="ytTitle" class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col gap-5 shadow-lg shadow-black/20">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-start gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-400 flex items-center justify-center font-extrabold text-xs shrink-0">IG</div>
+          <div class="w-10 h-10 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center font-extrabold text-xs shrink-0" aria-hidden="true">YT</div>
           <div class="min-w-0">
-            <h2 class="text-base font-bold text-white">Instagram Reels</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Connect your Business or Creator account via Meta Graph API</p>
+            <h2 id="ytTitle" class="text-base font-bold text-white">YouTube Shorts</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Sign in with the Google account that owns your channel</p>
           </div>
         </div>
-        <span id="igBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-          {{ 'Connected' if status.instagram else 'Not Connected' }}
+        <span id="ytBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+          {{ 'Connected' if status.youtube else 'Not connected' }}
         </span>
       </div>
 
-      <form onsubmit="saveInstagramCreds(event)" class="space-y-4 text-xs">
-        <div>
-          <label class="block text-slate-300 font-semibold mb-1.5">Instagram Business / Creator User ID</label>
-          <input id="credIgUserId" type="text" placeholder="17841400..."
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+      <div id="ytEmailBanner" class="{{ '' if status.yt_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <span class="text-emerald-300 font-bold">Signed in as</span>
+          <span id="ytEmailText" class="text-white font-semibold ml-1 break-all">{{ status.yt_email }}</span>
         </div>
-        <div>
-          <label class="block text-slate-300 font-semibold mb-1.5">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal ml-1"></span></label>
-          <input id="credMetaToken" type="password" placeholder="EAA... (leave blank to keep saved)"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <span id="ytRedirectLabel" class="text-slate-400 font-semibold">Redirect URI (paste into Google Cloud)</span>
+          <button type="button" data-copy="ytRedirectUri" data-msg="Copied YouTube redirect URI" aria-label="Copy YouTube redirect URI" class="copy-btn px-3 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold transition shrink-0">Copy</button>
         </div>
+        <code id="ytRedirectUri" aria-labelledby="ytRedirectLabel" class="block text-violet-300 break-all font-mono text-[11px] leading-relaxed">{{ status.yt_redirect_uri }}</code>
+      </div>
+
+      <form id="ytForm" onsubmit="saveYouTubeCreds(event)" class="space-y-4 text-xs" autocomplete="off">
         <div>
-          <label class="block text-slate-300 font-semibold mb-1.5">Meta Graph API Version</label>
-          <input id="credMetaVersion" type="text" value="v21.0" placeholder="v21.0"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+          <label for="credYtClientId" class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client ID</label>
+          <input id="credYtClientId" name="yt_client_id" type="text" inputmode="text" spellcheck="false" autocapitalize="off" placeholder="123456-abc.apps.googleusercontent.com" data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition disabled:opacity-60" />
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 pt-2">
-          <button type="submit" class="btn-pro bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition">Save Instagram</button>
-          <button type="button" onclick="testInstagram()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test</button>
-          <button type="button" onclick="clearInstagram()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Disconnect</button>
+        <div>
+          <label for="credYtClientSecret" class="block text-slate-300 font-semibold mb-1.5">
+            Google OAuth Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal ml-1"></span>
+          </label>
+          <input id="credYtClientSecret" name="yt_client_secret" type="password" autocomplete="new-password" placeholder="GOCSPX-..." data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition disabled:opacity-60" />
+          <p class="text-[11px] text-slate-500 mt-1.5">Stored securely. Leave blank to keep the saved value.</p>
+        </div>
+
+        <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
+          <summary class="cursor-pointer min-h-[36px] flex items-center text-[11px] font-semibold text-slate-400">
+            Advanced: paste a refresh token manually <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span>
+          </summary>
+          <label for="credYtRefresh" class="block text-[11px] text-slate-400 mt-3 mb-1.5">Refresh token</label>
+          <input id="credYtRefresh" name="yt_refresh_token" type="password" autocomplete="new-password" placeholder="1//0g... (filled in automatically after Google sign-in)" data-needs-load disabled
+            class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 disabled:opacity-60" />
+        </details>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="ytSaveBtn" type="submit" data-needs-load disabled class="btn-pro bg-violet-600 hover:bg-violet-500 text-white transition disabled:opacity-60 disabled:cursor-not-allowed">Save YouTube</button>
+          <button type="button" data-needs-load disabled onclick="connectGoogleOAuth('youtube', this)" class="btn-pro bg-white hover:bg-slate-100 text-slate-900 shadow transition disabled:opacity-60 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+            Sign in with Google
+          </button>
+          <button type="button" onclick="testService('youtube', this)" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test connection</button>
+          <button type="button" onclick="clearService('youtube', this)" class="btn-soft ml-auto text-rose-300 hover:bg-rose-500/10 transition">Disconnect</button>
         </div>
       </form>
     </section>
 
-    <!-- 4. AUTO-SCHEDULE & UPLOAD SETTINGS -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+    <!-- 2. Google Drive (separate Google account) -->
+    <section aria-labelledby="driveTitle" class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col gap-5 shadow-lg shadow-black/20">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-start gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center font-extrabold text-xs shrink-0">⏱</div>
+          <div class="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center font-extrabold text-xs shrink-0" aria-hidden="true">GD</div>
           <div class="min-w-0">
-            <h2 class="text-base font-bold text-white">Auto-Schedule &amp; Uploads</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Turn background Drive sync and upload scheduling ON or OFF</p>
+            <h2 id="driveTitle" class="text-base font-bold text-white">Google Drive</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Connect a separate Google account for your clips folder</p>
           </div>
         </div>
-        <span id="schedBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border bg-slate-800 text-slate-300 border-slate-700 shrink-0">Instant</span>
+        <span id="driveBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+          {{ 'Connected' if status.drive else 'Not connected' }}
+        </span>
       </div>
 
-      <form onsubmit="saveUserPreferences(event)" class="space-y-4 text-xs">
-        <div class="space-y-2.5">
-          <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
-            <div>
-              <p class="font-bold text-white">Auto-Sync Google Drive</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">Automatically detect &amp; pull new MP4 clips from Drive</p>
-            </div>
-            <input id="sysAutoPoll" type="checkbox" class="accent-emerald-500 w-5 h-5 shrink-0" />
-          </label>
+      <div id="driveEmailBanner" class="{{ '' if status.drive_email else 'hidden' }} px-4 py-3 rounded-2xl bg-emerald-950/50 border border-emerald-700/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <span class="text-emerald-300 font-bold">Signed in as</span>
+          <span id="driveEmailText" class="text-white font-semibold ml-1 break-all">{{ status.drive_email }}</span>
+        </div>
+      </div>
 
-          <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
-            <div>
-              <p class="font-bold text-white">Auto-Schedule Uploads</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">ON = space clips automatically · OFF = upload immediately</p>
-            </div>
-            <input id="sysAutoSched" type="checkbox" class="accent-violet-500 w-5 h-5 shrink-0" />
-          </label>
+      <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <span id="driveRedirectLabel" class="text-slate-400 font-semibold">Redirect URI (paste into Google Cloud)</span>
+          <button type="button" data-copy="driveRedirectUri" data-msg="Copied Drive redirect URI" aria-label="Copy Drive redirect URI" class="copy-btn px-3 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition shrink-0">Copy</button>
+        </div>
+        <code id="driveRedirectUri" aria-labelledby="driveRedirectLabel" class="block text-emerald-300 break-all font-mono text-[11px] leading-relaxed">{{ status.drive_redirect_uri }}</code>
+      </div>
+
+      <form id="driveForm" onsubmit="saveDriveCreds(event)" class="space-y-4 text-xs" autocomplete="off">
+        <div>
+          <label for="credDriveFolder" class="block text-slate-300 font-semibold mb-1.5">Drive folder ID</label>
+          <input id="credDriveFolder" name="drive_folder_id" type="text" spellcheck="false" autocapitalize="off" placeholder="1uj6Gpt7Eisa6W7..." data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition disabled:opacity-60" />
+          <p class="text-[11px] text-slate-500 mt-1.5">The ID from the end of the folder's link in Drive.</p>
         </div>
 
-        <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
-          <span class="text-slate-300 font-semibold">Auto-Upload Platforms</span>
-          <div class="flex items-center gap-5">
-            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" checked class="accent-violet-500 w-4 h-4" /> YouTube</label>
-            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" class="accent-fuchsia-500 w-4 h-4" /> Instagram</label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="credDriveClientId" class="block text-slate-300 font-semibold mb-1.5">Drive client ID <span class="text-slate-500 font-normal">(optional)</span></label>
+            <input id="credDriveClientId" name="drive_client_id" type="text" spellcheck="false" autocapitalize="off" placeholder="Blank = use YouTube's" data-needs-load disabled
+              class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition disabled:opacity-60" />
+          </div>
+          <div>
+            <label for="credDriveClientSecret" class="block text-slate-300 font-semibold mb-1.5">Drive client secret <span id="driveSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
+            <input id="credDriveClientSecret" name="drive_client_secret" type="password" autocomplete="new-password" placeholder="Blank = use YouTube's" data-needs-load disabled
+              class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition disabled:opacity-60" />
           </div>
         </div>
+
+        <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
+          <summary class="cursor-pointer min-h-[36px] flex items-center text-[11px] font-semibold text-slate-400">
+            Advanced: paste a Drive refresh token <span id="driveRefHint" class="text-emerald-400 font-normal ml-1"></span>
+          </summary>
+          <label for="credDriveRefresh" class="block text-[11px] text-slate-400 mt-3 mb-1.5">Refresh token</label>
+          <input id="credDriveRefresh" name="drive_refresh_token" type="password" autocomplete="new-password" placeholder="1//0g... (filled in automatically after Google sign-in)" data-needs-load disabled
+            class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-60" />
+        </details>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="driveSaveBtn" type="submit" data-needs-load disabled class="btn-pro bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-60 disabled:cursor-not-allowed">Save Drive</button>
+          <button type="button" data-needs-load disabled onclick="connectGoogleOAuth('drive', this)" class="btn-pro bg-white hover:bg-slate-100 text-slate-900 shadow transition disabled:opacity-60 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
+            Sign in with Google
+          </button>
+          <button type="button" onclick="testService('drive', this)" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test connection</button>
+          <button type="button" onclick="clearService('drive', this)" class="btn-soft ml-auto text-rose-300 hover:bg-rose-500/10 transition">Disconnect</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- ROW 2: INSTAGRAM + AUTO-SCHEDULE -->
+  <div class="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+    <!-- 3. Instagram Reels -->
+    <section aria-labelledby="igTitle" class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-400 flex items-center justify-center font-extrabold text-xs shrink-0" aria-hidden="true">IG</div>
+          <div class="min-w-0">
+            <h2 id="igTitle" class="text-base font-bold text-white">Instagram Reels</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Connect a Business or Creator account through the Meta Graph API</p>
+          </div>
+        </div>
+        <span id="igBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
+          {{ 'Connected' if status.instagram else 'Not connected' }}
+        </span>
+      </div>
+
+      <form id="igForm" onsubmit="saveInstagramCreds(event)" class="space-y-4 text-xs" autocomplete="off">
+        <div>
+          <label for="credIgUserId" class="block text-slate-300 font-semibold mb-1.5">Instagram Business or Creator user ID</label>
+          <input id="credIgUserId" name="ig_user_id" type="text" inputmode="numeric" spellcheck="false" placeholder="17841400..." data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition disabled:opacity-60" />
+        </div>
+        <div>
+          <label for="credMetaToken" class="block text-slate-300 font-semibold mb-1.5">Meta long-lived access token <span id="igTokHint" class="text-emerald-400 font-normal ml-1"></span></label>
+          <input id="credMetaToken" name="meta_access_token" type="password" autocomplete="new-password" placeholder="EAA... (filled in when saved)" data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition disabled:opacity-60" />
+          <p class="text-[11px] text-slate-500 mt-1.5">Stored securely. Leave blank to keep the saved value.</p>
+        </div>
+        <div>
+          <label for="credMetaVersion" class="block text-slate-300 font-semibold mb-1.5">Graph API version</label>
+          <input id="credMetaVersion" name="meta_graph_version" type="text" value="v21.0" placeholder="v21.0" spellcheck="false" data-needs-load disabled
+            class="w-full min-h-[48px] px-4 py-3 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition disabled:opacity-60" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="igSaveBtn" type="submit" data-needs-load disabled class="btn-pro bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:brightness-110 text-white transition disabled:opacity-60 disabled:cursor-not-allowed">Save Instagram</button>
+          <button type="button" onclick="testService('instagram', this)" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Test connection</button>
+          <button type="button" onclick="clearService('instagram', this)" class="btn-soft ml-auto text-rose-300 hover:bg-rose-500/10 transition">Disconnect</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. Auto-schedule and uploads -->
+    <section aria-labelledby="schedTitle" class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center font-extrabold text-xs shrink-0" aria-hidden="true">⏱</div>
+          <div class="min-w-0">
+            <h2 id="schedTitle" class="text-base font-bold text-white">Auto-Schedule &amp; Uploads</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Choose how often clips are checked and how they are spaced out</p>
+          </div>
+        </div>
+        <span id="schedBadge" class="px-3 py-1 rounded-full text-[11px] font-bold border bg-slate-800 text-slate-300 border-slate-700 shrink-0">Instant upload</span>
+      </div>
+
+      <form id="schedForm" onsubmit="saveUserPreferences(event)" class="space-y-4 text-xs">
+        <div class="space-y-2.5">
+          <label class="flex items-center justify-between gap-3 min-h-[60px] p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <span class="min-w-0">
+              <span class="block font-bold text-white">Auto-sync Google Drive</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Check the Drive folder and pull in new MP4 clips</span>
+            </span>
+            <input id="sysAutoPoll" type="checkbox" data-needs-load disabled class="accent-emerald-500 w-5 h-5 shrink-0" />
+          </label>
+
+          <label class="flex items-center justify-between gap-3 min-h-[60px] p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 cursor-pointer hover:border-slate-700 transition">
+            <span class="min-w-0">
+              <span class="block font-bold text-white">Auto-schedule uploads</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5">On: space clips out automatically. Off: upload right away.</span>
+            </span>
+            <input id="sysAutoSched" type="checkbox" data-needs-load disabled class="accent-violet-500 w-5 h-5 shrink-0" />
+          </label>
+        </div>
+
+        <fieldset class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/90">
+          <legend class="px-1 text-slate-300 font-semibold">Auto-upload platforms</legend>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 mt-1.5">
+            <label class="inline-flex items-center gap-2 min-h-[44px] cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" data-needs-load disabled class="accent-violet-500 w-4 h-4" /> YouTube</label>
+            <label class="inline-flex items-center gap-2 min-h-[44px] cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" data-needs-load disabled class="accent-fuchsia-500 w-4 h-4" /> Instagram</label>
+          </div>
+        </fieldset>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
           <div>
-            <label class="block text-slate-400 font-semibold mb-1.5">Schedule Gap (min)</label>
-            <input id="sysSchedGap" type="number" min="5" max="1440" value="120" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+            <label for="sysSchedGap" class="block text-slate-400 font-semibold mb-1.5">Gap between clips (min)</label>
+            <input id="sysSchedGap" type="number" inputmode="numeric" min="5" max="1440" required data-needs-load disabled class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 disabled:opacity-60" />
           </div>
           <div>
-            <label class="block text-slate-400 font-semibold mb-1.5">Poll Interval (sec)</label>
-            <input id="sysPoll" type="number" min="60" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+            <label for="sysPoll" class="block text-slate-400 font-semibold mb-1.5">Check every (sec)</label>
+            <input id="sysPoll" type="number" inputmode="numeric" min="60" max="86400" required data-needs-load disabled class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 disabled:opacity-60" />
           </div>
           <div>
-            <label class="block text-slate-400 font-semibold mb-1.5">Daily Goal</label>
-            <input id="sysGoal" type="number" min="1" max="50" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+            <label for="sysGoal" class="block text-slate-400 font-semibold mb-1.5">Daily goal</label>
+            <input id="sysGoal" type="number" inputmode="numeric" min="1" max="50" required data-needs-load disabled class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 disabled:opacity-60" />
           </div>
           <div>
-            <label class="block text-slate-400 font-semibold mb-1.5">Max Retries</label>
-            <input id="sysRetries" type="number" min="0" max="5" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+            <label for="sysRetries" class="block text-slate-400 font-semibold mb-1.5">Max retries</label>
+            <input id="sysRetries" type="number" inputmode="numeric" min="0" max="5" required data-needs-load disabled class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 disabled:opacity-60" />
           </div>
-          <div class="col-span-2">
-            <label class="block text-slate-400 font-semibold mb-1.5">Default Video Privacy</label>
-            <select id="sysPrivacy" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+          <div class="col-span-2 sm:col-span-2">
+            <label for="sysPrivacy" class="block text-slate-400 font-semibold mb-1.5">Default video privacy</label>
+            <select id="sysPrivacy" data-needs-load disabled class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500 disabled:opacity-60">
               <option value="public">Public</option>
               <option value="unlisted">Unlisted</option>
               <option value="private">Private</option>
@@ -269,7 +279,7 @@
         </div>
 
         <div class="pt-1">
-          <button type="submit" class="btn-pro w-full sm:w-auto bg-violet-600 hover:bg-violet-500 text-white transition">Save Schedule Settings</button>
+          <button id="schedSaveBtn" type="submit" data-needs-load disabled class="btn-pro w-full sm:w-auto bg-violet-600 hover:bg-violet-500 text-white transition disabled:opacity-60 disabled:cursor-not-allowed">Save schedule settings</button>
         </div>
       </form>
     </section>
@@ -281,23 +291,55 @@
 <script>
   const USER_API_SECRET = {{ user.api_secret|tojson }};
   function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
-  setTimeout(loadAllCredentials, 80);
 
-  function toast(msg, ok = true) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
-      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
-    t.classList.remove('hidden');
-    setTimeout(() => t.classList.add('hidden'), 4500);
+  // Saved secrets are never sent back to the browser. Forms that write saved values
+  // stay locked until the saved settings have loaded, so an empty form cannot wipe them.
+  let credsLoaded = false;
+
+  // Calls the JSON API and never throws. Non-JSON error pages (for example a 502 from a proxy)
+  // come back as a readable error instead of an exception.
+  async function api(path, opts = {}) {
+    const headers = { ...hdrs(), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) };
+    try {
+      const r = await fetch(path, { ...opts, headers });
+      let data = {};
+      try { data = await r.json(); } catch (_) { data = {}; }
+      const error = r.ok ? '' : (data.error || `Request failed (HTTP ${r.status}). Please try again.`);
+      return { ok: r.ok, status: r.status, data, error };
+    } catch (_) {
+      return { ok: false, status: 0, data: {}, error: 'Network error. Check your connection and try again.' };
+    }
   }
 
-  function copyText(elId, msg) {
-    navigator.clipboard.writeText(document.getElementById(elId).textContent.trim());
-    toast(msg);
+  // Puts a button into a loading state. Remembers its original markup (icons included).
+  function setBusy(btn, busy, busyLabel = 'Working...') {
+    if (!btn) return;
+    if (busy) {
+      if (!btn.dataset.idle) btn.dataset.idle = btn.innerHTML;
+      btn.textContent = busyLabel;
+    } else if (btn.dataset.idle) {
+      btn.innerHTML = btn.dataset.idle;
+      delete btn.dataset.idle;
+    }
+    btn.disabled = busy || (btn.hasAttribute('data-needs-load') && !credsLoaded);
+    btn.setAttribute('aria-busy', String(busy));
   }
 
-  function setBadge(id, ok, okLabel = 'Connected', noLabel = 'Not Connected') {
+  // Locks or unlocks every control that writes saved values. Buttons that are mid-request stay disabled.
+  function setLocked(locked) {
+    document.querySelectorAll('[data-needs-load]').forEach(el => {
+      el.disabled = locked || el.getAttribute('aria-busy') === 'true';
+    });
+  }
+
+  function setPlaceholder(id, saved) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!el.dataset.emptyPh) el.dataset.emptyPh = el.placeholder;
+    el.placeholder = saved ? 'Saved. Leave blank to keep it' : el.dataset.emptyPh;
+  }
+
+  function setBadge(id, ok, okLabel = 'Connected', noLabel = 'Not connected') {
     const el = document.getElementById(id);
     if (!el) return;
     el.className = 'px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 ' +
@@ -305,45 +347,78 @@
     el.textContent = ok ? okLabel : noLabel;
   }
 
-  async function loadAllCredentials() {
-    const r = await fetch('/api/credentials', { headers: hdrs() });
-    if (!r.ok) return;
-    const c = await r.json();
+  function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
 
-    // 1. YouTube Account
-    document.getElementById('credYtClientId').value = c.yt_client_id || '';
-    document.getElementById('ytSecHint').textContent = c.has_yt_secret ? '(Saved ✓)' : '';
-    document.getElementById('ytRefHint').textContent = c.has_yt_refresh ? '(Saved ✓)' : '';
-    setBadge('ytBadge', c.youtube_ready);
-    if (c.yt_connected_email) {
-      document.getElementById('ytEmailText').textContent = c.yt_connected_email;
-      document.getElementById('ytEmailBanner').classList.remove('hidden');
+  function setEmailBanner(bannerId, textId, email) {
+    const banner = document.getElementById(bannerId);
+    if (!banner) return;
+    if (email) {
+      setText(textId, email);
+      banner.classList.remove('hidden');
     } else {
-      document.getElementById('ytEmailBanner').classList.add('hidden');
+      banner.classList.add('hidden');
     }
-    if (c.yt_redirect_uri) document.getElementById('ytRedirectUri').textContent = c.yt_redirect_uri;
+  }
 
-    // 2. Separate Google Drive Account
+  // Copy a redirect URI. Clipboard access can be blocked (insecure page, permissions),
+  // so a failure tells the user to copy by hand instead of failing silently.
+  async function copyText(elId, msg) {
+    const text = (document.getElementById(elId)?.textContent || '').trim();
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(msg);
+    } catch (_) {
+      toast('Copy failed. Select the text and copy it by hand.', false);
+    }
+  }
+
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => copyText(btn.dataset.copy, btn.dataset.msg));
+  });
+
+  async function loadAllCredentials() {
+    const res = await api('/api/credentials');
+    const errBox = document.getElementById('loadError');
+    if (!res.ok) {
+      errBox.classList.remove('hidden');
+      if (credsLoaded) toast(res.error || 'Could not refresh your settings', false);
+      return false;
+    }
+    errBox.classList.add('hidden');
+    credsLoaded = true;
+    setLocked(false);
+    const c = res.data;
+
+    // 1. YouTube
+    document.getElementById('credYtClientId').value = c.yt_client_id || '';
+    setText('ytSecHint', c.has_yt_secret ? '(Saved ✓)' : '');
+    setText('ytRefHint', c.has_yt_refresh ? '(Saved ✓)' : '');
+    setPlaceholder('credYtClientSecret', c.has_yt_secret);
+    setBadge('ytBadge', c.youtube_ready);
+    setEmailBanner('ytEmailBanner', 'ytEmailText', c.yt_connected_email);
+    if (c.yt_redirect_uri) setText('ytRedirectUri', c.yt_redirect_uri);
+
+    // 2. Google Drive
     document.getElementById('credDriveFolder').value = c.drive_folder_id || '';
     document.getElementById('credDriveClientId').value = c.drive_client_id || '';
-    document.getElementById('driveSecHint').textContent = c.has_drive_secret ? '(Saved ✓)' : '';
-    document.getElementById('driveRefHint').textContent = c.has_drive_refresh ? '(Saved ✓)' : '';
+    setText('driveSecHint', c.has_drive_secret ? '(Saved ✓)' : '');
+    setText('driveRefHint', c.has_drive_refresh ? '(Saved ✓)' : '');
+    setPlaceholder('credDriveClientSecret', c.has_drive_secret);
     setBadge('driveBadge', c.drive_ready);
-    if (c.drive_connected_email) {
-      document.getElementById('driveEmailText').textContent = c.drive_connected_email;
-      document.getElementById('driveEmailBanner').classList.remove('hidden');
-    } else {
-      document.getElementById('driveEmailBanner').classList.add('hidden');
-    }
-    if (c.drive_redirect_uri) document.getElementById('driveRedirectUri').textContent = c.drive_redirect_uri;
+    setEmailBanner('driveEmailBanner', 'driveEmailText', c.drive_connected_email);
+    if (c.drive_redirect_uri) setText('driveRedirectUri', c.drive_redirect_uri);
 
     // 3. Instagram
     document.getElementById('credIgUserId').value = c.ig_user_id || '';
     document.getElementById('credMetaVersion').value = c.meta_graph_version || 'v21.0';
-    document.getElementById('igTokHint').textContent = c.has_meta_token ? '(Saved ✓)' : '';
+    setText('igTokHint', c.has_meta_token ? '(Saved ✓)' : '');
+    setPlaceholder('credMetaToken', c.has_meta_token);
     setBadge('igBadge', c.instagram_ready);
 
-    // 4. Auto-Schedule & Personal preferences
+    // 4. Schedule and uploads
     document.getElementById('sysPoll').value = c.poll_interval_seconds || 600;
     document.getElementById('sysRetries').value = c.max_retries ?? 2;
     document.getElementById('sysGoal').value = c.daily_goal || 6;
@@ -353,118 +428,119 @@
     document.getElementById('sysSchedGap').value = c.schedule_gap_minutes || 120;
     document.getElementById('sysAutoYt').checked = c.auto_youtube !== false;
     document.getElementById('sysAutoIg').checked = Boolean(c.auto_instagram);
-    setBadge('schedBadge', Boolean(c.auto_schedule_enabled), 'Auto-Schedule ON', 'Instant Upload');
+    setBadge('schedBadge', Boolean(c.auto_schedule_enabled), 'Auto-schedule ON', 'Instant upload');
+    return true;
   }
 
-  async function saveYouTubeCreds(e, silent = false) {
-    if (e) e.preventDefault();
-    const r = await fetch('/api/credentials/youtube', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        yt_client_id: document.getElementById('credYtClientId').value.trim(),
-        yt_client_secret: document.getElementById('credYtClientSecret').value.trim(),
-        yt_refresh_token: document.getElementById('credYtRefresh').value.trim(),
-      })
-    });
-    const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Could not save YouTube credentials', false); return false; }
-    document.getElementById('credYtClientSecret').value = '';
-    document.getElementById('credYtRefresh').value = '';
-    if (!silent) toast('YouTube credentials saved permanently!');
+  // Saves one Google account's client details and refresh token. Returns true on success.
+  // `btn` (optional) shows a loading state; silent skips the success toast.
+  async function saveGoogleCreds(service, btn = null, silent = false) {
+    const isYt = service === 'youtube';
+    const body = isYt
+      ? {
+          yt_client_id: document.getElementById('credYtClientId').value.trim(),
+          yt_client_secret: document.getElementById('credYtClientSecret').value.trim(),
+          yt_refresh_token: document.getElementById('credYtRefresh').value.trim(),
+        }
+      : {
+          drive_folder_id: document.getElementById('credDriveFolder').value.trim(),
+          drive_client_id: document.getElementById('credDriveClientId').value.trim(),
+          drive_client_secret: document.getElementById('credDriveClientSecret').value.trim(),
+          drive_refresh_token: document.getElementById('credDriveRefresh').value.trim(),
+        };
+    if (btn) setBusy(btn, true, 'Saving...');
+    const res = await api(`/api/credentials/${service}`, { method: 'POST', body: JSON.stringify(body) });
+    if (btn) setBusy(btn, false);
+    if (!res.ok) {
+      toast(res.error || `Could not save ${isYt ? 'YouTube' : 'Google Drive'} details`, false);
+      return false;
+    }
+    if (isYt) {
+      document.getElementById('credYtClientSecret').value = '';
+      document.getElementById('credYtRefresh').value = '';
+    } else {
+      document.getElementById('credDriveClientSecret').value = '';
+      document.getElementById('credDriveRefresh').value = '';
+    }
+    if (!silent) toast(`${isYt ? 'YouTube' : 'Google Drive'} details saved.`);
     await loadAllCredentials();
     return true;
   }
 
-  async function saveDriveCreds(e, silent = false) {
+  function saveYouTubeCreds(e) {
     if (e) e.preventDefault();
-    const r = await fetch('/api/credentials/drive', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        drive_folder_id: document.getElementById('credDriveFolder').value.trim(),
-        drive_client_id: document.getElementById('credDriveClientId').value.trim(),
-        drive_client_secret: document.getElementById('credDriveClientSecret').value.trim(),
-        drive_refresh_token: document.getElementById('credDriveRefresh').value.trim(),
-      })
-    });
-    const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Could not save Drive credentials', false); return false; }
-    document.getElementById('credDriveClientSecret').value = '';
-    document.getElementById('credDriveRefresh').value = '';
-    if (!silent) toast('Google Drive credentials saved permanently!');
-    await loadAllCredentials();
-    return true;
+    return saveGoogleCreds('youtube', document.getElementById('ytSaveBtn'));
   }
 
-  async function connectGoogleOAuth(service) {
-    const ok = service === 'youtube' ? await saveYouTubeCreds(null, true) : await saveDriveCreds(null, true);
-    if (!ok) return;
+  function saveDriveCreds(e) {
+    if (e) e.preventDefault();
+    return saveGoogleCreds('drive', document.getElementById('driveSaveBtn'));
+  }
+
+  async function connectGoogleOAuth(service, btn) {
+    setBusy(btn, true, 'Opening Google...');
+    const ok = await saveGoogleCreds(service, null, true);
+    if (!ok) { setBusy(btn, false); return; }
+    // Leave the button busy: the browser is about to leave this page.
     window.location.href = `/oauth/google/start/${service}`;
   }
 
-  async function clearYouTube() {
-    await fetch('/api/credentials/youtube', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-    toast('YouTube account disconnected.');
-    loadAllCredentials();
+  async function clearService(service, btn) {
+    const labels = {
+      youtube: ['YouTube', 'Disconnect YouTube? This removes the saved Client ID, secret and sign-in.'],
+      drive: ['Google Drive', 'Disconnect Google Drive? This removes the saved client details and sign-in. Your folder ID is kept.'],
+      instagram: ['Instagram', 'Disconnect Instagram? This removes the saved user ID and access token.'],
+    };
+    const [name, question] = labels[service];
+    if (!window.confirm(question)) return;
+    setBusy(btn, true, 'Disconnecting...');
+    const res = await api(`/api/credentials/${service}`, { method: 'POST', body: JSON.stringify({ clear: true }) });
+    setBusy(btn, false);
+    if (!res.ok) return toast(res.error || `Could not disconnect ${name}`, false);
+    toast(`${name} disconnected.`);
+    await loadAllCredentials();
   }
 
-  async function clearDrive() {
-    await fetch('/api/credentials/drive', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-    toast('Google Drive account disconnected.');
-    loadAllCredentials();
-  }
-
-  async function testYouTube() {
-    toast('Testing YouTube account...');
-    const r = await fetch('/api/credentials/test-youtube', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'YouTube test failed', false);
-    toast('YouTube account connected!');
-  }
-
-  async function testDrive() {
-    toast('Testing Google Drive account...');
-    const r = await fetch('/api/credentials/test-drive', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Drive test failed', false);
-    const extra = d.drive_folder_name ? ` (Folder: ${d.drive_folder_name})` : '';
-    toast(`Google Drive connected!${extra}`);
+  async function testService(service, btn) {
+    const names = { youtube: 'YouTube', drive: 'Google Drive', instagram: 'Instagram' };
+    setBusy(btn, true, 'Testing...');
+    const res = await api(`/api/credentials/test-${service}`, { method: 'POST' });
+    setBusy(btn, false);
+    if (!res.ok) return toast(res.error || `${names[service]} test failed`, false);
+    const d = res.data;
+    if (service === 'youtube') return toast('YouTube account connected!');
+    if (service === 'drive') {
+      const extra = d.drive_folder_name ? ` (Folder: ${d.drive_folder_name})` : '';
+      return toast(`Google Drive connected!${extra}`);
+    }
+    return toast(`Instagram connected: @${d.username || d.id}`);
   }
 
   async function saveInstagramCreds(e) {
     e.preventDefault();
-    const r = await fetch('/api/credentials/instagram', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+    const btn = document.getElementById('igSaveBtn');
+    setBusy(btn, true, 'Saving...');
+    const res = await api('/api/credentials/instagram', {
+      method: 'POST',
       body: JSON.stringify({
         ig_user_id: document.getElementById('credIgUserId').value.trim(),
         meta_access_token: document.getElementById('credMetaToken').value.trim(),
         meta_graph_version: document.getElementById('credMetaVersion').value.trim() || 'v21.0',
       })
     });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Could not save Instagram credentials', false);
+    setBusy(btn, false);
+    if (!res.ok) return toast(res.error || 'Could not save Instagram details', false);
     document.getElementById('credMetaToken').value = '';
-    toast('Instagram credentials saved permanently!');
-    loadAllCredentials();
-  }
-
-  async function clearInstagram() {
-    await fetch('/api/credentials/instagram', { method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
-    toast('Instagram disconnected.');
-    loadAllCredentials();
-  }
-
-  async function testInstagram() {
-    toast('Testing Instagram connection...');
-    const r = await fetch('/api/credentials/test-instagram', { method: 'POST', headers: hdrs() });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Instagram test failed', false);
-    toast(`Instagram connected: @${d.username || d.id}`);
+    toast('Instagram details saved.');
+    await loadAllCredentials();
   }
 
   async function saveUserPreferences(e) {
     e.preventDefault();
-    const r = await fetch('/api/settings', {
-      method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
+    const btn = document.getElementById('schedSaveBtn');
+    setBusy(btn, true, 'Saving...');
+    const res = await api('/api/settings', {
+      method: 'POST',
       body: JSON.stringify({
         poll_interval_seconds: Number(document.getElementById('sysPoll').value),
         max_retries: Number(document.getElementById('sysRetries').value),
@@ -477,9 +553,13 @@
         auto_instagram: document.getElementById('sysAutoIg').checked,
       })
     });
-    if (!r.ok) return toast('Could not save schedule settings', false);
-    toast('Schedule settings saved permanently!');
-    loadAllCredentials();
+    setBusy(btn, false);
+    if (!res.ok) return toast(res.error || 'Could not save schedule settings', false);
+    toast('Schedule settings saved.');
+    await loadAllCredentials();
   }
+
+  setLocked(true);
+  loadAllCredentials();
 </script>
 {% endblock %}

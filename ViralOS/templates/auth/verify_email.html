@@ -2,67 +2,120 @@
 {% block title %}Verify Email · ViralOS Studio{% endblock %}
 
 {% block content %}
-<!-- Full-Page Non-Card Email Verification Gate -->
-<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
-  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-    <!-- Left Column: Clear Full-Width Instructions & Inbox Shortcut -->
-    <div class="lg:col-span-6 space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        Email Verification Gate
-      </div>
-
-      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
-        Check your inbox to unlock your studio.
-      </h1>
-
-      <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
-        We sent a 6-digit verification code to
-        <span class="text-emerald-300 font-bold break-all">{{ user.email }}</span>.
-        Enter the code to activate your private creator workspace.
-      </p>
-
-      <div class="flex flex-wrap items-center gap-3 pt-1">
-        <a href="https://mail.google.com/" target="_blank" rel="noopener"
-          class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">
-          ✉ Open Gmail Inbox ↗
-        </a>
-        <form method="POST" action="{{ url_for('resend_verification') }}">
-          <button type="submit" class="px-4 py-2.5 text-xs font-semibold rounded-xl text-violet-300 hover:text-white hover:bg-slate-800/70 transition">
-            ↻ Resend Verification Code
-          </button>
-        </form>
-      </div>
-
-      <p class="text-xs text-slate-500 pt-2">
-        Code expires in 15 minutes · Check Spam or Updates folder if you don't see it within 30 seconds.
+<section class="min-h-[calc(100vh-10rem)] w-full flex items-center justify-center py-4 sm:py-10">
+  <div class="w-full max-w-md min-w-0 glass rounded-3xl border border-slate-800/80 p-6 sm:p-8 space-y-6">
+    <div class="space-y-2">
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
+        Email verification
+      </span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Check your inbox</h1>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        We sent a 6-digit code to <span class="text-emerald-300 font-bold break-all">{{ user.email }}</span>.
+        Enter it below to unlock your studio.
       </p>
     </div>
 
-    <!-- Right Column: Spacious Full-Width Code Entry (No Box/Card Style) -->
-    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
-      {% if error %}
-      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
-        {{ error }}
+    {% if error %}
+    <div role="alert" class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-sm font-semibold">
+      {{ error }}
+    </div>
+    {% endif %}
+
+    <form id="verifyForm" method="POST" class="space-y-5">
+      <div class="space-y-2">
+        <label for="verifyCodeInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400">6-digit code</label>
+        <input id="verifyCodeInput" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+          required maxlength="6" pattern="[0-9]{6}" placeholder="••••••" autofocus
+          aria-describedby="codeHelp"
+          class="w-full px-4 py-4 text-center font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.4em] rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-emerald-300 placeholder-slate-700 focus:outline-none focus:border-emerald-500 transition" />
+        <p id="codeHelp" class="text-[11px] text-slate-500 text-center">The code expires in 15 minutes. Spaces are removed automatically when you paste.</p>
       </div>
-      {% endif %}
 
-      <form method="POST" class="space-y-6">
-        <div class="space-y-2.5">
-          <label for="verifyCodeInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400">
-            6-Digit Verification Code
-          </label>
-          <input id="verifyCodeInput" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-            required maxlength="6" pattern="[0-9]{6}" placeholder="• • • • • •" autofocus
-            class="w-full px-5 py-4 text-center font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.45em] rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-emerald-300 placeholder-slate-700 focus:outline-none focus:border-emerald-500 transition" />
-        </div>
+      <button type="submit"
+        class="w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-xl shadow-emerald-600/25 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        Verify email &amp; enter studio <span aria-hidden="true">→</span>
+      </button>
+    </form>
 
-        <button type="submit"
-          class="w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-xl shadow-emerald-600/25 transition">
-          Verify Email &amp; Enter Studio →
+    <div class="space-y-3 border-t border-slate-800/80 pt-5">
+      <form id="resendForm" method="POST" action="{{ url_for('resend_verification') }}" class="flex">
+        <button type="submit" id="resendBtn"
+          class="w-full px-4 py-3 text-xs font-bold rounded-xl text-violet-200 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/25 transition disabled:opacity-50 disabled:cursor-not-allowed">
+          Resend verification code
         </button>
       </form>
+      <p class="text-[11px] text-slate-500 text-center">
+        Not in your inbox? Check spam or promotions. Wrong account?
+        <a href="{{ url_for('logout') }}" class="text-violet-300 font-semibold hover:underline">Log out</a>.
+      </p>
     </div>
   </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var input = document.getElementById('verifyCodeInput');
+  var form = document.getElementById('verifyForm');
+  var resendForm = document.getElementById('resendForm');
+  var resendBtn = document.getElementById('resendBtn');
+  var resendLabel = resendBtn.textContent.trim();
+  var COOLDOWN_MS = 60000;
+  var KEY = 'viralos_resend_until';
+  var timer = null;
+
+  // Keep only digits, so pasted codes such as "123 456" work.
+  input.addEventListener('input', function () {
+    var digits = input.value.replace(/\D/g, '').slice(0, 6);
+    if (input.value !== digits) input.value = digits;
+  });
+
+  // Session storage survives the redirect after a resend. It is wrapped in
+  // try/catch because it can be blocked (private windows, strict settings).
+  function readUntil() {
+    try { return Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { return 0; }
+  }
+  function writeUntil(ts) {
+    try { sessionStorage.setItem(KEY, String(ts)); } catch (e) { /* ignore */ }
+  }
+
+  function renderCooldown() {
+    clearTimeout(timer);
+    var left = Math.ceil((readUntil() - Date.now()) / 1000);
+    if (left > 0) {
+      resendBtn.disabled = true;
+      resendBtn.textContent = 'Resend available in ' + left + 's';
+      timer = setTimeout(renderCooldown, 1000);
+    } else {
+      resendBtn.disabled = false;
+      resendBtn.textContent = resendLabel;
+    }
+  }
+
+  resendForm.addEventListener('submit', function (e) {
+    if (readUntil() > Date.now()) { e.preventDefault(); return; }
+    writeUntil(Date.now() + COOLDOWN_MS);
+  });
+
+  // Block double-submit on the verify form.
+  var verifying = false;
+  form.addEventListener('submit', function (e) {
+    if (verifying) { e.preventDefault(); return; }
+    verifying = true;
+    var b = form.querySelector('button[type="submit"]');
+    b.disabled = true;
+    b.setAttribute('aria-busy', 'true');
+  });
+  window.addEventListener('pageshow', function () {
+    verifying = false;
+    var b = form.querySelector('button[type="submit"]');
+    b.disabled = false;
+    b.removeAttribute('aria-busy');
+  });
+
+  renderCooldown();
+})();
+</script>
 {% endblock %}
