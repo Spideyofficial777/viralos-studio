@@ -3,8 +3,8 @@ name: Daily 1080p Raw Clips Fetcher
 on:
   schedule:
     # 5:00 AM IST (23:30 UTC) and 6:00 PM IST (12:30 UTC)
-    - cron: '30 23 * * *'
-    - cron: '30 12 * * *'
+    - cron: '30 21 * * *'
+    - cron: '30 9 * * *'
   workflow_dispatch:
     inputs:
       keyword_filter:
