@@ -1,0 +1,414 @@
+"""Flask Blueprint for ViralOS Instagram OAuth, Dual-Secret Webhook, Comment-to-DM Campaigns, Leads, Tracked Links, and Health."""
+import csv
+import hashlib
+import io
+import logging
+import os
+import time
+from typing import Callable, Optional
+
+from flask import Blueprint, Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
+
+from .crypto import sign_oauth_state, verify_oauth_state, verify_webhook_signature
+from .meta_api import (
+    MetaGraphClient,
+    build_oauth_authorize_url,
+    exchange_legacy_code,
+    exchange_unified_code,
+    is_unified_login_enabled,
+    meta_graph_api_version,
+)
+from .store import InstagramStore
+
+log = logging.getLogger("viralos.instagram.routes")
+
+
+def create_instagram_blueprint(
+    store: InstagramStore,
+    db,
+    require_login: Callable,
+    require_api_user: Callable,
+    get_public_base_url: Callable[[int], str],
+    get_state_secret: Callable[[], str],
+    worker=None,
+) -> Blueprint:
+    bp = Blueprint("instagram_automation", __name__)
+
+    # ======================== PART 1: DUAL META OAUTH ========================
+    @bp.route("/api/instagram/connect", methods=["GET"])
+    @require_login
+    def instagram_connect():
+        uid = g.user["id"]
+        base_url = get_public_base_url(uid).rstrip("/")
+        redirect_uri = f"{base_url}/api/instagram/callback"
+        state = sign_oauth_state(uid, get_state_secret())
+        try:
+            auth = build_oauth_authorize_url(redirect_uri=redirect_uri, state=state)
+        except ValueError as exc:
+            if request.args.get("format") == "json":
+                return jsonify({"error": str(exc)}), 400
+            flash(f"Instagram OAuth not configured: {exc}", "error")
+            return redirect(url_for("connections_page"))
+
+        if request.args.get("format") == "json":
+            return jsonify({
+                "url": auth["url"],
+                "meta_login": auth["meta_login"],
+                "redirect_uri": redirect_uri,
+            })
+        return redirect(auth["url"])
+
+    @bp.route("/api/instagram/callback", methods=["GET"])
+    def instagram_callback():
+        if request.args.get("error"):
+            err_msg = request.args.get("error_description") or request.args.get("error_reason") or request.args.get("error")
+            flash(f"Instagram connection cancelled or failed: {err_msg}", "error")
+            return redirect(url_for("connections_page"))
+
+        state = (request.args.get("state") or "").strip()
+        code = (request.args.get("code") or "").strip()
+        if not code:
+            return jsonify({"error": "Missing OAuth authorization code."}), 400
+
+        try:
+            payload = verify_oauth_state(state, get_state_secret(), max_age_seconds=600)
+            uid = int(payload["user_id"])
+        except ValueError as exc:
+            if g.get("user"):
+                flash(f"Invalid or expired Instagram OAuth state: {exc}", "error")
+                return redirect(url_for("connections_page"))
+            return jsonify({"error": f"Invalid OAuth state: {exc}"}), 400
+
+        base_url = get_public_base_url(uid).rstrip("/")
+        redirect_uri = f"{base_url}/api/instagram/callback"
+
+        try:
+            if is_unified_login_enabled():
+                exchanged = exchange_unified_code(code=code, redirect_uri=redirect_uri)
+            else:
+                exchanged = exchange_legacy_code(code=code, redirect_uri=redirect_uri)
+
+            accounts = exchanged.get("accounts") or []
+            if not accounts:
+                raise RuntimeError("No Instagram Business or Creator accounts were found on this Meta login.")
+
+            connected_handles = []
+            for acc in accounts:
+                saved = store.upsert_account(
+                    user_id=uid,
+                    instagram_id=acc["instagram_id"],
+                    access_token=acc["access_token"],
+                    meta_login=acc["meta_login"],
+                    username=acc.get("username", ""),
+                    name=acc.get("name", ""),
+                    profile_picture_url=acc.get("profile_picture_url", ""),
+                    token_expires_at=exchanged.get("token_expires_at"),
+                    page_id=acc.get("page_id", ""),
+                    page_name=acc.get("page_name", ""),
+                    webhook_subscribed=False,
+                )
+                # Auto-subscribe webhooks (comments + messages)
+                try:
+                    client = MetaGraphClient(
+                        instagram_id=acc["instagram_id"],
+                        access_token=acc["access_token"],
+                        meta_login=acc["meta_login"],
+                    )
+                    client.subscribe_webhooks(["comments", "messages"])
+                    store.set_account_webhook_subscribed(saved["id"], True)
+                except Exception as sub_exc:
+                    log.warning("Webhook auto-subscribe failed for IG %s: %s", acc["instagram_id"], sub_exc)
+
+                # Also sync primary account into existing ViralOS Reel uploader settings for seamless compatibility
+                db.set_setting(uid, "ig_user_id", acc["instagram_id"])
+                db.set_setting(uid, "meta_access_token", acc["access_token"])
+                db.set_setting(uid, "meta_graph_version", meta_graph_api_version())
+                connected_handles.append(f"@{acc.get('username') or acc['instagram_id']}")
+
+            db.log_event(
+                "instagram.oauth_connected",
+                f"Connected {len(connected_handles)} Instagram account(s) via {exchanged['meta_login']}: {', '.join(connected_handles)}",
+                user_id=uid,
+            )
+            flash(f"Connected Instagram ({exchanged['meta_login']}): {', '.join(connected_handles)}", "success")
+        except Exception as exc:
+            log.warning("Instagram OAuth callback failed: %s", exc)
+            db.log_event("instagram.oauth_error", str(exc), level="ERROR", user_id=uid)
+            flash(f"Instagram OAuth error: {exc}", "error")
+
+        return redirect(url_for("connections_page"))
+
+    @bp.route("/api/instagram/accounts", methods=["GET"])
+    @require_api_user
+    def api_list_instagram_accounts():
+        uid = g.api_user["id"]
+        accounts = store.list_accounts(user_id=uid, active_only=True, include_token=False)
+        return jsonify({
+            "accounts": accounts,
+            "oauth_mode": "UNIFIED" if is_unified_login_enabled() else "INSTAGRAM",
+            "graph_api_version": meta_graph_api_version(),
+        })
+
+    @bp.route("/api/instagram/accounts/<int:account_id>", methods=["DELETE"])
+    @require_api_user
+    def api_disconnect_instagram_account(account_id: int):
+        uid = g.api_user["id"]
+        ok = store.disconnect_account(account_id, uid)
+        if not ok:
+            return jsonify({"error": "Instagram account not found."}), 404
+        db.log_event("instagram.account_disconnected", f"Disconnected Instagram account #{account_id}", user_id=uid)
+        return jsonify({"status": "disconnected", "account_id": account_id})
+
+    @bp.route("/api/instagram/accounts/<int:account_id>/subscribe", methods=["POST"])
+    @require_api_user
+    def api_resubscribe_instagram_webhooks(account_id: int):
+        uid = g.api_user["id"]
+        acc = store.get_account(account_id, user_id=uid, include_token=True)
+        if not acc or not acc.get("is_active"):
+            return jsonify({"error": "Instagram account not found."}), 404
+        try:
+            client = MetaGraphClient(acc["instagram_id"], acc["access_token"], acc["meta_login"])
+            res = client.subscribe_webhooks(["comments", "messages"])
+            store.set_account_webhook_subscribed(account_id, True)
+            return jsonify({"status": "subscribed", "meta_response": res})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 502
+
+    @bp.route("/api/instagram/accounts/<int:account_id>/media", methods=["GET"])
+    @require_api_user
+    def api_list_instagram_media(account_id: int):
+        uid = g.api_user["id"]
+        acc = store.get_account(account_id, user_id=uid, include_token=True)
+        if not acc or not acc.get("is_active"):
+            return jsonify({"error": "Instagram account not found."}), 404
+        try:
+            client = MetaGraphClient(acc["instagram_id"], acc["access_token"], acc["meta_login"])
+            return jsonify({"media": client.list_recent_media(limit=25)})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 502
+
+    # ======================== DUAL-SECRET META WEBHOOK ========================
+    @bp.route("/api/webhook", methods=["GET", "POST"])
+    def meta_webhook():
+        if request.method == "GET":
+            mode = request.args.get("hub.mode", "")
+            token = request.args.get("hub.verify_token", "")
+            challenge = request.args.get("hub.challenge", "")
+            expected = os.getenv("WEBHOOK_VERIFY_TOKEN", "").strip()
+            if mode == "subscribe" and expected and token == expected:
+                return Response(challenge, status=200, mimetype="text/plain")
+            return jsonify({"error": "Webhook verification failed."}), 403
+
+        raw_body = request.get_data(cache=True)
+        sig_header = request.headers.get("X-Hub-Signature-256", "")
+        secrets_list = [
+            os.getenv("FACEBOOK_APP_SECRET", ""),
+            os.getenv("INSTAGRAM_APP_SECRET", ""),
+        ]
+        if not verify_webhook_signature(raw_body, sig_header, secrets_list):
+            return jsonify({"error": "Invalid X-Hub-Signature-256 signature."}), 403
+
+        body = request.get_json(silent=True) or {}
+        enqueued = 0
+        for entry in body.get("entry") or []:
+            entry_ig_id = str(entry.get("id") or "")
+            if not entry_ig_id:
+                continue
+            matched_accounts = store.get_accounts_by_instagram_id(entry_ig_id, include_token=False)
+            if not matched_accounts:
+                continue
+
+            # 1. Comment changes
+            for change in entry.get("changes") or []:
+                if change.get("field") != "comments":
+                    continue
+                val = change.get("value") or {}
+                frm = val.get("from") or {}
+                media = val.get("media") or {}
+                payload = {
+                    "comment_id": str(val.get("id") or ""),
+                    "media_id": str(media.get("id") or val.get("media_id") or ""),
+                    "text": val.get("text") or "",
+                    "from_id": str(frm.get("id") or ""),
+                    "from_username": frm.get("username") or "",
+                    "source": "webhook",
+                }
+                for acc in matched_accounts:
+                    store.enqueue_job(
+                        job_type="comment_event",
+                        payload=payload,
+                        user_id=acc["user_id"],
+                        account_id=acc["id"],
+                    )
+                    enqueued += 1
+
+            # 2. Messaging events (inbound DMs, Story replies, postback button taps, read receipts)
+            for msg_ev in entry.get("messaging") or []:
+                sender_id = str((msg_ev.get("sender") or {}).get("id") or "")
+                if msg_ev.get("postback"):
+                    pb = msg_ev["postback"]
+                    payload = {
+                        "sender_id": sender_id,
+                        "payload": pb.get("payload") or "",
+                        "title": pb.get("title") or "",
+                    }
+                    for acc in matched_accounts:
+                        store.enqueue_job(
+                            job_type="postback_event",
+                            payload=payload,
+                            user_id=acc["user_id"],
+                            account_id=acc["id"],
+                        )
+                        enqueued += 1
+                elif msg_ev.get("message") and not (msg_ev["message"].get("is_echo")):
+                    msg = msg_ev["message"]
+                    payload = {
+                        "sender_id": sender_id,
+                        "message_id": str(msg.get("mid") or ""),
+                        "text": msg.get("text") or "",
+                        "is_story_reply": bool(msg.get("reply_to", {}).get("story")),
+                    }
+                    for acc in matched_accounts:
+                        store.enqueue_job(
+                            job_type="dm_event",
+                            payload=payload,
+                            user_id=acc["user_id"],
+                            account_id=acc["id"],
+                        )
+                        enqueued += 1
+
+        # Respond 200 OK immediately while worker processes asynchronously
+        return jsonify({"received": True, "enqueued": enqueued}), 200
+
+    # ======================== PART 2: CAMPAIGNS, LEADS & TRACKED LINKS ========================
+    @bp.route("/api/instagram/campaigns", methods=["GET", "POST"])
+    @require_api_user
+    def api_instagram_campaigns():
+        uid = g.api_user["id"]
+        if request.method == "GET":
+            account_id = request.args.get("account_id", type=int)
+            return jsonify({"campaigns": store.list_campaigns(user_id=uid, account_id=account_id)})
+
+        d = request.get_json(silent=True) or {}
+        if not d.get("account_id"):
+            return jsonify({"error": "Select a connected Instagram account first."}), 400
+        acc = store.get_account(int(d["account_id"]), user_id=uid, include_token=False)
+        if not acc or not acc.get("is_active"):
+            return jsonify({"error": "Selected Instagram account is not connected."}), 404
+        try:
+            camp = store.create_campaign(uid, d)
+            db.log_event("instagram.campaign_created", f"Created IG campaign '{camp['name']}'", user_id=uid)
+            return jsonify({"status": "created", "campaign": camp}), 201
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @bp.route("/api/instagram/campaigns/<int:campaign_id>", methods=["GET", "PATCH", "DELETE"])
+    @require_api_user
+    def api_instagram_campaign_detail(campaign_id: int):
+        uid = g.api_user["id"]
+        if request.method == "GET":
+            camp = store.get_campaign(campaign_id, user_id=uid)
+            if not camp:
+                return jsonify({"error": "Campaign not found."}), 404
+            return jsonify({"campaign": camp})
+
+        if request.method == "DELETE":
+            if not store.delete_campaign(campaign_id, uid):
+                return jsonify({"error": "Campaign not found."}), 404
+            db.log_event("instagram.campaign_deleted", f"Deleted IG campaign #{campaign_id}", user_id=uid)
+            return jsonify({"status": "deleted"})
+
+        d = request.get_json(silent=True) or {}
+        try:
+            updated = store.update_campaign(campaign_id, uid, d)
+            if not updated:
+                return jsonify({"error": "Campaign not found."}), 404
+            return jsonify({"status": "updated", "campaign": updated})
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    @bp.route("/api/instagram/leads", methods=["GET"])
+    @require_api_user
+    def api_instagram_leads():
+        uid = g.api_user["id"]
+        campaign_id = request.args.get("campaign_id", type=int)
+        return jsonify({"leads": store.list_leads(user_id=uid, campaign_id=campaign_id)})
+
+    @bp.route("/api/instagram/leads/export.csv", methods=["GET"])
+    @require_api_user
+    def api_instagram_leads_csv():
+        uid = g.api_user["id"]
+        campaign_id = request.args.get("campaign_id", type=int)
+        leads = store.list_leads(user_id=uid, campaign_id=campaign_id, limit=5000)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["ID", "Campaign", "Instagram ID", "Username", "Email", "Phone", "Welcome Email Sent", "Captured At"])
+        for l in leads:
+            writer.writerow([
+                l["id"],
+                l.get("campaign_name") or l["campaign_id"],
+                l["recipient_ig_id"],
+                l.get("recipient_username") or "",
+                l.get("email") or "",
+                l.get("phone") or "",
+                "yes" if l.get("welcome_email_sent") else "no",
+                time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(float(l["created_at"]))),
+            ])
+        return Response(
+            buf.getvalue(),
+            status=200,
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=viralos_instagram_leads.csv"},
+        )
+
+    @bp.route("/r/<slug>", methods=["GET"])
+    def tracked_link_redirect(slug: str):
+        ip_raw = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+        ip_hash = hashlib.sha256(ip_raw.encode("utf-8")).hexdigest()[:16] if ip_raw else ""
+        link = store.resolve_tracked_link(
+            slug=slug,
+            record_click=True,
+            ip_hash=ip_hash,
+            user_agent=request.headers.get("User-Agent", ""),
+        )
+        if not link:
+            abort(404)
+        return redirect(link["target_url"], code=302)
+
+    @bp.route("/api/health", methods=["GET"])
+    def api_health():
+        db_ok = store.db_ping()
+        backlog = store.queue_backlog_stats()
+        heartbeats = store.get_heartbeats()
+        worker_alive = any(hb.get("age_seconds", 999) < 120 for hb in heartbeats) if heartbeats else False
+        return jsonify({
+            "ok": db_ok,
+            "db": "ok" if db_ok else "error",
+            "queue_backlog": backlog,
+            "worker_alive": worker_alive,
+            "worker_heartbeats": heartbeats,
+            "oauth_mode": "UNIFIED" if is_unified_login_enabled() else "INSTAGRAM",
+            "meta_graph_api_version": meta_graph_api_version(),
+        }), (200 if db_ok else 503)
+
+    # ======================== UI PAGES ========================
+    @bp.route("/instagram/campaigns", methods=["GET"])
+    @require_login
+    def instagram_campaigns_page():
+        uid = g.user["id"]
+        accounts = store.list_accounts(user_id=uid, active_only=True, include_token=False)
+        return render_template(
+            "instagram/campaigns.html",
+            user=g.user,
+            accounts=accounts,
+            oauth_mode="UNIFIED" if is_unified_login_enabled() else "INSTAGRAM",
+        )
+
+    @bp.route("/instagram/leads", methods=["GET"])
+    @require_login
+    def instagram_leads_page():
+        uid = g.user["id"]
+        campaigns = store.list_campaigns(user_id=uid)
+        return render_template("instagram/leads.html", user=g.user, campaigns=campaigns)
+
+    return bp

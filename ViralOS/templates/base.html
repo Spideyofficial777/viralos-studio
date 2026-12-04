@@ -4,9 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <title>{% block title %}ViralOS Studio · Pro v3{% endblock %}</title>
-  <meta name="description" content="ViralOS Studio — schedule and auto-publish Shorts and Reels to YouTube and Instagram." />
-  <meta name="theme-color" content="#060913" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1' y1='0' y2='1'%3E%3Cstop offset='0' stop-color='%238b5cf6'/%3E%3Cstop offset='1' stop-color='%23f43f5e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='64' font-family='Arial' font-size='42' font-weight='800' text-anchor='middle' fill='white'%3EVO%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -50,18 +47,9 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    /* Keyboard focus ring for every interactive element (mouse users are unaffected). */
-    :focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; border-radius: 0.75rem; }
-    .skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .skip-link:focus { position: fixed; top: 0.75rem; left: 0.75rem; z-index: 60; padding: 0.6rem 1rem; border-radius: 0.75rem; background: #7c3aed; color: #fff; font-weight: 700; }
-    /* Toast: a slide/fade-in that respects reduced-motion preferences. */
-    #toast { transition: opacity 0.2s ease, transform 0.2s ease; }
-    #toast.is-hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden antialiased selection:bg-violet-500/30">
-  <a href="#main" class="skip-link">Skip to content</a>
   {% set is_verified_user = g.user and g.user.is_verified %}
   {% set is_admin_user = is_verified_user and g.user.role == 'admin' %}
   {% set ep = request.endpoint or '' %}
@@ -99,6 +87,10 @@
           <a href="{{ url_for('connections_page') }}"
             class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
             Integrations
+          </a>
+          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}"
+            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep and 'instagram_' in ep else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
+            IG Automation
           </a>
 
           <a href="{{ url_for('fetcher.fetcher_page') }}"
@@ -168,7 +160,7 @@
           </a>
         {% endif %}
 
-        <button id="mobileMenuBtn" type="button" onclick="toggleMobileMenu()" aria-label="Toggle Menu" aria-expanded="false" aria-controls="mobileNav"
+        <button id="mobileMenuBtn" type="button" onclick="toggleMobileMenu()" aria-label="Toggle Menu" aria-expanded="false"
           class="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500">
           <svg id="iconOpen" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
@@ -216,6 +208,10 @@
           <a href="{{ url_for('connections_page') }}"
             class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
             Integrations (YT · Drive · IG)
+          </a>
+          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}"
+            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep and 'instagram_' in ep else 'text-slate-300 hover:bg-slate-900' }}">
+            IG Automation
           </a>
 
           <a href="{{ url_for('fetcher.fetcher_page') }}"
@@ -266,7 +262,7 @@
     </div>
   </header>
 
-  <main id="main" tabindex="-1" class="w-full max-w-6xl mx-auto px-4 sm:px-5 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden focus:outline-none">
+  <main class="w-full max-w-6xl mx-auto px-3.5 sm:px-5 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <div class="space-y-2.5">
@@ -282,43 +278,20 @@
     {% block content %}{% endblock %}
   </main>
 
-  <div id="toast" role="status" aria-live="polite" class="is-hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-4 py-3 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50"></div>
+  <div id="toast" class="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 hidden sm:max-w-sm px-5 py-3.5 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50"></div>
 
   <script>
-    // ---- Shared helpers (available on every page) ----
-    // Escape untrusted text (job titles, template names, Drive file names, error text) before
-    // putting it into innerHTML. Without this, a title like <img onerror=...> would run script.
-    window.esc = function (value) {
-      return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    };
-
-    let __toastTimer = null;
-    window.toast = function (msg, ok = true) {
-      const t = document.getElementById('toast');
-      if (!t) return;
-      t.textContent = msg;
-      t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-4 py-3 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50 transition ' +
-        (ok ? 'bg-emerald-950/95 border-emerald-700 text-emerald-200' : 'bg-rose-950/95 border-rose-700 text-rose-200');
-      // Reset the timer so a newer toast is not hidden early by an older one.
-      clearTimeout(__toastTimer);
-      __toastTimer = setTimeout(() => t.classList.add('is-hidden'), 4500);
-    };
-
-    function toggleMobileMenu(forceClose = false) {
+    function toggleMobileMenu() {
       const nav = document.getElementById('mobileNav');
       const btn = document.getElementById('mobileMenuBtn');
       const openIco = document.getElementById('iconOpen');
       const closeIco = document.getElementById('iconClose');
       if (!nav) return;
-      const willHide = forceClose ? true : !nav.classList.contains('hidden');
-      nav.classList.toggle('hidden', willHide);
-      if (btn) btn.setAttribute('aria-expanded', String(!willHide));
-      if (openIco) openIco.classList.toggle('hidden', !willHide);
-      if (closeIco) closeIco.classList.toggle('hidden', willHide);
+      const isHidden = nav.classList.toggle('hidden');
+      if (btn) btn.setAttribute('aria-expanded', String(!isHidden));
+      if (openIco) openIco.classList.toggle('hidden', !isHidden);
+      if (closeIco) closeIco.classList.toggle('hidden', isHidden);
     }
-    // Close the mobile drawer with Escape, or after tapping a link inside it.
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleMobileMenu(true); });
-    document.getElementById('mobileNav')?.addEventListener('click', e => { if (e.target.closest('a')) toggleMobileMenu(true); });
   </script>
   {% block scripts %}{% endblock %}
 </body>

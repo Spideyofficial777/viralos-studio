@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Captured Leads · ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="w-full min-w-0 space-y-6 pb-8">
+  <section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Lead Capture CRM</span>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Instagram Captured Leads</h1>
+      <p class="text-xs sm:text-sm text-slate-400 mt-1">Emails and phone numbers captured via Comment-to-DM funnels, ready for 1-click CSV export.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      <select id="leadCampaignFilter" onchange="loadLeads()" class="px-3.5 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white">
+        <option value="">All Campaigns</option>
+        {% for c in campaigns %}
+        <option value="{{ c.id }}">{{ c.name }}</option>
+        {% endfor %}
+      </select>
+      <button onclick="exportCsv()" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow transition">Export CSV</button>
+      <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">← Campaigns</a>
+    </div>
+  </section>
+
+  <section class="rounded-3xl glass border border-slate-800/90 p-5 overflow-x-auto">
+    <table class="w-full text-left text-xs">
+      <thead class="text-slate-400 border-b border-slate-800">
+        <tr>
+          <th class="py-3 px-3">Campaign</th>
+          <th class="py-3 px-3">Instagram User</th>
+          <th class="py-3 px-3">Email</th>
+          <th class="py-3 px-3">Phone</th>
+          <th class="py-3 px-3">Welcome Email</th>
+          <th class="py-3 px-3">Captured</th>
+        </tr>
+      </thead>
+      <tbody id="leadsBody" class="divide-y divide-slate-800/70 text-slate-200">
+        <tr><td colspan="6" class="py-6 text-center text-slate-500">Loading leads...</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+
+  async function loadLeads() {
+    const cid = document.getElementById('leadCampaignFilter').value;
+    const url = cid ? `/api/instagram/leads?campaign_id=${cid}` : '/api/instagram/leads';
+    const r = await fetch(url, { headers: { 'X-API-Secret': USER_API_SECRET } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const tbody = document.getElementById('leadsBody');
+    if (!d.leads.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500">No leads captured yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = d.leads.map(l => `
+      <tr class="hover:bg-slate-900/50">
+        <td class="py-3 px-3 font-semibold text-white">${l.campaign_name || ('#' + l.campaign_id)}</td>
+        <td class="py-3 px-3 text-fuchsia-300">${l.recipient_username ? '@' + l.recipient_username : l.recipient_ig_id}</td>
+        <td class="py-3 px-3">${l.email || '—'}</td>
+        <td class="py-3 px-3">${l.phone || '—'}</td>
+        <td class="py-3 px-3">${l.welcome_email_sent ? '<span class="text-emerald-400 font-bold">Sent ✓</span>' : '<span class="text-slate-500">—</span>'}</td>
+        <td class="py-3 px-3 text-slate-400">${new Date(l.created_at * 1000).toLocaleString()}</td>
+      </tr>
+    `).join('');
+  }
+
+  function exportCsv() {
+    const cid = document.getElementById('leadCampaignFilter').value;
+    const url = cid ? `/api/instagram/leads/export.csv?campaign_id=${cid}` : '/api/instagram/leads/export.csv';
+    fetch(url, { headers: { 'X-API-Secret': USER_API_SECRET } })
+      .then(r => r.blob())
+      .then(blob => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'viralos_instagram_leads.csv';
+        a.click();
+      });
+  }
+
+  loadLeads();
+</script>
+{% endblock %}

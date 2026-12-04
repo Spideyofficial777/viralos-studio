@@ -1,0 +1,418 @@
+"""Meta Graph API & Dual Login (Unified Facebook Login for Business + Legacy Instagram Login) client."""
+import logging
+import os
+import time
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
+
+import requests
+
+log = logging.getLogger("viralos.instagram.meta_api")
+
+LEGACY_SCOPES = (
+    "instagram_business_basic,"
+    "instagram_business_manage_messages,"
+    "instagram_business_manage_comments,"
+    "instagram_business_manage_insights"
+)
+
+
+class MetaAPIError(RuntimeError):
+    """Structured Meta Graph API error preserving code and subcode."""
+
+    def __init__(self, message: str, status_code: int = 400, code: Optional[int] = None, subcode: Optional[int] = None, payload: Optional[Dict] = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.subcode = subcode
+        self.payload = payload or {}
+
+
+def meta_graph_api_version() -> str:
+    return os.getenv("META_GRAPH_API_VERSION", "v25.0").strip() or "v25.0"
+
+
+def is_unified_login_enabled() -> bool:
+    return bool(os.getenv("META_LOGIN_CONFIG_ID", "").strip())
+
+
+def graph_base_url(meta_login: str, version: Optional[str] = None) -> str:
+    """Route API calls by meta_login mode: UNIFIED -> graph.facebook.com, INSTAGRAM -> graph.instagram.com."""
+    ver = (version or meta_graph_api_version()).strip()
+    if (meta_login or "").upper() == "UNIFIED":
+        return f"https://graph.facebook.com/{ver}"
+    return f"https://graph.instagram.com/{ver}"
+
+
+def normalize_instagram_id(user_info: Dict[str, Any]) -> str:
+    """Meta quirk: always store userInfo.user_id ?? userInfo.id so webhooks match account rows."""
+    val = user_info.get("user_id") or user_info.get("id") or ""
+    return str(val).strip()
+
+
+def build_oauth_authorize_url(redirect_uri: str, state: str) -> Dict[str, str]:
+    """Build either Unified Facebook Login for Business URL or Legacy Instagram Login URL."""
+    config_id = os.getenv("META_LOGIN_CONFIG_ID", "").strip()
+    if config_id:
+        app_id = os.getenv("META_APP_ID", "").strip()
+        if not app_id:
+            raise ValueError("META_APP_ID is required when META_LOGIN_CONFIG_ID is set.")
+        params = urlencode({
+            "client_id": app_id,
+            "config_id": config_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "prompt": "login",
+            "state": state,
+        })
+        return {
+            "meta_login": "UNIFIED",
+            "url": f"https://www.facebook.com/dialog/oauth?{params}",
+        }
+
+    ig_app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
+    if not ig_app_id:
+        raise ValueError("INSTAGRAM_APP_ID (or META_APP_ID + META_LOGIN_CONFIG_ID) must be configured.")
+    params = urlencode({
+        "client_id": ig_app_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": LEGACY_SCOPES,
+        "state": state,
+    })
+    return {
+        "meta_login": "INSTAGRAM",
+        "url": f"https://www.instagram.com/oauth/authorize?{params}",
+    }
+
+
+def _raise_for_meta_response(resp: requests.Response) -> Dict[str, Any]:
+    try:
+        data = resp.json()
+    except Exception:
+        data = {"raw": resp.text[:400]}
+    if not resp.ok or (isinstance(data, dict) and "error" in data and isinstance(data["error"], dict)):
+        err = data.get("error", {}) if isinstance(data, dict) else {}
+        msg = err.get("message") or data.get("error_message") or resp.text[:300]
+        raise MetaAPIError(
+            message=f"Meta API HTTP {resp.status_code}: {msg}",
+            status_code=resp.status_code,
+            code=err.get("code"),
+            subcode=err.get("error_subcode"),
+            payload=data if isinstance(data, dict) else {},
+        )
+    return data if isinstance(data, dict) else {"data": data}
+
+
+def exchange_unified_code(code: str, redirect_uri: str, session_http: Optional[requests.Session] = None) -> Dict[str, Any]:
+    """Unified Login token exchange + /debug_token + assigned IG professional accounts discovery."""
+    http = session_http or requests
+    ver = meta_graph_api_version()
+    app_id = os.getenv("META_APP_ID", "").strip()
+    app_secret = os.getenv("FACEBOOK_APP_SECRET", "").strip()
+    if not (app_id and app_secret):
+        raise ValueError("META_APP_ID and FACEBOOK_APP_SECRET are required for Unified Login.")
+
+    tok_resp = http.get(
+        f"https://graph.facebook.com/{ver}/oauth/access_token",
+        params={
+            "client_id": app_id,
+            "client_secret": app_secret,
+            "redirect_uri": redirect_uri,
+            "code": code,
+        },
+        timeout=25,
+    )
+    tok_data = _raise_for_meta_response(tok_resp)
+    access_token = tok_data.get("access_token", "")
+    if not access_token:
+        raise MetaAPIError("Meta did not return an access_token.", status_code=502, payload=tok_data)
+
+    # Check expiry via /debug_token (System User tokens have expires_at == 0 => never expiring)
+    expires_at: Optional[float] = None
+    try:
+        dbg_resp = http.get(
+            f"https://graph.facebook.com/{ver}/debug_token",
+            params={
+                "input_token": access_token,
+                "access_token": f"{app_id}|{app_secret}",
+            },
+            timeout=20,
+        )
+        dbg_data = _raise_for_meta_response(dbg_resp).get("data", {})
+        exp = dbg_data.get("expires_at")
+        if isinstance(exp, (int, float)) and exp > 0:
+            expires_at = float(exp)
+        elif exp == 0:
+            expires_at = None  # Never-expiring system user token
+    except Exception as exc:
+        log.warning("Could not inspect token via /debug_token: %s", exc)
+        if tok_data.get("expires_in"):
+            expires_at = time.time() + float(tok_data["expires_in"])
+
+    accounts = get_assigned_instagram_accounts(access_token, ver=ver, session_http=http)
+    return {
+        "meta_login": "UNIFIED",
+        "access_token": access_token,
+        "token_expires_at": expires_at,
+        "accounts": accounts,
+    }
+
+
+def get_assigned_instagram_accounts(
+    access_token: str,
+    ver: Optional[str] = None,
+    session_http: Optional[requests.Session] = None,
+) -> List[Dict[str, Any]]:
+    """Fetch assigned Instagram professional accounts via /me/accounts (business_management)."""
+    http = session_http or requests
+    version = ver or meta_graph_api_version()
+    resp = http.get(
+        f"https://graph.facebook.com/{version}/me/accounts",
+        params={
+            "fields": "id,name,access_token,instagram_business_account{id,user_id,username,name,profile_picture_url}",
+            "limit": 100,
+            "access_token": access_token,
+        },
+        timeout=25,
+    )
+    data = _raise_for_meta_response(resp)
+    found: List[Dict[str, Any]] = []
+    seen_ids = set()
+    for page in data.get("data", []):
+        ig = page.get("instagram_business_account")
+        if not isinstance(ig, dict):
+            continue
+        ig_id = normalize_instagram_id(ig)
+        if not ig_id or ig_id in seen_ids:
+            continue
+        seen_ids.add(ig_id)
+        found.append({
+            "instagram_id": ig_id,
+            "username": ig.get("username") or "",
+            "name": ig.get("name") or page.get("name") or "",
+            "profile_picture_url": ig.get("profile_picture_url") or "",
+            "page_id": str(page.get("id") or ""),
+            "page_name": page.get("name") or "",
+            "access_token": page.get("access_token") or access_token,
+            "meta_login": "UNIFIED",
+        })
+    return found
+
+
+def exchange_legacy_code(code: str, redirect_uri: str, session_http: Optional[requests.Session] = None) -> Dict[str, Any]:
+    """Legacy Instagram Login: short-lived exchange -> 60-day long-lived swap -> /me profile."""
+    http = session_http or requests
+    ver = meta_graph_api_version()
+    ig_app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
+    ig_app_secret = os.getenv("INSTAGRAM_APP_SECRET", "").strip()
+    if not (ig_app_id and ig_app_secret):
+        raise ValueError("INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are required for Legacy Instagram Login.")
+
+    short_resp = http.post(
+        "https://api.instagram.com/oauth/access_token",
+        data={
+            "client_id": ig_app_id,
+            "client_secret": ig_app_secret,
+            "grant_type": "authorization_code",
+            "redirect_uri": redirect_uri,
+            "code": code,
+        },
+        timeout=25,
+    )
+    short_data = _raise_for_meta_response(short_resp)
+    short_token = short_data.get("access_token", "")
+    if not short_token:
+        raise MetaAPIError("Instagram did not return a short-lived access_token.", status_code=502, payload=short_data)
+
+    # Swap for 60-day long-lived token
+    ll_resp = http.get(
+        "https://graph.instagram.com/access_token",
+        params={
+            "grant_type": "ig_exchange_token",
+            "client_secret": ig_app_secret,
+            "access_token": short_token,
+        },
+        timeout=25,
+    )
+    ll_data = _raise_for_meta_response(ll_resp)
+    long_token = ll_data.get("access_token") or short_token
+    expires_in = float(ll_data.get("expires_in") or 5184000)  # 60 days default
+    expires_at = time.time() + expires_in
+
+    # Fetch user profile and normalize user_id ?? id
+    me_resp = http.get(
+        f"https://graph.instagram.com/{ver}/me",
+        params={
+            "fields": "user_id,id,username,name,profile_picture_url",
+            "access_token": long_token,
+        },
+        timeout=20,
+    )
+    me_data = _raise_for_meta_response(me_resp)
+    ig_id = normalize_instagram_id(me_data) or str(short_data.get("user_id") or "")
+    if not ig_id:
+        raise MetaAPIError("Could not determine Instagram user_id from /me.", status_code=502, payload=me_data)
+
+    return {
+        "meta_login": "INSTAGRAM",
+        "access_token": long_token,
+        "token_expires_at": expires_at,
+        "accounts": [{
+            "instagram_id": ig_id,
+            "username": me_data.get("username") or "",
+            "name": me_data.get("name") or "",
+            "profile_picture_url": me_data.get("profile_picture_url") or "",
+            "page_id": "",
+            "page_name": "",
+            "access_token": long_token,
+            "meta_login": "INSTAGRAM",
+        }],
+    }
+
+
+class MetaGraphClient:
+    """Per-account Graph API client routing automatically by meta_login (UNIFIED vs INSTAGRAM)."""
+
+    def __init__(self, instagram_id: str, access_token: str, meta_login: str = "INSTAGRAM", version: Optional[str] = None, session_http: Optional[requests.Session] = None):
+        self.instagram_id = str(instagram_id)
+        self.access_token = access_token
+        self.meta_login = (meta_login or "INSTAGRAM").upper()
+        self.version = version or meta_graph_api_version()
+        self.base_url = graph_base_url(self.meta_login, self.version)
+        self.http = session_http or requests
+
+    def subscribe_webhooks(self, fields: Optional[List[str]] = None) -> Dict[str, Any]:
+        sub_fields = fields or ["comments", "messages"]
+        resp = self.http.post(
+            f"{self.base_url}/{self.instagram_id}/subscribed_apps",
+            params={"access_token": self.access_token},
+            json={"subscribed_fields": ",".join(sub_fields)},
+            timeout=20,
+        )
+        return _raise_for_meta_response(resp)
+
+    def reply_to_comment(self, comment_id: str, message: str) -> Dict[str, Any]:
+        resp = self.http.post(
+            f"{self.base_url}/{comment_id}/replies",
+            params={"access_token": self.access_token},
+            json={"message": message[:2200]},
+            timeout=20,
+        )
+        return _raise_for_meta_response(resp)
+
+    def send_text_dm(self, recipient_id: str, text: str, comment_id: Optional[str] = None) -> Dict[str, Any]:
+        recipient = {"comment_id": comment_id} if comment_id else {"id": str(recipient_id)}
+        resp = self.http.post(
+            f"{self.base_url}/{self.instagram_id}/messages",
+            params={"access_token": self.access_token},
+            json={
+                "recipient": recipient,
+                "message": {"text": text[:1000]},
+            },
+            timeout=20,
+        )
+        return _raise_for_meta_response(resp)
+
+    def send_button_template_dm(
+        self,
+        recipient_id: str,
+        text: str,
+        buttons: List[Dict[str, str]],
+        comment_id: Optional[str] = None,
+        allow_plain_text_fallback: bool = True,
+    ) -> Dict[str, Any]:
+        """Send mixed web_url / postback button template (max 3 buttons), with code=100 plain-text fallback."""
+        recipient = {"comment_id": comment_id} if comment_id else {"id": str(recipient_id)}
+        formatted_buttons = []
+        for btn in buttons[:3]:
+            btype = btn.get("type", "web_url")
+            title = (btn.get("title") or "Open")[:20]
+            if btype == "postback":
+                formatted_buttons.append({
+                    "type": "postback",
+                    "title": title,
+                    "payload": btn["payload"],
+                })
+            else:
+                formatted_buttons.append({
+                    "type": "web_url",
+                    "title": title,
+                    "url": btn["url"],
+                })
+
+        payload = {
+            "recipient": recipient,
+            "message": {
+                "attachment": {
+                    "type": "template",
+                    "payload": {
+                        "template_type": "button",
+                        "text": text[:640],
+                        "buttons": formatted_buttons,
+                    },
+                }
+            },
+        }
+        try:
+            resp = self.http.post(
+                f"{self.base_url}/{self.instagram_id}/messages",
+                params={"access_token": self.access_token},
+                json=payload,
+                timeout=20,
+            )
+            return _raise_for_meta_response(resp)
+        except MetaAPIError as exc:
+            # Fallback to plain text with inline links if Meta rejects button template with code == 100
+            if allow_plain_text_fallback and exc.code == 100 and exc.subcode != 2534001:
+                link_lines = []
+                for btn in buttons[:3]:
+                    if btn.get("url"):
+                        link_lines.append(f"{btn.get('title', 'Link')}: {btn['url']}")
+                fallback_text = text + ("\n\n" + "\n".join(link_lines) if link_lines else "")
+                return self.send_text_dm(recipient_id, fallback_text, comment_id=comment_id)
+            raise
+
+    def check_is_following(self, user_ig_id: str) -> Optional[bool]:
+        """Check Meta's is_user_follow_business field. Returns True, False, or None (unverifiable -> fail-open)."""
+        try:
+            resp = self.http.get(
+                f"{self.base_url}/{user_ig_id}",
+                params={
+                    "fields": "name,username,is_user_follow_business",
+                    "access_token": self.access_token,
+                },
+                timeout=15,
+            )
+            data = _raise_for_meta_response(resp)
+            val = data.get("is_user_follow_business")
+            if isinstance(val, bool):
+                return val
+            return None
+        except Exception as exc:
+            log.warning("Could not verify is_user_follow_business for %s: %s", user_ig_id, exc)
+            return None
+
+    def list_recent_media(self, limit: int = 25) -> List[Dict[str, Any]]:
+        resp = self.http.get(
+            f"{self.base_url}/{self.instagram_id}/media",
+            params={
+                "fields": "id,caption,media_type,media_product_type,permalink,thumbnail_url,timestamp",
+                "limit": limit,
+                "access_token": self.access_token,
+            },
+            timeout=20,
+        )
+        return _raise_for_meta_response(resp).get("data", [])
+
+    def list_media_comments(self, media_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+        resp = self.http.get(
+            f"{self.base_url}/{media_id}/comments",
+            params={
+                "fields": "id,text,timestamp,from{id,username}",
+                "limit": limit,
+                "access_token": self.access_token,
+            },
+            timeout=20,
+        )
+        return _raise_for_meta_response(resp).get("data", [])

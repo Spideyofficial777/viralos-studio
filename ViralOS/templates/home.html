@@ -1,149 +1,102 @@
 {% extends "base.html" %}
-{% block title %}ViralOS Studio · Schedule Shorts &amp; Reels to YouTube and Instagram{% endblock %}
+{% block title %}ViralOS Studio · Automated Shorts &amp; Reels Platform{% endblock %}
 
 {% block content %}
-{% macro cta(is_verified, is_pending) -%}
-  {% if is_verified %}
-    <a href="{{ url_for('dashboard') }}"
-      class="btn-pro px-8 py-4 text-base bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
-      Open my studio <span aria-hidden="true">→</span>
-    </a>
-    <a href="{{ url_for('connections_page') }}"
-      class="btn-soft px-7 py-4 text-base bg-slate-900/90 hover:bg-slate-800 text-slate-100 border border-slate-700">
-      Manage integrations
-    </a>
-  {% elif is_pending %}
-    <a href="{{ url_for('verify_email_page') }}"
-      class="btn-pro px-8 py-4 text-base bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
-      Verify your email <span aria-hidden="true">→</span>
-    </a>
-  {% else %}
-    <a href="{{ url_for('register_page') }}"
-      class="btn-pro px-8 py-4 text-base bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
-      Create an account <span aria-hidden="true">→</span>
-    </a>
-    <a href="{{ url_for('login_page') }}"
-      class="btn-soft px-8 py-4 text-base bg-slate-900/90 hover:bg-slate-800 text-slate-100 border border-slate-700">
-      Sign in
-    </a>
-  {% endif %}
-{%- endmacro %}
-
-{% set is_verified = g.user and g.user.is_verified %}
-{% set is_pending = g.user and not g.user.is_verified %}
-
-<!-- Hero -->
-<section aria-labelledby="hero-title" class="relative w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/80 px-5 py-10 sm:px-12 sm:py-16">
+<!-- Premium Editorial Hero Section -->
+<section class="w-full min-w-0 relative overflow-hidden rounded-3xl glass border border-slate-800/80 px-5 py-10 sm:px-12 sm:py-16">
   <div class="max-w-3xl mx-auto text-center space-y-6">
-    <p class="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full bg-violet-500/15 border border-violet-400/30 text-violet-200 text-xs sm:text-sm font-bold">
-      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
-      YouTube Shorts · Instagram Reels · Google Drive
-    </p>
+    <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-violet-500/15 border border-violet-400/30 text-violet-200 text-xs sm:text-sm font-bold">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      Spidey's Multi-User Shorts &amp; Reels Autopilot
+    </div>
 
-    <h1 id="hero-title" class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1] break-words">
-      Upload once. <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">Publish on schedule</span> everywhere.
+    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1]">
+      Upload Once. <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">Auto-Publish</span> Everywhere.
     </h1>
 
     <p class="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
-      Schedule vertical clips to YouTube Shorts and Instagram Reels, from a Google Drive folder or a direct upload.
-      Duplicate protection and optional email approval keep your queue clean, and email alerts keep you informed.
+      Connect your YouTube channel, a separate Google Drive folder, and Instagram Reels in seconds. Schedule vertical clips with duplicate protection and optional email approval.
     </p>
 
     <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-2">
-      {{ cta(is_verified, is_pending) }}
+      {% if g.user and g.user.is_verified %}
+        <a href="{{ url_for('dashboard') }}"
+          class="btn-pro px-8 py-4 text-base bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
+          Open My Studio →
+        </a>
+        <a href="{{ url_for('connections_page') }}"
+          class="btn-soft px-7 py-4 text-base bg-slate-900/90 hover:bg-slate-800 text-slate-100 border border-slate-700">
+          Manage Integrations
+        </a>
+      {% else %}
+        <a href="{{ url_for('register_page') }}"
+          class="btn-pro px-8 py-4 text-base bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
+          Create Free Account →
+        </a>
+        <a href="{{ url_for('login_page') }}"
+          class="btn-soft px-8 py-4 text-base bg-slate-900/90 hover:bg-slate-800 text-slate-100 border border-slate-700">
+          Sign In
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 3-Step Visual Workflow -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-12 max-w-4xl mx-auto">
+    <div class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5">
+      <div class="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/30 text-violet-300 font-extrabold text-sm flex items-center justify-center shrink-0">1</div>
+      <div>
+        <h3 class="text-sm font-bold text-white">Connect Your Accounts</h3>
+        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Link separate Google accounts for YouTube &amp; Drive plus your Instagram Business account.</p>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5">
+      <div class="w-10 h-10 rounded-xl bg-fuchsia-500/20 border border-fuchsia-500/30 text-fuchsia-300 font-extrabold text-sm flex items-center justify-center shrink-0">2</div>
+      <div>
+        <h3 class="text-sm font-bold text-white">Schedule or Auto-Sync</h3>
+        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Pick clips from Drive or upload MP4s with separate YouTube &amp; Instagram schedules.</p>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5">
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-extrabold text-sm flex items-center justify-center shrink-0">3</div>
+      <div>
+        <h3 class="text-sm font-bold text-white">Approve, Publish &amp; Share</h3>
+        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Auto-publish or approve via email, then share live clips to WhatsApp in one tap.</p>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- Features -->
-<section aria-labelledby="features-title" class="space-y-5">
-  <div class="text-center space-y-2">
-    <h2 id="features-title" class="text-xl sm:text-3xl font-extrabold text-white">Everything a Shorts &amp; Reels queue needs</h2>
-    <p class="text-sm text-slate-400">Built for creators who publish on a schedule and want fewer manual uploads.</p>
+<!-- 3 Crisp Feature Highlights -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+  <div class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3">
+    <span class="inline-block px-3 py-1 rounded-xl text-xs font-bold bg-violet-500/15 text-violet-300 border border-violet-500/25">Dual Google OAuth</span>
+    <h2 class="text-base font-bold text-white">Separate YouTube &amp; Drive</h2>
+    <p class="text-sm text-slate-400 leading-relaxed">Keep your YouTube channel on one Gmail and your Drive clips on another — isolated privately per user.</p>
   </div>
 
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <article class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3 min-w-0">
-      <div class="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center" aria-hidden="true">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      </div>
-      <h3 class="text-base font-bold text-white">Drive folder or upload</h3>
-      <p class="text-sm text-slate-400 leading-relaxed">Pull vertical clips from a Google Drive folder automatically, or upload MP4s directly when you need them.</p>
-    </article>
-
-    <article class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3 min-w-0">
-      <div class="w-10 h-10 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 flex items-center justify-center" aria-hidden="true">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      </div>
-      <h3 class="text-base font-bold text-white">Schedules per platform</h3>
-      <p class="text-sm text-slate-400 leading-relaxed">Set separate publish times for YouTube and Instagram, and keep each account connected on its own.</p>
-    </article>
-
-    <article class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3 min-w-0">
-      <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-center justify-center" aria-hidden="true">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-      </div>
-      <h3 class="text-base font-bold text-white">Duplicate protection</h3>
-      <p class="text-sm text-slate-400 leading-relaxed">Automatic duplicate detection stops the same clip from being posted twice.</p>
-    </article>
-
-    <article class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3 min-w-0">
-      <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center" aria-hidden="true">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-      </div>
-      <h3 class="text-base font-bold text-white">Approve or auto-publish</h3>
-      <p class="text-sm text-slate-400 leading-relaxed">Publish automatically, or approve each clip by email first. Email alerts keep you posted along the way.</p>
-    </article>
+  <div class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3">
+    <span class="inline-block px-3 py-1 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Smart Safeguards</span>
+    <h2 class="text-base font-bold text-white">Duplicate Lock &amp; Approval</h2>
+    <p class="text-sm text-slate-400 leading-relaxed">Automatic duplicate detection prevents double uploads, with optional email approval before posting.</p>
   </div>
-</section>
 
-<!-- How it works -->
-<section aria-labelledby="how-title" class="rounded-3xl glass border border-slate-800/80 p-6 sm:p-10 space-y-6">
-  <h2 id="how-title" class="text-xl sm:text-3xl font-extrabold text-white text-center">How it works</h2>
-
-  <ol class="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto">
-    <li class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5 min-w-0">
-      <span class="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/30 text-violet-300 font-extrabold text-sm flex items-center justify-center shrink-0" aria-hidden="true">1</span>
-      <div class="min-w-0">
-        <h3 class="text-sm font-bold text-white">Connect your accounts</h3>
-        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Link your YouTube channel, a Google Drive account for clips, and your Instagram Business account.</p>
-      </div>
-    </li>
-
-    <li class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5 min-w-0">
-      <span class="w-10 h-10 rounded-xl bg-fuchsia-500/20 border border-fuchsia-500/30 text-fuchsia-300 font-extrabold text-sm flex items-center justify-center shrink-0" aria-hidden="true">2</span>
-      <div class="min-w-0">
-        <h3 class="text-sm font-bold text-white">Schedule your clips</h3>
-        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Pick clips from Drive or upload MP4s, then choose when each one goes to YouTube and Instagram.</p>
-      </div>
-    </li>
-
-    <li class="p-5 rounded-2xl bg-slate-950/80 border border-slate-800/90 flex items-start gap-3.5 min-w-0">
-      <span class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-extrabold text-sm flex items-center justify-center shrink-0" aria-hidden="true">3</span>
-      <div class="min-w-0">
-        <h3 class="text-sm font-bold text-white">Publish and get alerts</h3>
-        <p class="text-xs text-slate-400 mt-1 leading-relaxed">Clips publish on schedule, or wait for your email approval. Cross-post Shorts to Reels in one tap.</p>
-      </div>
-    </li>
-  </ol>
-</section>
-
-<!-- Final CTA -->
-<section aria-labelledby="cta-title" class="rounded-3xl bg-gradient-to-br from-violet-600/25 via-fuchsia-600/15 to-rose-600/20 border border-violet-500/25 p-6 sm:p-12 text-center space-y-5">
-  <h2 id="cta-title" class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">Ready to put your Shorts &amp; Reels on autopilot?</h2>
-  <p class="text-sm sm:text-base text-slate-300 max-w-xl mx-auto">Set up your accounts once, then schedule the clips that matter to you.</p>
-  <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-1">
-    {{ cta(is_verified, is_pending) }}
+  <div class="p-6 rounded-3xl glass border border-slate-800/80 space-y-3">
+    <span class="inline-block px-3 py-1 rounded-xl text-xs font-bold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/25">1-Tap Distribution</span>
+    <h2 class="text-base font-bold text-white">Cross-Post &amp; Share Cards</h2>
+    <p class="text-sm text-slate-400 leading-relaxed">Cross-post YouTube Shorts to Instagram Reels in one tap and share public clip cards anywhere.</p>
   </div>
 </section>
 
 <!-- Footer -->
 <footer class="border-t border-slate-800/80 pt-6 pb-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
   <span>© 2026 ViralOS Studio · Powered by Spidey</span>
-  <nav aria-label="Footer" class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-semibold">
-    <a href="{{ url_for('login_page') }}" class="hover:text-slate-200 transition">Sign in</a>
-    <a href="{{ url_for('register_page') }}" class="hover:text-slate-200 transition">Create account</a>
-    <a href="{{ url_for('health') }}" class="hover:text-slate-200 transition">API status</a>
-  </nav>
+  <div class="flex items-center gap-5 font-semibold">
+    <a href="{{ url_for('login_page') }}" class="hover:text-slate-200 transition">Login</a>
+    <a href="{{ url_for('register_page') }}" class="hover:text-slate-200 transition">Register</a>
+    <a href="{{ url_for('health') }}" class="hover:text-slate-200 transition">API Status</a>
+  </div>
 </footer>
 {% endblock %}

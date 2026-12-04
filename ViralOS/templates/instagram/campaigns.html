@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Instagram Automation · ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="w-full min-w-0 space-y-6 pb-8">
+  <!-- Header -->
+  <section class="rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="space-y-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">Comment-to-DM Engine</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">Mode: {{ oauth_mode }}</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Instagram Growth Automations</h1>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-2xl">
+        Build Comment-to-DM &amp; Story Reply funnels with Opening DMs, Follow Gates, Email/Phone Lead Capture, Tracked Links, and Scheduled Campaigns.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      <a href="{{ url_for('instagram_automation.instagram_leads_page') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 transition">View Leads &amp; CSV</a>
+      <a href="{{ url_for('connections_page') }}" class="px-4 py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white shadow transition">+ Connect Account</a>
+    </div>
+  </section>
+
+  {% if not accounts %}
+  <div class="rounded-3xl glass border border-amber-500/30 bg-amber-950/20 p-6 text-center space-y-3">
+    <p class="text-sm font-bold text-amber-200">No Instagram Business or Creator accounts connected yet.</p>
+    <p class="text-xs text-slate-400">Connect an account via Meta OAuth in Integrations to start automating Comment-to-DM funnels.</p>
+    <a href="/api/instagram/connect" class="inline-block px-5 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 text-white text-xs font-bold shadow">Connect Instagram via OAuth</a>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+    <!-- Campaign Builder Form -->
+    <section class="xl:col-span-5 rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <h2 class="text-base font-bold text-white">Create Automation Campaign</h2>
+      <form id="campForm" onsubmit="createCampaign(event)" class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Instagram Account</label>
+            <select id="campAccount" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+              {% for acc in accounts %}
+              <option value="{{ acc.id }}">@{{ acc.username or acc.instagram_id }} ({{ acc.meta_login }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Campaign Name</label>
+            <input id="campName" required placeholder="GTA 6 Link Funnel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+          </div>
+        </div>
+
+        <!-- Trigger -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
+          <p class="font-bold text-violet-300 uppercase tracking-wider text-[10px]">1. Trigger &amp; Keywords</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Post Scope</label>
+              <select id="campTriggerType" onchange="toggleTargetMedia()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white">
+                <option value="any_post">Any Post / Reel</option>
+                <option value="specific_post">Specific Post / Reel</option>
+                <option value="next_reel">Next Published Reel (Auto-Attach)</option>
+              </select>
+            </div>
+            <div id="targetMediaWrap" class="hidden">
+              <label class="block text-slate-400 mb-1">Target Media ID</label>
+              <input id="campTargetMedia" placeholder="180234..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Keyword Mode</label>
+              <select id="campKeywordMode" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white">
+                <option value="specific">Specific Keywords</option>
+                <option value="any">Any Comment</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Match Mode</label>
+              <select id="campMatchMode" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white">
+                <option value="whole_word">Whole Word</option>
+                <option value="partial">Partial Match</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-slate-400 mb-1">Keywords (comma-separated)</label>
+            <input id="campKeywords" placeholder="link, guide, pdf" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+          </div>
+
+          <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+            <input id="campDmTrigger" type="checkbox" class="accent-fuchsia-500 w-4 h-4" />
+            <span>Also trigger on inbound DMs &amp; Story Replies</span>
+          </label>
+
+          <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+            <input id="campPublicReplyEnabled" type="checkbox" class="accent-violet-500 w-4 h-4" />
+            <span>Send randomized public comment reply</span>
+          </label>
+          <textarea id="campPublicReplies" rows="2" placeholder="One reply per line (e.g. Sent! Check your DMs 🔥)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"></textarea>
+        </div>
+
+        <!-- Optional Multi-Step Funnel -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
+          <p class="font-bold text-fuchsia-300 uppercase tracking-wider text-[10px]">2. Multi-Step Funnel (Opt-In)</p>
+
+          <label class="flex items-center gap-2 text-slate-200 font-semibold cursor-pointer">
+            <input id="campOpeningEnabled" type="checkbox" class="accent-fuchsia-500 w-4 h-4" />
+            <span>Step A: Opening DM (1 postback button + 5m fallback)</span>
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="campOpeningText" placeholder="Opening DM text..." class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            <input id="campOpeningBtn" maxlength="20" placeholder="Button label (max 20)" value="Send me the link" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+          </div>
+
+          <label class="flex items-center gap-2 text-slate-200 font-semibold cursor-pointer pt-1">
+            <input id="campFollowEnabled" type="checkbox" class="accent-fuchsia-500 w-4 h-4" />
+            <span>Step B: Follow Gate (Visit Profile + I'm following)</span>
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="campFollowText" value="Follow us first, then tap below!" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            <label class="flex items-center gap-2 text-slate-400 px-2"><input id="campFollowVisit" type="checkbox" checked class="accent-violet-500" /> Include "Visit profile" button</label>
+          </div>
+
+          <label class="flex items-center gap-2 text-slate-200 font-semibold cursor-pointer pt-1">
+            <input id="campLeadEnabled" type="checkbox" class="accent-emerald-500 w-4 h-4" />
+            <span>Step C: Email / Phone Lead Capture (+ MailSetu)</span>
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select id="campLeadType" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white">
+              <option value="email">Email Only</option>
+              <option value="phone">Phone Only</option>
+              <option value="both">Email or Phone</option>
+            </select>
+            <label class="flex items-center gap-2 text-slate-400 px-2"><input id="campLeadWelcome" type="checkbox" class="accent-emerald-500" /> Send MailSetu Welcome Email</label>
+          </div>
+          <input id="campLeadPrompt" value="Reply with your email to unlock the link!" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+        </div>
+
+        <!-- Reward DM & Up to 3 Tracked Links -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
+          <p class="font-bold text-cyan-300 uppercase tracking-wider text-[10px]">3. Reward DM &amp; Tracked Links (Up to 3)</p>
+          <textarea id="campRewardText" rows="2" required placeholder="Here is your exclusive link!" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white">Here is your link!</textarea>
+          <div class="space-y-2">
+            <div class="grid grid-cols-5 gap-2">
+              <input id="btnLabel1" maxlength="20" placeholder="Label 1 (≤20)" class="col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+              <input id="btnUrl1" type="url" placeholder="https://..." class="col-span-3 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+            <div class="grid grid-cols-5 gap-2">
+              <input id="btnLabel2" maxlength="20" placeholder="Label 2 (opt)" class="col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+              <input id="btnUrl2" type="url" placeholder="https://..." class="col-span-3 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+            <div class="grid grid-cols-5 gap-2">
+              <input id="btnLabel3" maxlength="20" placeholder="Label 3 (opt)" class="col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+              <input id="btnUrl3" type="url" placeholder="https://..." class="col-span-3 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Scheduler & Follow-up DM -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
+          <p class="font-bold text-amber-300 uppercase tracking-wider text-[10px]">4. Schedule &amp; Delayed Follow-Up</p>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 mb-1">Start (optional)</label>
+              <input id="campStart" type="datetime-local" class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">End (optional)</label>
+              <input id="campEnd" type="datetime-local" class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+            <input id="campFollowupEnabled" type="checkbox" class="accent-amber-500 w-4 h-4" />
+            <span>Send delayed follow-up DM (0–1440 min)</span>
+          </label>
+          <div class="grid grid-cols-3 gap-2">
+            <input id="campFollowupDelay" type="number" min="0" max="1440" value="30" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+            <input id="campFollowupText" placeholder="Did you get a chance to check it out?" class="col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn-pro w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg">Create Automation Campaign</button>
+      </form>
+    </section>
+
+    <!-- Active Campaigns List -->
+    <section class="xl:col-span-7 rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-white">Your Campaigns &amp; Analytics</h2>
+        <button onclick="loadCampaigns()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Refresh</button>
+      </div>
+      <div id="campaignList" class="space-y-3 text-xs text-slate-300">Loading campaigns...</div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const USER_API_SECRET = {{ user.api_secret|tojson }};
+  function hdrs() { return { 'X-API-Secret': USER_API_SECRET, 'Content-Type': 'application/json' }; }
+
+  function toggleTargetMedia() {
+    const v = document.getElementById('campTriggerType').value;
+    document.getElementById('targetMediaWrap').classList.toggle('hidden', v !== 'specific_post');
+  }
+
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 right-4 max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4000);
+  }
+
+  function badgeClass(badge) {
+    if (badge === 'Active') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    if (badge === 'Scheduled') return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+    if (badge === 'Ended') return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+
+  async function loadCampaigns() {
+    const r = await fetch('/api/instagram/campaigns', { headers: { 'X-API-Secret': USER_API_SECRET } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const list = document.getElementById('campaignList');
+    if (!d.campaigns.length) {
+      list.innerHTML = '<div class="p-6 text-center text-slate-500 rounded-2xl bg-slate-950/60 border border-slate-800/80">No campaigns yet. Create your first Comment-to-DM funnel on the left.</div>';
+      return;
+    }
+    list.innerHTML = d.campaigns.map(c => {
+      const st = c.stats || { dms_sent: 0, leads: 0, clicks: 0, ctr_percent: 0 };
+      const kws = c.keyword_mode === 'any' ? 'Any comment' : (c.keywords || []).join(', ');
+      const flags = [
+        c.opening_dm_enabled ? 'Opening DM' : '',
+        c.follow_gate_enabled ? 'Follow Gate' : '',
+        c.lead_capture_enabled ? `Lead (${c.lead_capture_type})` : '',
+        c.dm_trigger_enabled ? 'DM/Story' : '',
+        c.followup_dm_enabled ? `Follow-up +${c.followup_dm_delay_minutes}m` : '',
+      ].filter(Boolean).join(' · ') || 'Direct Reward DM';
+      return `
+        <div class="p-4 rounded-2xl bg-slate-950/75 border border-slate-800/90 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-bold text-white text-sm">${c.name}</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass(c.schedule_badge)}">${c.schedule_badge}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-300">${c.trigger_type}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1">Keywords: <span class="text-slate-200">${kws || '—'}</span> · Flow: <span class="text-fuchsia-300">${flags}</span></p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="toggleStatus(${c.id}, '${c.status === 'active' ? 'paused' : 'active'}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">${c.status === 'active' ? 'Pause' : 'Resume'}</button>
+              <button onclick="deleteCampaign(${c.id})" class="px-2.5 py-1 rounded-lg text-rose-400 hover:bg-rose-500/10 font-semibold">Delete</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <div class="p-2 rounded-xl bg-slate-900/80"><div class="text-sm font-bold text-white">${st.dms_sent}</div><div class="text-[10px] text-slate-400">DMs Sent</div></div>
+            <div class="p-2 rounded-xl bg-slate-900/80"><div class="text-sm font-bold text-emerald-300">${st.leads}</div><div class="text-[10px] text-slate-400">Leads</div></div>
+            <div class="p-2 rounded-xl bg-slate-900/80"><div class="text-sm font-bold text-cyan-300">${st.clicks}</div><div class="text-[10px] text-slate-400">Link Clicks</div></div>
+            <div class="p-2 rounded-xl bg-slate-900/80"><div class="text-sm font-bold text-fuchsia-300">${st.ctr_percent}%</div><div class="text-[10px] text-slate-400">CTR</div></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function createCampaign(e) {
+    e.preventDefault();
+    const buttons = [];
+    for (let i = 1; i <= 3; i++) {
+      const url = document.getElementById('btnUrl' + i).value.trim();
+      const label = document.getElementById('btnLabel' + i).value.trim() || `Link ${i}`;
+      if (url) buttons.push({ label, url });
+    }
+    const payload = {
+      account_id: Number(document.getElementById('campAccount').value),
+      name: document.getElementById('campName').value.trim(),
+      trigger_type: document.getElementById('campTriggerType').value,
+      target_media_id: document.getElementById('campTargetMedia').value.trim(),
+      keyword_mode: document.getElementById('campKeywordMode').value,
+      match_mode: document.getElementById('campMatchMode').value,
+      keywords: document.getElementById('campKeywords').value.split(',').map(s => s.trim()).filter(Boolean),
+      dm_trigger_enabled: document.getElementById('campDmTrigger').checked,
+      public_reply_enabled: document.getElementById('campPublicReplyEnabled').checked,
+      public_replies: document.getElementById('campPublicReplies').value.split('\n').map(s => s.trim()).filter(Boolean),
+      opening_dm_enabled: document.getElementById('campOpeningEnabled').checked,
+      opening_dm_text: document.getElementById('campOpeningText').value.trim(),
+      opening_dm_button_label: document.getElementById('campOpeningBtn').value.trim(),
+      follow_gate_enabled: document.getElementById('campFollowEnabled').checked,
+      follow_gate_text: document.getElementById('campFollowText').value.trim(),
+      follow_gate_visit_profile: document.getElementById('campFollowVisit').checked,
+      lead_capture_enabled: document.getElementById('campLeadEnabled').checked,
+      lead_capture_type: document.getElementById('campLeadType').value,
+      lead_capture_prompt: document.getElementById('campLeadPrompt').value.trim(),
+      lead_capture_send_welcome_email: document.getElementById('campLeadWelcome').checked,
+      reward_dm_text: document.getElementById('campRewardText').value.trim(),
+      buttons,
+      scheduled_start_at: document.getElementById('campStart').value || '',
+      scheduled_end_at: document.getElementById('campEnd').value || '',
+      followup_dm_enabled: document.getElementById('campFollowupEnabled').checked,
+      followup_dm_delay_minutes: Number(document.getElementById('campFollowupDelay').value || 0),
+      followup_dm_text: document.getElementById('campFollowupText').value.trim(),
+    };
+    const r = await fetch('/api/instagram/campaigns', { method: 'POST', headers: hdrs(), body: JSON.stringify(payload) });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not create campaign', false);
+    toast('Campaign created!');
+    document.getElementById('campForm').reset();
+    loadCampaigns();
+  }
+
+  async function toggleStatus(id, status) {
+    await fetch(`/api/instagram/campaigns/${id}`, { method: 'PATCH', headers: hdrs(), body: JSON.stringify({ status }) });
+    loadCampaigns();
+  }
+
+  async function deleteCampaign(id) {
+    if (!confirm('Delete this campaign?')) return;
+    await fetch(`/api/instagram/campaigns/${id}`, { method: 'DELETE', headers: hdrs() });
+    toast('Campaign deleted.');
+    loadCampaigns();
+  }
+
+  loadCampaigns();
+</script>
+{% endblock %}

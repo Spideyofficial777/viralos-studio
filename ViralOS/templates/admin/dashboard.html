@@ -1,320 +1,276 @@
 {% extends "base.html" %}
 {% block title %}Admin Dashboard · ViralOS Studio{% endblock %}
 {% block content %}
-<style>
-  .adm-input { width: 100%; padding: 0.625rem 0.875rem; border-radius: 0.75rem; background: rgb(2 6 23); border: 1px solid rgb(30 41 59); color: #fff; font-size: 0.8125rem; }
-  .adm-input:focus { outline: none; border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2); }
-  .adm-label { display: block; font-size: 0.75rem; font-weight: 600; color: #94a3b8; margin-bottom: 0.375rem; }
-  .act { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0.4rem 0.75rem; font-size: 0.75rem; font-weight: 700; border-radius: 0.75rem; white-space: nowrap; transition: filter 0.14s ease, opacity 0.14s ease; }
-  .act:hover:not(:disabled) { filter: brightness(1.15); }
-  .act:disabled { opacity: 0.55; cursor: not-allowed; }
-</style>
-
-<!-- Header banner -->
-<section class="glass border border-rose-500/30 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
-  <div class="min-w-0 space-y-1.5">
+<!-- Admin Header Banner -->
+<section class="w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-3xl glass border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="min-w-0">
     <div class="flex flex-wrap items-center gap-2">
-      <span class="px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">OTP verified admin</span>
-      <span class="text-xs text-slate-400 break-all">Default admin: <code class="text-amber-300">{{ default_admin_email }}</code></span>
+      <span class="px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">OTP Verified Admin</span>
+      <span class="text-xs text-slate-400 break-all">Default Admin Email: <code class="text-amber-300">{{ default_admin_email }}</code></span>
     </div>
-    <h1 class="text-lg sm:text-xl font-extrabold text-white">Platform admin control center</h1>
+    <h2 class="text-lg sm:text-xl font-extrabold text-white mt-1.5">Platform Admin Control Center</h2>
   </div>
-  <a href="{{ url_for('dashboard') }}" class="btn-soft bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to creator studio</a>
+  <a href="{{ url_for('dashboard') }}" class="text-center px-4 py-2 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shrink-0">← Back to Creator Studio</a>
 </section>
 
-<!-- Global KPI cards -->
-<section aria-label="Platform totals" class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-  <div class="p-4 rounded-2xl glass border border-slate-800 min-w-0">
-    <p class="text-[11px] text-slate-400 font-semibold">Total users</p>
+<!-- Global KPI Cards -->
+<section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+  <div class="p-4 rounded-2xl glass border border-slate-800">
+    <p class="text-[11px] text-slate-400">Total Users</p>
     <p class="text-2xl font-extrabold text-white mt-1">{{ stats.total_users }}</p>
   </div>
-  <div class="p-4 rounded-2xl glass border border-slate-800 min-w-0">
-    <p class="text-[11px] text-slate-400 font-semibold">Verified accounts</p>
+  <div class="p-4 rounded-2xl glass border border-slate-800">
+    <p class="text-[11px] text-slate-400">Verified Accounts</p>
     <p class="text-2xl font-extrabold text-emerald-400 mt-1">{{ stats.verified_users }}</p>
   </div>
-  <div class="p-4 rounded-2xl glass border border-slate-800 min-w-0">
-    <p class="text-[11px] text-slate-400 font-semibold">Clips published</p>
+  <div class="p-4 rounded-2xl glass border border-slate-800">
+    <p class="text-[11px] text-slate-400">Total Clips Published</p>
     <p class="text-2xl font-extrabold text-violet-400 mt-1">{{ stats.done }}</p>
   </div>
-  <div class="p-4 rounded-2xl glass border border-slate-800 min-w-0">
-    <p class="text-[11px] text-slate-400 font-semibold">Active / queued</p>
+  <div class="p-4 rounded-2xl glass border border-slate-800">
+    <p class="text-[11px] text-slate-400">Active / Queued</p>
     <p class="text-2xl font-extrabold text-sky-400 mt-1">{{ stats.active }}</p>
   </div>
-  <div class="p-4 rounded-2xl glass border border-slate-800 col-span-2 lg:col-span-1 min-w-0">
-    <p class="text-[11px] text-slate-400 font-semibold">Global success rate</p>
+  <div class="p-4 rounded-2xl glass border border-slate-800 col-span-2 lg:col-span-1">
+    <p class="text-[11px] text-slate-400">Global Success Rate</p>
     <p class="text-2xl font-extrabold text-fuchsia-400 mt-1">{{ stats.success_rate }}%</p>
   </div>
 </section>
 
-<!-- User management -->
-<section aria-labelledby="usersHeading" class="w-full min-w-0 rounded-3xl glass border border-slate-800 p-4 sm:p-6 space-y-4">
-  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-    <div class="min-w-0">
-      <h2 id="usersHeading" class="text-base font-bold text-white">User management &amp; timed blocks</h2>
-      <p class="text-xs text-slate-400">Search accounts, apply timed blocks, reset passwords or change roles.</p>
+<!-- FULL USER MANAGEMENT SYSTEM + CUSTOM TIME-BLOCK -->
+<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <h3 class="text-base font-bold text-white">User Management &amp; Custom Time-Block</h3>
+      <p class="text-[11px] text-slate-400">Search accounts, apply custom timed blocks, reset passwords, or manage roles</p>
     </div>
-    <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
-      <div class="sm:w-64">
-        <label for="adminUserSearch" class="sr-only">Search users</label>
-        <input id="adminUserSearch" type="search" autocomplete="off" placeholder="Search name, @user, email…"
-          oninput="filterAdminUsers()" class="adm-input" />
-      </div>
-      <div class="sm:w-44">
-        <label for="adminUserFilter" class="sr-only">Filter by status</label>
-        <select id="adminUserFilter" onchange="filterAdminUsers()" class="adm-input">
-          <option value="all">All users</option>
-          <option value="active">Active</option>
-          <option value="blocked">Blocked / suspended</option>
-          <option value="pending">Pending email</option>
-        </select>
-      </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="adminUserSearch" oninput="filterAdminUsers()" placeholder="Search name, @user, email..."
+        class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+      <select id="adminUserFilter" onchange="filterAdminUsers()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-slate-200">
+        <option value="all">All Users</option>
+        <option value="active">Active</option>
+        <option value="blocked">Blocked / Suspended</option>
+        <option value="pending">Pending Email</option>
+      </select>
     </div>
   </div>
 
-  <p id="adminUserCount" class="text-[11px] text-slate-500" aria-live="polite"></p>
-
-  <div class="overflow-x-auto rounded-2xl border border-slate-800/80">
-    <table class="w-full min-w-[720px] text-left border-collapse text-xs">
-      <caption class="sr-only">All user accounts with status and admin actions</caption>
-      <thead class="bg-slate-950/70">
+  <div class="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+    <table class="w-full min-w-[740px] text-left border-collapse text-xs">
+      <thead>
         <tr class="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-          <th scope="col" class="py-2.5 px-3">User</th>
-          <th scope="col" class="py-2.5 px-2">Role</th>
-          <th scope="col" class="py-2.5 px-2">Status</th>
-          <th scope="col" class="py-2.5 px-2">Clips</th>
-          <th scope="col" class="py-2.5 px-3 text-right">Actions</th>
+          <th class="py-2.5 pr-3">User / @Username</th>
+          <th class="py-2.5 px-2">Role</th>
+          <th class="py-2.5 px-2">Status &amp; Block</th>
+          <th class="py-2.5 px-2">Clips</th>
+          <th class="py-2.5 pl-2 text-right">Admin Actions</th>
         </tr>
       </thead>
       <tbody id="adminUsersBody" class="divide-y divide-slate-800/70">
         {% for u in users %}
         {% set is_time_blocked = u.blocked_until and u.blocked_until > now_ts %}
-        {% set is_blocked = (not u.is_active) or is_time_blocked %}
-        {% set is_super = u.email == default_admin_email %}
-        <tr class="admin-user-row hover:bg-slate-800/40 align-top"
-          data-user-id="{{ u.id }}"
-          data-name="{{ u.name|e }}"
-          data-email="{{ u.email|e }}"
+        <tr class="admin-user-row hover:bg-slate-800/40"
           data-search="{{ (u.name ~ ' ' ~ (u.username or '') ~ ' ' ~ u.email)|lower }}"
-          data-state="{{ 'blocked' if is_blocked else ('pending' if not u.is_verified else 'active') }}">
-          <td class="py-3 px-3 min-w-[170px]">
-            <p class="font-bold text-white break-words">
-              {{ u.name }}
-              {% if u.username %}<span class="text-[11px] text-violet-300 font-mono font-normal">@{{ u.username }}</span>{% endif %}
-            </p>
-            <p class="text-[11px] text-slate-400 break-all">{{ u.email }}</p>
+          data-state="{{ 'blocked' if (not u.is_active or is_time_blocked) else ('pending' if not u.is_verified else 'active') }}">
+          <td class="py-3 pr-3">
+            <div class="flex items-center gap-1.5">
+              <p class="font-bold text-white">{{ u.name }}</p>
+              {% if u.username %}<span class="text-[11px] text-violet-300 font-mono">@{{ u.username }}</span>{% endif %}
+            </div>
+            <p class="text-[11px] text-slate-400">{{ u.email }}</p>
           </td>
           <td class="py-3 px-2 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border {{ 'bg-amber-500/15 text-amber-300 border-amber-500/30' if u.role == 'admin' else 'bg-slate-800 text-slate-300 border-slate-700' }}">{{ u.role }}</span>
           </td>
-          <td class="py-3 px-2 min-w-[150px]">
+          <td class="py-3 px-2 space-y-1">
             <div class="flex flex-wrap items-center gap-1">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ 'bg-emerald-500/15 text-emerald-300' if u.is_verified else 'bg-amber-500/15 text-amber-300' }}">{{ 'Verified' if u.is_verified else 'Pending' }}</span>
               {% if not u.is_active %}
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300">Suspended</span>
               {% elif is_time_blocked %}
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-500/30">⏱ Timed block</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-500/30">⏱ Timed Block</span>
               {% endif %}
             </div>
             {% if is_time_blocked %}
-              <p class="mt-1 text-[10px] text-amber-300/90">Until {{ u.blocked_until_str }}{% if u.block_reason %} · {{ u.block_reason }}{% endif %}</p>
+              <p class="text-[10px] text-amber-300/90">Until: {{ u.blocked_until_str }}{% if u.block_reason %} · {{ u.block_reason }}{% endif %}</p>
             {% elif not u.is_active and u.block_reason %}
-              <p class="mt-1 text-[10px] text-rose-300/80">{{ u.block_reason }}</p>
+              <p class="text-[10px] text-rose-300/80">{{ u.block_reason }}</p>
             {% endif %}
           </td>
           <td class="py-3 px-2 font-mono text-slate-300 whitespace-nowrap">{{ u.done_jobs }} / {{ u.total_jobs }}</td>
-          <td class="py-3 px-3">
-            <div class="flex flex-wrap justify-end gap-1.5">
-              {% if is_super %}
-                <span class="text-[11px] text-slate-500 py-2">Super admin</span>
-              {% else %}
-                {% if not u.is_verified %}
-                <button type="button" data-act="verify" aria-label="Verify {{ u.name|e }}"
-                  class="act bg-emerald-600/20 text-emerald-300">Verify</button>
-                {% endif %}
-                {% if is_blocked %}
-                <button type="button" data-act="unblock" aria-label="Unblock {{ u.name|e }}"
-                  class="act bg-emerald-600/25 text-emerald-200">Unblock</button>
-                {% endif %}
-                <button type="button" data-act="block" aria-label="Block {{ u.name|e }}"
-                  class="act bg-amber-600/20 text-amber-300">⏱ Block</button>
-                <button type="button" data-act="reset" aria-label="Reset password for {{ u.name|e }}"
-                  class="act bg-sky-600/20 text-sky-300">Reset PW</button>
-                <button type="button" data-act="role" data-next="{{ 'user' if u.role == 'admin' else 'admin' }}"
-                  aria-label="{{ 'Demote' if u.role == 'admin' else 'Make admin' }} {{ u.name|e }}"
-                  class="act bg-violet-600/20 text-violet-300">{{ 'Demote' if u.role == 'admin' else 'Make admin' }}</button>
-                <button type="button" data-act="delete" aria-label="Delete {{ u.name|e }}"
-                  class="act bg-rose-600/20 text-rose-300">Delete</button>
+          <td class="py-3 pl-2 text-right whitespace-nowrap space-x-1">
+            {% if not u.is_verified %}
+            <button onclick="adminAct('/admin/api/users/{{ u.id }}/verify', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-emerald-600/20 text-emerald-300 font-semibold">Verify</button>
+            {% endif %}
+            {% if u.email != default_admin_email %}
+              {% if is_time_blocked or not u.is_active %}
+              <button onclick="unblockUser({{ u.id }})" class="px-3 py-1.5 text-xs rounded-xl bg-emerald-600/25 text-emerald-200 font-bold">Unblock</button>
               {% endif %}
-            </div>
+              <button onclick="openBlockModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-amber-600/20 text-amber-300 font-semibold">⏱ Block</button>
+              <button onclick="openResetPwModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-sky-600/20 text-sky-300 font-semibold">Reset PW</button>
+              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
+              <button onclick="deleteUser({{ u.id }}, '{{ u.email|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-rose-600/20 text-rose-300 font-semibold">Del</button>
+            {% else %}
+            <span class="text-[11px] text-slate-500">Super Admin</span>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
-        <tr id="adminNoMatch" class="hidden">
-          <td colspan="5" class="py-8 text-center text-xs text-slate-500">No accounts match these filters.</td>
-        </tr>
       </tbody>
     </table>
   </div>
 </section>
 
-<!-- Mail settings (admin only) -->
-<section aria-labelledby="mailHeading" class="w-full min-w-0 rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Admin only</span>
-        <h2 id="mailHeading" class="text-sm sm:text-base font-bold text-white">MailSetu &amp; global system settings</h2>
+<!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
+<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Admin Only</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">MailSetu &amp; Global System Settings</h3>
       </div>
-      <p class="text-[11px] text-slate-400 mt-1">Hidden from regular users. Changes apply immediately to email verification, admin OTP and alerts.</p>
+      <p class="text-[11px] text-slate-400 mt-0.5">Hidden from regular users. Live changes apply immediately to email verification, Admin OTP &amp; alerts.</p>
     </div>
     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if ms_cfg.configured else 'bg-amber-500/15 text-amber-300 border-amber-500/30' }}">
-      {{ 'MailSetu ready' if ms_cfg.configured else 'Needs setup' }}
+      {{ 'MailSetu Ready' if ms_cfg.configured else 'Needs Setup' }}
     </span>
   </div>
 
-  <form id="mailsetuForm" onsubmit="saveAdminMailSetu(event)" class="space-y-4 text-xs">
+  <form onsubmit="saveAdminMailSetu(event)" class="space-y-3 text-xs">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div class="sm:col-span-2">
-        <label class="adm-label" for="admMsUrl">MailSetu base URL</label>
-        <input id="admMsUrl" type="url" inputmode="url" value="{{ ms_cfg.base_url }}" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
+        <input id="admMsUrl" type="url" value="{{ ms_cfg.base_url }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
       <div>
-        <label class="adm-label" for="admMsSmtp">MailSetu SMTP ID</label>
-        <input id="admMsSmtp" type="number" min="1" inputmode="numeric" value="{{ ms_cfg.smtp_id }}" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu SMTP ID</label>
+        <input id="admMsSmtp" type="number" min="1" value="{{ ms_cfg.smtp_id }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div>
-        <label class="adm-label" for="admMsKey">
-          MailSetu API key {% if ms_cfg.has_key %}<span class="text-emerald-400 font-normal">(saved ✓)</span>{% endif %}
-        </label>
-        <input id="admMsKey" type="password" autocomplete="off" placeholder="Leave blank to keep the saved key" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">MailSetu API Key {% if ms_cfg.has_key %}<span class="text-emerald-400 font-normal">(Saved ✓)</span>{% endif %}</label>
+        <input id="admMsKey" type="password" placeholder="ms_live_... (blank = keep saved)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
       <div>
-        <label class="adm-label" for="admMsFrom">Sender email (from)</label>
-        <input id="admMsFrom" type="email" autocomplete="off" value="{{ ms_cfg.sender }}" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">Sender Email (From)</label>
+        <input id="admMsFrom" type="email" value="{{ ms_cfg.sender }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
       <div>
-        <label class="adm-label" for="admMsTo">Default notify email (to)</label>
-        <input id="admMsTo" type="email" autocomplete="off" value="{{ ms_cfg.default_to }}" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">Default Notify Email (To)</label>
+        <input id="admMsTo" type="email" value="{{ ms_cfg.default_to }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
     </div>
 
     <div>
-      <label class="adm-label" for="admBaseUrl">Global public base URL</label>
-      <input id="admBaseUrl" type="url" inputmode="url" value="{{ ms_cfg.public_base_url }}" class="adm-input" />
+      <label class="block text-slate-400 font-semibold mb-1">Global Public Base URL</label>
+      <input id="admBaseUrl" type="url" value="{{ ms_cfg.public_base_url }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
     </div>
 
-    <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-1">
-      <button id="btnSaveMailsetu" type="submit" class="btn-pro bg-sky-600 hover:bg-sky-500 text-white">Save MailSetu &amp; system</button>
-      <button id="btnTestMailsetu" type="button" onclick="testAdminMailSetu(this)" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Send test email</button>
-      <button id="btnResetMailsetu" type="button" onclick="resetAdminMailSetu(this)" class="btn-soft sm:ml-auto text-rose-400 hover:bg-rose-500/10">Reset to .env</button>
+    <div class="flex flex-wrap items-center gap-2 pt-1">
+      <button type="submit" class="btn-pro bg-sky-600 hover:bg-sky-500 text-white transition">Save MailSetu &amp; System</button>
+      <button type="button" onclick="testAdminMailSetu()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Send Test Email</button>
+      <button type="button" onclick="resetAdminMailSetu()" class="px-3 py-2.5 font-semibold rounded-xl text-rose-400 hover:bg-rose-500/10 transition ml-auto">Reset to .env</button>
     </div>
   </form>
 </section>
 
-<!-- Recent jobs and audit log -->
-<section aria-label="Recent activity" class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-  <div class="w-full min-w-0 rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
-    <h2 class="text-sm font-bold text-white">Recent clips across all accounts</h2>
-    <div class="space-y-2 text-xs max-h-80 overflow-y-auto pr-1">
+<!-- Global Recent Jobs + System Audit Logs -->
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+  <div class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
+    <h3 class="text-sm font-bold text-white">Recent Clips Across All Accounts</h3>
+    <div class="space-y-2 text-xs max-h-80 overflow-y-auto">
       {% for j in jobs %}
-      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <p class="font-semibold text-white truncate">{{ j.title }}</p>
           <p class="text-[11px] text-slate-400 truncate">{{ j.user_email }} · {{ j.source_type }}</p>
         </div>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 {{ 'bg-emerald-500/15 text-emerald-300' if j.status == 'done' else ('bg-rose-500/15 text-rose-300' if j.status == 'failed' else 'bg-sky-500/15 text-sky-300') }}">{{ j.status }}</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 {{ 'bg-emerald-500/15 text-emerald-300' if j.status == 'done' else 'bg-sky-500/15 text-sky-300' }}">{{ j.status }}</span>
       </div>
       {% else %}
-      <p class="text-slate-500 py-6 text-center">No clips uploaded yet.</p>
+      <p class="text-slate-500 py-4 text-center">No clips uploaded yet.</p>
       {% endfor %}
     </div>
   </div>
 
-  <div class="w-full min-w-0 rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
-    <h2 class="text-sm font-bold text-white">Security &amp; system audit log</h2>
-    <div class="space-y-1.5 font-mono text-[11px] max-h-80 overflow-y-auto pr-1">
+  <div class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
+    <h3 class="text-sm font-bold text-white">Global Security &amp; System Audit Log</h3>
+    <div class="space-y-1.5 font-mono text-[11px] max-h-80 overflow-y-auto">
       {% for l in logs %}
       <div class="p-2 rounded-lg bg-slate-950 border border-slate-800/80 break-words">
         <span class="{{ 'text-rose-400' if l.level == 'ERROR' else 'text-emerald-400' }} font-bold">[{{ l.level }}]</span>
         <span class="text-violet-300">{{ l.event }}</span>
         <span class="text-slate-400"> — {{ l.detail }}</span>
       </div>
-      {% else %}
-      <p class="text-slate-500 py-6 text-center font-sans">No audit events yet.</p>
       {% endfor %}
     </div>
   </div>
 </section>
 
-<!-- Custom time-block modal -->
-<div id="blockModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm items-center justify-center p-4"
-  role="dialog" aria-modal="true" aria-labelledby="blockModalTitle">
-  <div class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-slate-950 border border-amber-500/30 p-5 sm:p-6 space-y-4 shadow-2xl text-xs">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 id="blockModalTitle" class="text-sm font-bold text-white">Timed block</h2>
-        <p id="blockTargetName" class="text-[11px] text-amber-300 break-words"></p>
+<!-- CUSTOM TIME-BLOCK MODAL -->
+<div id="blockModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-md rounded-3xl bg-slate-950 border border-amber-500/30 p-5 space-y-4 shadow-2xl text-xs">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold text-white">Custom Time-Block User</h3>
+        <p id="blockTargetName" class="text-[11px] text-amber-300"></p>
       </div>
-      <button type="button" onclick="closeModal($('blockModal'))" aria-label="Close" class="w-9 h-9 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      <button onclick="closeBlockModal()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-800 text-slate-300 font-bold">✕</button>
     </div>
 
     <div class="space-y-2">
-      <p class="text-slate-400 font-semibold">Quick presets</p>
+      <p class="text-slate-400 font-semibold">Quick Duration Presets</p>
       <div class="grid grid-cols-3 gap-2">
-        <button type="button" onclick="setBlockPreset(30)" class="min-h-10 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">30 min</button>
-        <button type="button" onclick="setBlockPreset(60)" class="min-h-10 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">1 hour</button>
-        <button type="button" onclick="setBlockPreset(360)" class="min-h-10 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">6 hours</button>
-        <button type="button" onclick="setBlockPreset(1440)" class="min-h-10 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">24 hours</button>
-        <button type="button" onclick="setBlockPreset(10080)" class="min-h-10 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">7 days</button>
-        <button type="button" onclick="setBlockPermanent(this)" class="min-h-10 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900/80 border border-rose-700 text-rose-200 font-bold">Permanent</button>
+        <button type="button" onclick="setBlockPreset(30)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">30 Mins</button>
+        <button type="button" onclick="setBlockPreset(60)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">1 Hour</button>
+        <button type="button" onclick="setBlockPreset(360)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold">6 Hours</button>
+        <button type="button" onclick="setBlockPreset(1440)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">24 Hours</button>
+        <button type="button" onclick="setBlockPreset(10080)" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-semibold">7 Days</button>
+        <button type="button" onclick="setBlockPermanent()" class="py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900/80 border border-rose-700 text-rose-200 font-bold">Permanent</button>
       </div>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
-        <label class="adm-label" for="blockMinutes">Custom minutes</label>
-        <input id="blockMinutes" type="number" min="1" inputmode="numeric" placeholder="e.g. 90" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">Custom Minutes</label>
+        <input id="blockMinutes" type="number" min="1" placeholder="e.g. 90" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
       </div>
       <div>
-        <label class="adm-label" for="blockUntil">Or block until</label>
-        <input id="blockUntil" type="datetime-local" class="adm-input" />
+        <label class="block text-slate-400 font-semibold mb-1">Or Block Until Date/Time</label>
+        <input id="blockUntil" type="datetime-local" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
       </div>
     </div>
 
     <div>
-      <label class="adm-label" for="blockReason">Reason (shown to the user at login)</label>
-      <input id="blockReason" type="text" maxlength="200" placeholder="e.g. Spam uploads / policy violation" class="adm-input" />
+      <label class="block text-slate-400 font-semibold mb-1">Reason (shown to user on login)</label>
+      <input id="blockReason" type="text" placeholder="e.g. Spam uploads / Policy violation" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
     </div>
 
-    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-      <button type="button" onclick="closeModal($('blockModal'))" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
-      <button id="btnApplyBlock" type="button" onclick="applyUserBlock(false, this)" class="btn-soft bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Apply block</button>
+    <div class="flex justify-end gap-2 pt-1">
+      <button onclick="closeBlockModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold">Cancel</button>
+      <button onclick="applyUserBlock(false)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Apply Block</button>
     </div>
   </div>
 </div>
 
-<!-- Reset password modal -->
-<div id="pwModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm items-center justify-center p-4"
-  role="dialog" aria-modal="true" aria-labelledby="pwModalTitle">
-  <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-sky-500/30 p-5 sm:p-6 space-y-4 shadow-2xl text-xs">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 id="pwModalTitle" class="text-sm font-bold text-white">Reset user password</h2>
-        <p id="pwTargetName" class="text-[11px] text-sky-300 break-words"></p>
+<!-- RESET PASSWORD MODAL -->
+<div id="pwModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-sky-500/30 p-5 space-y-4 shadow-2xl text-xs">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold text-white">Reset User Password</h3>
+        <p id="pwTargetName" class="text-[11px] text-sky-300"></p>
       </div>
-      <button type="button" onclick="closeModal($('pwModal'))" aria-label="Close" class="w-9 h-9 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      <button onclick="closePwModal()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-800 text-slate-300 font-bold">✕</button>
     </div>
-    <div>
-      <label class="adm-label" for="newUserPw">New temporary password (min 6 characters)</label>
-      <input id="newUserPw" type="text" minlength="6" maxlength="128" autocomplete="off" spellcheck="false"
-        placeholder="At least 6 characters" class="adm-input" />
-    </div>
-    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-      <button type="button" onclick="closeModal($('pwModal'))" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-300">Cancel</button>
-      <button id="btnSubmitPw" type="button" onclick="submitResetPw(this)" class="btn-soft bg-sky-600 hover:bg-sky-500 text-white font-bold">Update password</button>
+    <input id="newUserPw" type="text" minlength="6" placeholder="Enter new temporary password (min 6 chars)"
+      class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+    <div class="flex justify-end gap-2">
+      <button onclick="closePwModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300">Cancel</button>
+      <button onclick="submitResetPw()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">Update Password</button>
     </div>
   </div>
 </div>
@@ -322,289 +278,132 @@
 
 {% block scripts %}
 <script>
-  const FLASH_KEY = 'adminFlash';
-  const FILTER_KEY = 'adminUserFilters';
-  const $ = id => document.getElementById(id);
-
   let activeTargetId = null;
-  let activeTargetName = '';
-  let lastFocus = null;
 
-  // Never throws on non-JSON error pages (502/504 from the proxy).
-  async function api(url, opts = {}) {
-    let r;
-    try {
-      r = await fetch(url, opts);
-    } catch (e) {
-      return { ok: false, status: 0, data: { error: 'Network error. Check your connection and try again.' } };
-    }
-    let data = {};
-    try { data = await r.json(); } catch (e) { data = { error: `Server error (${r.status}). Please try again.` }; }
-    return { ok: r.ok, status: r.status, data };
+  function toast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4500);
   }
 
-  function jsonOpts(method, body) {
-    return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  function filterAdminUsers() {
+    const q = (document.getElementById('adminUserSearch').value || '').toLowerCase();
+    const st = document.getElementById('adminUserFilter').value;
+    document.querySelectorAll('.admin-user-row').forEach(tr => {
+      const mQ = !q || tr.dataset.search.includes(q);
+      const mS = st === 'all' || tr.dataset.state === st;
+      tr.classList.toggle('hidden', !(mQ && mS));
+    });
   }
 
-  function setBusy(btn, busy, busyText) {
-    if (!btn) return;
-    if (busy) {
-      if (btn.dataset.idleHtml === undefined) btn.dataset.idleHtml = btn.innerHTML;
-      if (busyText) btn.textContent = busyText;
-      btn.disabled = true;
-      btn.setAttribute('aria-busy', 'true');
-    } else {
-      if (btn.dataset.idleHtml !== undefined) {
-        btn.innerHTML = btn.dataset.idleHtml;
-        delete btn.dataset.idleHtml;
-      }
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-    }
-  }
-
-  // Reload so the table reflects the change, but carry the success message across the reload.
-  function reloadWithMessage(msg, ok = true) {
-    try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ msg, ok })); } catch (e) {}
+  async function adminAct(url, method) {
+    const r = await fetch(url, { method });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || 'Action failed', false); return; }
     location.reload();
   }
 
-  // ---------- Filters (persist across reloads) ----------
-  function filterAdminUsers() {
-    const rawQ = $('adminUserSearch').value;
-    const q = rawQ.trim().toLowerCase();
-    const st = $('adminUserFilter').value;
-    const rows = document.querySelectorAll('.admin-user-row');
-    let shown = 0;
-    rows.forEach(tr => {
-      const match = (!q || tr.dataset.search.includes(q)) && (st === 'all' || tr.dataset.state === st);
-      tr.classList.toggle('hidden', !match);
-      if (match) shown++;
-    });
-    $('adminUserCount').textContent = rows.length ? `Showing ${shown} of ${rows.length} accounts` : '';
-    $('adminNoMatch').classList.toggle('hidden', shown > 0 || rows.length === 0);
-    try { sessionStorage.setItem(FILTER_KEY, JSON.stringify({ q: rawQ, st })); } catch (e) {}
+  async function deleteUser(id, email) {
+    if (!confirm(`Permanently delete ${email} and all their data?`)) return;
+    await adminAct(`/admin/api/users/${id}`, 'DELETE');
   }
-
-  // ---------- Row actions (delegated; names come from data-* attributes, never from inline JS) ----------
-  $('adminUsersBody').addEventListener('click', e => {
-    const btn = e.target.closest('button[data-act]');
-    if (!btn) return;
-    const row = btn.closest('tr');
-    const id = Number(row.dataset.userId);
-    const name = row.dataset.name;
-    const email = row.dataset.email;
-    switch (btn.dataset.act) {
-      case 'verify':
-        adminAct(`/admin/api/users/${id}/verify`, 'POST', btn, `${name} is verified.`);
-        break;
-      case 'unblock':
-        unblockUser(id, name, btn);
-        break;
-      case 'block':
-        openBlockModal(id, name);
-        break;
-      case 'reset':
-        openResetPwModal(id, name);
-        break;
-      case 'role':
-        toggleRole(id, name, btn.dataset.next, btn);
-        break;
-      case 'delete':
-        deleteUser(id, email, btn);
-        break;
-    }
-  });
-
-  async function adminAct(url, method, btn, successMsg) {
-    setBusy(btn, true);
-    const { ok, data } = await api(url, { method });
-    if (!ok) {
-      setBusy(btn, false);
-      toast(data.error || 'Action failed', false);
-      return false;
-    }
-    reloadWithMessage(successMsg || 'Done.');
-    return true;
-  }
-
-  async function toggleRole(id, name, next, btn) {
-    if (!confirm(`Change ${name}'s role to ${next}?`)) return;
-    await adminAct(`/admin/api/users/${id}/toggle-role`, 'POST', btn, `${name} is now ${next}.`);
-  }
-
-  async function deleteUser(id, email, btn) {
-    if (!confirm(`Permanently delete ${email} and all their data? This cannot be undone.`)) return;
-    await adminAct(`/admin/api/users/${id}`, 'DELETE', btn, 'User deleted.');
-  }
-
-  async function unblockUser(id, name, btn) {
-    setBusy(btn, true);
-    const { ok, data } = await api(`/admin/api/users/${id}/block`, jsonOpts('POST', { unblock: true }));
-    if (!ok) {
-      setBusy(btn, false);
-      toast(data.error || 'Could not unblock user', false);
-      return;
-    }
-    reloadWithMessage(`${name} is unblocked.`);
-  }
-
-  // ---------- Modals (role=dialog, Escape and backdrop close, focus returns to the trigger) ----------
-  function openModal(el, focusEl) {
-    lastFocus = document.activeElement;
-    el.classList.remove('hidden');
-    el.classList.add('flex');
-    setTimeout(() => focusEl && focusEl.focus(), 0);
-  }
-
-  function closeModal(el) {
-    if (!el || el.classList.contains('hidden')) return;
-    el.classList.add('hidden');
-    el.classList.remove('flex');
-    if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
-    lastFocus = null;
-  }
-
-  ['blockModal', 'pwModal'].forEach(id => {
-    const m = $(id);
-    m.addEventListener('click', e => { if (e.target === m) closeModal(m); });
-  });
-
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    closeModal($('pwModal'));
-    closeModal($('blockModal'));
-  });
 
   function openBlockModal(id, name) {
     activeTargetId = id;
-    activeTargetName = name;
-    $('blockTargetName').textContent = `Target: ${name}`;
-    $('blockMinutes').value = '60';
-    $('blockUntil').value = '';
-    $('blockReason').value = '';
-    openModal($('blockModal'), $('blockMinutes'));
+    document.getElementById('blockTargetName').textContent = `Target: ${name}`;
+    document.getElementById('blockMinutes').value = '60';
+    document.getElementById('blockUntil').value = '';
+    document.getElementById('blockReason').value = '';
+    document.getElementById('blockModal').classList.remove('hidden');
   }
+  function closeBlockModal() { document.getElementById('blockModal').classList.add('hidden'); }
+  function setBlockPreset(mins) { document.getElementById('blockMinutes').value = String(mins); document.getElementById('blockUntil').value = ''; }
+  function setBlockPermanent() { applyUserBlock(true); }
 
-  function setBlockPreset(mins) {
-    $('blockMinutes').value = String(mins);
-    $('blockUntil').value = '';
-  }
-
-  function setBlockPermanent(btn) {
-    if (!confirm(`Permanently suspend ${activeTargetName}?`)) return;
-    applyUserBlock(true, btn);
-  }
-
-  async function applyUserBlock(permanent, btn) {
+  async function applyUserBlock(permanent) {
     if (!activeTargetId) return;
-    const untilVal = $('blockUntil').value;
-    let untilIso = '';
-    if (untilVal) {
-      const dt = new Date(untilVal);
-      if (isNaN(dt.getTime())) { toast('Pick a valid date and time.', false); return; }
-      untilIso = dt.toISOString();
-    }
-    setBusy(btn, true, 'Applying…');
-    const { ok, data } = await api(`/admin/api/users/${activeTargetId}/block`, jsonOpts('POST', {
+    const untilVal = document.getElementById('blockUntil').value;
+    const payload = {
       permanent: Boolean(permanent),
-      duration_minutes: Number($('blockMinutes').value || 0),
-      until_iso: untilIso,
-      reason: $('blockReason').value.trim(),
-    }));
-    if (!ok) {
-      setBusy(btn, false);
-      toast(data.error || 'Could not block user', false);
-      return;
-    }
-    reloadWithMessage(permanent ? 'User permanently suspended.' : 'Timed block applied.');
+      duration_minutes: Number(document.getElementById('blockMinutes').value || 0),
+      until_iso: untilVal ? new Date(untilVal).toISOString() : '',
+      reason: document.getElementById('blockReason').value.trim(),
+    };
+    const r = await fetch(`/admin/api/users/${activeTargetId}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not block user', false);
+    closeBlockModal();
+    toast(permanent ? 'User permanently suspended.' : 'Timed block applied!');
+    setTimeout(() => location.reload(), 600);
+  }
+
+  async function unblockUser(id) {
+    const r = await fetch(`/admin/api/users/${id}/block`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unblock: true })
+    });
+    if (!r.ok) return toast('Could not unblock user', false);
+    toast('User unblocked!');
+    setTimeout(() => location.reload(), 600);
   }
 
   function openResetPwModal(id, name) {
     activeTargetId = id;
-    activeTargetName = name;
-    $('pwTargetName').textContent = `Target: ${name}`;
-    $('newUserPw').value = '';
-    openModal($('pwModal'), $('newUserPw'));
+    document.getElementById('pwTargetName').textContent = `Target: ${name}`;
+    document.getElementById('newUserPw').value = '';
+    document.getElementById('pwModal').classList.remove('hidden');
   }
+  function closePwModal() { document.getElementById('pwModal').classList.add('hidden'); }
 
-  async function submitResetPw(btn) {
-    if (!activeTargetId) return;
-    const pw = $('newUserPw').value.trim();
-    if (pw.length < 6) { toast('Password must be at least 6 characters.', false); return; }
-    setBusy(btn, true, 'Updating…');
-    const { ok, data } = await api(`/admin/api/users/${activeTargetId}/reset-password`, jsonOpts('POST', { password: pw }));
-    setBusy(btn, false);
-    if (!ok) { toast(data.error || 'Reset failed', false); return; }
-    $('newUserPw').value = '';
-    closeModal($('pwModal'));
+  async function submitResetPw() {
+    const pw = document.getElementById('newUserPw').value.trim();
+    if (pw.length < 6) return toast('Password must be at least 6 characters.', false);
+    const r = await fetch(`/admin/api/users/${activeTargetId}/reset-password`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Reset failed', false);
+    closePwModal();
     toast('User password updated!');
   }
 
-  // ---------- MailSetu & system settings ----------
   async function saveAdminMailSetu(e) {
     e.preventDefault();
-    const btn = $('btnSaveMailsetu');
-    setBusy(btn, true, 'Saving…');
-    const { ok, data } = await api('/admin/api/mailsetu', jsonOpts('POST', {
-      mailsetu_base_url: $('admMsUrl').value.trim(),
-      mailsetu_api_key: $('admMsKey').value.trim(),
-      mailsetu_smtp_id: $('admMsSmtp').value.trim(),
-      mailsetu_from: $('admMsFrom').value.trim(),
-      notify_email_to: $('admMsTo').value.trim(),
-      public_base_url: $('admBaseUrl').value.trim(),
-    }));
-    if (!ok) {
-      setBusy(btn, false);
-      toast(data.error || 'Could not save MailSetu settings', false);
-      return;
-    }
-    $('admMsKey').value = '';
-    reloadWithMessage('MailSetu & system settings saved.');
+    const r = await fetch('/admin/api/mailsetu', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mailsetu_base_url: document.getElementById('admMsUrl').value.trim(),
+        mailsetu_api_key: document.getElementById('admMsKey').value.trim(),
+        mailsetu_smtp_id: document.getElementById('admMsSmtp').value.trim(),
+        mailsetu_from: document.getElementById('admMsFrom').value.trim(),
+        notify_email_to: document.getElementById('admMsTo').value.trim(),
+        public_base_url: document.getElementById('admBaseUrl').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'Could not save MailSetu settings', false);
+    document.getElementById('admMsKey').value = '';
+    toast('Admin MailSetu & System settings saved live!');
+    setTimeout(() => location.reload(), 900);
   }
 
-  async function testAdminMailSetu(btn) {
-    setBusy(btn, true, 'Sending…');
-    try {
-      const { ok, data } = await api('/admin/api/mailsetu/test', { method: 'POST' });
-      if (!ok) { toast(data.error || 'MailSetu test failed', false); return; }
-      toast('Test email sent successfully via MailSetu!');
-    } finally {
-      setBusy(btn, false);
-    }
+  async function testAdminMailSetu() {
+    toast('Testing global MailSetu connection...');
+    const r = await fetch('/admin/api/mailsetu/test', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) return toast(d.error || 'MailSetu test failed', false);
+    toast('Test email sent successfully via MailSetu!');
   }
 
-  async function resetAdminMailSetu(btn) {
-    if (!confirm('Reset MailSetu and system settings to the server .env values? Unsaved changes on this form will be lost.')) return;
-    setBusy(btn, true, 'Resetting…');
-    const { ok, data } = await api('/admin/api/mailsetu', jsonOpts('POST', { clear: true }));
-    if (!ok) {
-      setBusy(btn, false);
-      toast(data.error || 'Reset failed', false);
-      return;
-    }
-    reloadWithMessage('Reset MailSetu to server .env defaults.');
+  async function resetAdminMailSetu() {
+    const r = await fetch('/admin/api/mailsetu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    if (!r.ok) return toast('Reset failed', false);
+    toast('Reset MailSetu to server .env defaults.');
+    setTimeout(() => location.reload(), 800);
   }
-
-  // ---------- Restore state on load ----------
-  (function restoreState() {
-    try {
-      const raw = sessionStorage.getItem(FLASH_KEY);
-      if (raw) {
-        sessionStorage.removeItem(FLASH_KEY);
-        const f = JSON.parse(raw);
-        toast(f.msg || 'Done.', f.ok !== false);
-      }
-    } catch (e) {}
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(FILTER_KEY) || 'null');
-      if (saved) {
-        $('adminUserSearch').value = saved.q || '';
-        $('adminUserFilter').value = saved.st || 'all';
-      }
-    } catch (e) {}
-    filterAdminUsers();
-  })();
 </script>
 {% endblock %}

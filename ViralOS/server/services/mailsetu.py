@@ -32,7 +32,7 @@ def _render_email(
     if cta_label and cta_url:
         cta_block = (
             f"<div style='margin:28px 0 8px 0'>"
-            f"<a href='{html_lib.escape(cta_url, quote=True)}' style='display:inline-block;background:{accent};color:#ffffff;"
+            f"<a href='{cta_url}' style='display:inline-block;background:{accent};color:#ffffff;"
             f"text-decoration:none;font-weight:700;font-size:15px;padding:14px 28px;border-radius:10px'>"
             f"{html_lib.escape(cta_label)}</a></div>"
         )
@@ -170,8 +170,7 @@ class MailSetuClient:
 
     def notify_upload_success(self, job_id: str, title: str, yt_url: str, ig_id: str, recipient: Optional[str] = None):
         safe_title = html_lib.escape(title)
-        safe_yt = html_lib.escape(yt_url or "", quote=True)
-        yt_cell = f"<a href='{safe_yt}' style='color:#a78bfa;font-weight:700'>{safe_yt}</a>" if yt_url else "<span style='color:#64748b'>Skipped</span>"
+        yt_cell = f"<a href='{yt_url}' style='color:#a78bfa;font-weight:700'>{yt_url}</a>" if yt_url else "<span style='color:#64748b'>Skipped</span>"
         ig_cell = ig_id if ig_id else "<span style='color:#64748b;font-weight:400'>Skipped</span>"
         rows = (
             "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse;font-size:14px'>"
@@ -225,7 +224,7 @@ class MailSetuClient:
         row_parts = []
         for j in recent_jobs[:10]:
             yt_u = j.get("youtube_url") or ""
-            link_cell = f"<a href='{html_lib.escape(yt_u, quote=True)}' style='color:#a78bfa'>Watch ↗</a>" if yt_u else "-"
+            link_cell = f"<a href='{yt_u}' style='color:#a78bfa'>Watch ↗</a>" if yt_u else "-"
             row_parts.append(
                 f"<tr><td style='padding:10px 8px 10px 0;border-bottom:1px solid #1e293b;color:#f1f5f9;font-weight:600'>{html_lib.escape(j['title'])}</td>"
                 f"<td style='padding:10px 8px;border-bottom:1px solid #1e293b;color:#34d399;text-transform:uppercase;font-size:11px;font-weight:700'>{j['status']}</td>"

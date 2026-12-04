@@ -2,112 +2,106 @@
 {% block title %}Sign In · ViralOS Studio{% endblock %}
 
 {% block content %}
-<section class="min-h-[calc(100vh-10rem)] w-full flex items-center justify-center py-4 sm:py-10">
-  <div class="w-full max-w-md min-w-0 glass rounded-3xl border border-slate-800/80 p-6 sm:p-8 space-y-6">
-    <div class="space-y-2">
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
-        <span class="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
-        Creator studio
-      </span>
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Sign in</h1>
-      <p class="text-sm text-slate-400">Use your email or @username to open your studio.</p>
-    </div>
-
-    <!-- Server error (announced to screen readers when present) -->
-    <div id="loginBanner" role="alert"
-      class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-sm font-semibold border bg-rose-950/80 border-rose-700 text-rose-200">
-      {{ error or '' }}
-    </div>
-
-    <form id="loginForm" method="POST" class="space-y-5">
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between gap-3">
-          <label for="loginIdent" class="text-xs font-bold uppercase tracking-wider text-slate-400">Email or username</label>
-          <span id="identHint" class="text-[11px] font-bold" aria-live="polite"></span>
-        </div>
-        <input id="loginIdent" name="email" type="text" inputmode="email" required
-          autocomplete="username" autocapitalize="none" spellcheck="false" autofocus
-          placeholder="you@example.com or @username" aria-describedby="identHint"
-          class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+<!-- Desktop: 2 Panels (Left Text, Right Fields) | Mobile: Single Clean Page -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-4 sm:py-10">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
+    <!-- Left Column: Visible ONLY on Desktop (lg+) -->
+    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-6">
+      <div class="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        Creator Studio Access
       </div>
 
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between gap-3">
-          <label for="loginPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
-          <button type="button" id="loginPassToggle" aria-controls="loginPass" aria-pressed="false" aria-label="Show password"
-            class="px-2 py-1 rounded-lg text-xs font-semibold text-violet-300 hover:text-violet-200 hover:bg-violet-500/10 transition">Show</button>
-        </div>
-        <input id="loginPass" name="password" type="password" required
-          autocomplete="current-password" placeholder="Enter your password"
-          class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+      <h1 class="text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+        Welcome back to <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">ViralOS Studio</span>.
+      </h1>
+
+      <p class="text-base text-slate-300 leading-relaxed max-w-lg">
+        Sign in with your email or <span class="text-violet-300 font-semibold">@username</span> to manage your Shorts &amp; Reels queue, approve clips, and monitor live uploads.
+      </p>
+
+      <div class="space-y-2.5 text-sm text-slate-400 pt-2">
+        <p>✓ Separate YouTube &amp; Google Drive connections</p>
+        <p>✓ 1-tap Share, Cross-Post IG &amp; Duplicate Protection</p>
+        <p>✓ Live Email Approval &amp; Auto-Schedule controls</p>
+      </div>
+    </div>
+
+    <!-- Right Column: Form Fields (Full Width on Mobile, Right Side on Desktop) -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-5 min-w-0">
+      <div class="space-y-1">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Sign In</h2>
+        <p class="text-xs text-slate-400">Enter your registered email or @username</p>
       </div>
 
-      <button type="submit" id="loginBtn"
-        class="w-full py-3.5 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-50 disabled:cursor-not-allowed">
-        Sign in to studio <span aria-hidden="true">→</span>
-      </button>
-    </form>
+      <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-semibold border {{ 'bg-rose-950/80 border-rose-700 text-rose-200' if error else '' }}">
+        {{ error or '' }}
+      </div>
 
-    <p class="text-xs text-slate-400 text-center">
-      New creator? <a href="{{ url_for('register_page') }}" class="text-violet-300 font-bold hover:underline">Create an account</a>
-    </p>
+      <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="loginIdent" class="text-xs font-bold uppercase tracking-wider text-slate-400">Email or Username</label>
+            <span id="identHint" class="text-[11px] font-bold"></span>
+          </div>
+          <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
+            oninput="checkIdentLive()"
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="loginPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
+            <button type="button" onclick="togglePass('loginPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
+          </div>
+          <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+        </div>
+
+        <button type="submit" id="loginBtn"
+          class="w-full py-3.5 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-50">
+          Sign In to Studio →
+        </button>
+      </form>
+
+      <p class="text-xs text-slate-400">
+        New creator? <a href="{{ url_for('register_page') }}" class="text-violet-400 font-bold hover:underline">Create a free account</a>
+      </p>
+    </div>
   </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
 <script>
-(function () {
-  var form = document.getElementById('loginForm');
-  var btn = document.getElementById('loginBtn');
-  var ident = document.getElementById('loginIdent');
-  var hint = document.getElementById('identHint');
-  var pass = document.getElementById('loginPass');
-  var toggle = document.getElementById('loginPassToggle');
-  var idleText = btn.textContent.trim();
-  var busy = false;
+  function togglePass(id, btn) {
+    const el = document.getElementById(id);
+    const isPw = el.type === 'password';
+    el.type = isPw ? 'text' : 'password';
+    btn.textContent = isPw ? 'Hide' : 'Show';
+  }
 
-  // Show / hide password. aria-pressed carries the state for assistive tech.
-  toggle.addEventListener('click', function () {
-    var show = pass.type === 'password';
-    pass.type = show ? 'text' : 'password';
-    toggle.setAttribute('aria-pressed', String(show));
-    toggle.textContent = show ? 'Hide' : 'Show';
-  });
-
-  // Advisory hint: tells the user whether they typed an email or a username.
-  function updateHint() {
-    var v = ident.value.trim();
-    if (!v) { hint.textContent = ''; return; }
-    if (v.indexOf('@') > -1 && v.indexOf('.') > -1) {
-      hint.className = 'text-[11px] font-bold text-emerald-400';
-      hint.textContent = 'Email detected ✓';
+  function checkIdentLive() {
+    const v = document.getElementById('loginIdent').value.trim();
+    const h = document.getElementById('identHint');
+    if (!v) { h.textContent = ''; return; }
+    if (v.includes('@') && v.includes('.')) {
+      h.className = 'text-[11px] font-bold text-emerald-400';
+      h.textContent = 'Email detected ✓';
     } else if (/^@?[a-zA-Z0-9_]{3,24}$/.test(v)) {
-      hint.className = 'text-[11px] font-bold text-violet-300';
-      hint.textContent = 'Username detected ✓';
+      h.className = 'text-[11px] font-bold text-violet-300';
+      h.textContent = 'Username detected ✓';
     } else {
-      hint.className = 'text-[11px] font-bold text-amber-300';
-      hint.textContent = 'Enter email or @username';
+      h.className = 'text-[11px] font-bold text-amber-300';
+      h.textContent = 'Enter email or @username';
     }
   }
-  ident.addEventListener('input', updateHint);
-  updateHint();
 
-  // Block double-submit, then restore the button if the page comes back from the back/forward cache.
-  form.addEventListener('submit', function (e) {
-    if (busy) { e.preventDefault(); return; }
-    busy = true;
-    btn.disabled = true;
-    btn.setAttribute('aria-busy', 'true');
-    btn.textContent = 'Signing in…';
-  });
-
-  window.addEventListener('pageshow', function () {
-    busy = false;
-    btn.disabled = false;
-    btn.removeAttribute('aria-busy');
-    btn.textContent = idleText;
-  });
-})();
+  function onLoginSubmit() {
+    const b = document.getElementById('loginBtn');
+    b.disabled = true;
+    b.textContent = 'Signing in...';
+    return true;
+  }
 </script>
 {% endblock %}

@@ -1,93 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Admin OTP · ViralOS Studio{% endblock %}
+{% block title %}Admin OTP Gate · ViralOS Studio{% endblock %}
 
 {% block content %}
-<section class="min-h-[calc(100vh-12rem)] flex items-center justify-center py-2 sm:py-8">
-  <div class="w-full max-w-md glass border border-rose-500/30 rounded-3xl p-6 sm:p-8 space-y-6 text-center min-w-0">
-    <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 via-rose-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-rose-500/25" aria-hidden="true">
-      <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-    </div>
+<!-- Full-Page Non-Card Admin Security OTP Gate -->
+<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-6 sm:py-12">
+  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+    <!-- Left Column: Admin Security Context & Inbox Link -->
+    <div class="lg:col-span-6 space-y-5">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
+        <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+        Protected Admin Access · 2FA Email Gate
+      </div>
 
-    <div class="space-y-2">
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold uppercase tracking-wider">
-        <span class="w-1.5 h-1.5 rounded-full bg-rose-400" aria-hidden="true"></span>
-        Protected admin access
-      </span>
-      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Enter your admin code</h1>
-      <p class="text-sm text-slate-400 leading-relaxed">
-        We emailed a 6-digit code to
-        <span class="block mt-1 text-amber-300 font-mono font-bold break-all">{{ masked_admin_email }}</span>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+        Verify Admin OTP from your email.
+      </h1>
+
+      <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+        A fresh 6-digit security code has been dispatched to your Default Admin Email:
+        <span class="text-amber-300 font-mono font-bold break-all">{{ masked_admin_email }}</span>.
+      </p>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <a href="https://mail.google.com/" target="_blank" rel="noopener"
+          class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">
+          ✉ Open Gmail Inbox ↗
+        </a>
+        <a href="{{ url_for('admin_otp_page') }}"
+          class="px-4 py-2.5 text-xs font-semibold rounded-xl text-rose-300 hover:text-white hover:bg-slate-800/70 transition">
+          ↻ Resend Admin OTP
+        </a>
+        <a href="{{ url_for('dashboard') }}"
+          class="px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white transition">
+          ← Back to Studio
+        </a>
+      </div>
+
+      <p class="text-xs text-slate-500 pt-2">
+        Admin OTP expires in 5 minutes · Once verified, your admin session stays unlocked for 30 minutes.
       </p>
     </div>
 
-    {% if error %}
-    <div role="alert" class="px-4 py-3 rounded-2xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold text-left">
-      {{ error }}
-    </div>
-    {% endif %}
-
-    <form id="otpForm" method="POST" class="space-y-5 text-left">
-      <div class="space-y-2">
-        <label for="adminOtpInput" class="block text-center text-xs font-bold uppercase tracking-wider text-slate-400">
-          6-digit security code
-        </label>
-        <input id="adminOtpInput" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
-          required maxlength="6" pattern="[0-9]{6}" placeholder="000000" autofocus aria-describedby="otpHelp"
-          class="w-full px-4 py-4 text-center font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.4em] rounded-2xl bg-slate-950/90 border-2 border-rose-500/40 text-amber-300 placeholder-slate-700 focus:outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-500/20 transition" />
-        <p id="otpHelp" class="text-[11px] text-slate-500 text-center">Digits only. The code expires in 5 minutes.</p>
+    <!-- Right Column: Spacious Full-Width OTP Input (No Box/Card Style) -->
+    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-6">
+      {% if error %}
+      <div class="px-4 py-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs font-semibold">
+        {{ error }}
       </div>
+      {% endif %}
 
-      <button id="btnUnlock" type="submit"
-        class="btn-pro w-full min-h-[52px] text-sm font-extrabold tracking-wide bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white shadow-xl shadow-rose-600/25">
-        Unlock admin control center
-      </button>
-    </form>
+      <form method="POST" class="space-y-6">
+        <div class="space-y-2.5">
+          <label for="adminOtpInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            6-Digit Admin Security Code
+          </label>
+          <input id="adminOtpInput" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+            required maxlength="6" pattern="[0-9]{6}" placeholder="• • • • • •" autofocus
+            class="w-full px-5 py-4 text-center font-mono text-3xl sm:text-4xl font-extrabold tracking-[0.45em] rounded-2xl bg-slate-900/70 border-2 border-rose-500/40 text-amber-300 placeholder-slate-700 focus:outline-none focus:border-rose-500 transition" />
+        </div>
 
-    <div class="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs">
-      <a href="{{ url_for('admin_otp_page') }}"
-        class="btn-soft w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-rose-200 border border-rose-500/30">
-        ↻ Send a new code
-      </a>
-      <a href="https://mail.google.com/" target="_blank" rel="noopener"
-        class="btn-soft w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700">
-        ✉ Open Gmail<span class="sr-only"> (opens in a new tab)</span> ↗
-      </a>
-    </div>
-
-    <div class="pt-2 border-t border-slate-800/80 space-y-2">
-      <p class="text-[11px] text-slate-500">Once verified, the admin session stays unlocked for 30 minutes.</p>
-      <a href="{{ url_for('dashboard') }}" class="inline-block text-xs font-semibold text-slate-400 hover:text-white transition">← Back to Studio</a>
+        <button type="submit"
+          class="w-full py-4 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 hover:brightness-110 text-white shadow-xl shadow-rose-600/25 transition">
+          Unlock Admin Control Center →
+        </button>
+      </form>
     </div>
   </div>
 </section>
-{% endblock %}
-
-{% block scripts %}
-<script>
-  (function () {
-    const form = document.getElementById('otpForm');
-    const input = document.getElementById('adminOtpInput');
-    const btn = document.getElementById('btnUnlock');
-    const label = btn.textContent;
-
-    // Keep only digits and cap at six, so pasted codes like "123 456" still work.
-    input.addEventListener('input', () => {
-      input.value = input.value.replace(/\D/g, '').slice(0, 6);
-    });
-
-    // Block double submits while the server checks the code.
-    form.addEventListener('submit', () => {
-      btn.disabled = true;
-      btn.setAttribute('aria-busy', 'true');
-      btn.textContent = 'Verifying…';
-    });
-
-    // Restore the button when the page comes back from the back/forward cache.
-    window.addEventListener('pageshow', () => {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-      btn.textContent = label;
-    });
-  })();
-</script>
 {% endblock %}

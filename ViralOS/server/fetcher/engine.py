@@ -23,7 +23,6 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
-from urllib.parse import urlparse
 
 log = logging.getLogger("viralos.fetcher")
 
@@ -51,27 +50,6 @@ def is_fetch_running(uid: int) -> bool:
 def _set_running(uid: int, val: bool):
     with _lock_guard:
         _running_locks[uid] = val
-
-
-def _try_begin(uid: int) -> bool:
-    """Atomically mark a fetch as running. Returns False if one is already running for this user."""
-    with _lock_guard:
-        if _running_locks.get(uid, False):
-            return False
-        _running_locks[uid] = True
-        return True
-
-
-def is_youtube_url(url: str) -> bool:
-    """True only for http(s) links on YouTube hosts (keeps yt-dlp away from arbitrary/internal URLs)."""
-    try:
-        parsed = urlparse((url or "").strip())
-        host = (parsed.hostname or "").lower()
-    except ValueError:
-        return False
-    if parsed.scheme.lower() not in ("http", "https"):
-        return False
-    return host in ("youtube.com", "youtu.be") or host.endswith(".youtube.com")
 
 
 def get_fetcher_config(db, uid: int, data_dir: Path) -> Dict[str, Any]:
@@ -267,10 +245,6 @@ def fetch_segment_direct_to_drive(
     duration_hint: int = 0,
 ) -> Dict[str, Any]:
     """Cut ONLY a ~52s 1080p segment into a temp file, stream-upload to Drive, and delete temp immediately."""
-    if not is_youtube_url(video_url):
-        raise RuntimeError("Only YouTube video or livestream URLs are supported.")
-    if start_sec is not None:
-        start_sec = max(0, int(start_sec))
     cookies_path = data_dir / f"yt_cookies_{uid}.txt"
     if not video_id_hint or not title_hint or duration_hint <= 0:
         meta = _probe_single_video(video_url, cookies_path)
@@ -373,8 +347,9 @@ def fetch_segment_direct_to_drive(
 
 
 def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_dir: Path, count_override: Optional[int] = None) -> Dict[str, Any]:
-    if not _try_begin(uid):
+    if is_fetch_running(uid):
         return {"ok": False, "error": "A raw clip fetch is already running."}
+    _set_running(uid, True)
     try:
         cfg = get_fetcher_config(db, uid, data_dir)
         raw_folder_id = cfg["raw_clips_folder_id"]
@@ -409,8 +384,6 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
             cname = ch.get("name") or "Creator"
             curl = ch["url"].strip()
             try:
-                if not is_youtube_url(curl):
-                    raise RuntimeError("Creator URL must be a YouTube channel link.")
                 vids = _discover_channel_videos(curl, cookies_path, limit=15)
                 # Filter by phase keywords if configured (with smart GTA 6 / GTA VI / GTA6 aliases)
                 if keywords:
