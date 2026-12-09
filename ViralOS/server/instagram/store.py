@@ -371,7 +371,7 @@ class InstagramStore:
             return [self._account_row(r, include_token=True) for r in rows]
 
     def update_account_token(self, account_id: int, access_token: str, token_expires_at: Optional[float]):
-        enc = encrypt_token(access_token, key_hex=self._encryption_key)
+        enc = encrypt_token(access_token, key_hex=self.encryption_key_hex, fallback_seed_path=self._fallback_key_path)
         with self._lock, self._conn() as c:
             c.execute(
                 "UPDATE ig_accounts SET access_token_enc=?, token_expires_at=?, updated_at=? WHERE id=?",
@@ -1155,7 +1155,7 @@ class InstagramStore:
         """Return recent DM delivery claims joined with campaign names for the Activity Logs drawer."""
         q = """
             SELECT d.id, d.campaign_id, d.comment_id, d.recipient_ig_id, d.recipient_username,
-                   d.status, d.last_error AS error_message, d.public_reply_sent,
+                   d.status, d.error AS error_message, d.public_reply_sent,
                    d.created_at, d.updated_at, c.name AS campaign_name
             FROM ig_delivery_claims d
             JOIN ig_campaigns c ON c.id = d.campaign_id

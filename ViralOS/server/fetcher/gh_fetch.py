@@ -6,6 +6,7 @@ Improvements:
   so GitHub Actions NEVER fetches duplicate clips across ephemeral runs.
 """
 import os
+from config import cfg
 import re
 import sys
 from pathlib import Path
@@ -18,7 +19,6 @@ from ViralOS.server.services.db import Database
 from ViralOS.server.services.uploaders import CloudUploaders
 from ViralOS.server.fetcher.routes import _normalize_netscape_cookies
 from ViralOS.server.fetcher.engine import (
-from config import cfg
     DEFAULT_RAW_CLIPS_FOLDER_ID,
     run_batch_fetch_for_user,
 )
