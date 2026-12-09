@@ -134,8 +134,10 @@ class InstagramStore:
                     clicked_at REAL NOT NULL,
                     ip_hash TEXT DEFAULT '',
                     user_agent TEXT DEFAULT '',
-                    recipient_hash TEXT DEFAULT ''
+                    recipient_hash TEXT DEFAULT '',
+                    referrer TEXT DEFAULT ''
                 );
+                CREATE INDEX IF NOT EXISTS idx_ig_clicks_camp_ts ON ig_link_clicks(campaign_id, clicked_at);
 
                 CREATE TABLE IF NOT EXISTS ig_delivery_claims (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -234,6 +236,7 @@ class InstagramStore:
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_hours", "INTEGER NOT NULL DEFAULT 4")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_text", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_link_clicks", "recipient_hash", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_link_clicks", "referrer", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_delivery_claims", "recipient_username", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_delivery_claims", "public_reply_sent", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(c, "ig_delivery_claims", "dm_delivery_unconfirmed", "INTEGER NOT NULL DEFAULT 0")
@@ -637,9 +640,25 @@ class InstagramStore:
             (campaign_id,),
         ).fetchone()[0]
         leads = conn.execute("SELECT COUNT(*) FROM ig_leads WHERE campaign_id=?", (campaign_id,)).fetchone()[0]
-        clicks = conn.execute("SELECT COALESCE(SUM(clicks), 0) FROM ig_tracked_links WHERE campaign_id=?", (campaign_id,)).fetchone()[0]
-        ctr = round((clicks / rewards_sent) * 100, 1) if rewards_sent > 0 else 0.0
-        return {"dms_sent": dms_sent, "rewards_sent": rewards_sent, "leads": leads, "clicks": clicks, "ctr_percent": ctr}
+        total_clicks = conn.execute(
+            "SELECT COALESCE(SUM(clicks), 0) FROM ig_tracked_links WHERE campaign_id=?", (campaign_id,)
+        ).fetchone()[0]
+        click_rows = conn.execute(
+            "SELECT id, campaign_id, recipient_hash, ip_hash FROM ig_link_clicks WHERE campaign_id=?",
+            (campaign_id,),
+        ).fetchall()
+        unique_clicks = self._count_unique_clicks(click_rows) if click_rows else int(total_clicks)
+        denom = rewards_sent if rewards_sent > 0 else dms_sent
+        ctr = self._calculate_ctr(unique_clicks, denom)
+        return {
+            "dms_sent": dms_sent,
+            "rewards_sent": rewards_sent,
+            "leads": leads,
+            "clicks": unique_clicks,
+            "unique_clicks": unique_clicks,
+            "total_clicks": int(total_clicks),
+            "ctr_percent": ctr,
+        }
 
     def attach_next_reel_campaigns(self, user_id: int, media_id: str, caption: str = "", account_id: Optional[int] = None) -> int:
         """Auto-attach any pending 'next_reel' campaigns to a newly published Instagram Reel."""
@@ -668,6 +687,29 @@ class InstagramStore:
             return cur.rowcount > 0
 
     # ---------- TRACKED LINKS ----------
+    @staticmethod
+    def _click_visitor_key(row: Any) -> str:
+        """GramSetu-aligned visitor key so repeat taps by one person count as 1 unique click."""
+        r_hash = (row["recipient_hash"] or "").strip() if row["recipient_hash"] else ""
+        ip_h = (row["ip_hash"] or "").strip() if row["ip_hash"] else ""
+        if r_hash:
+            visitor = f"r:{r_hash}"
+        elif ip_h:
+            visitor = f"ip:{ip_h}"
+        else:
+            visitor = f"click:{row['id']}"
+        return f"{row['campaign_id']}:{visitor}"
+
+    @classmethod
+    def _count_unique_clicks(cls, rows: List[Any]) -> int:
+        return len({cls._click_visitor_key(r) for r in rows})
+
+    @staticmethod
+    def _calculate_ctr(unique_clicks: int, sent: int) -> float:
+        if sent <= 0:
+            return 0.0
+        return min(100.0, round((unique_clicks / sent) * 100.0, 1))
+
     def resolve_tracked_link(
         self,
         slug: str,
@@ -675,6 +717,7 @@ class InstagramStore:
         ip_hash: str = "",
         user_agent: str = "",
         recipient_hash: str = "",
+        referrer: str = "",
     ) -> Optional[Dict[str, Any]]:
         with self._lock, self._conn() as c:
             row = c.execute("SELECT * FROM ig_tracked_links WHERE slug=?", (slug,)).fetchone()
@@ -683,10 +726,148 @@ class InstagramStore:
             if record_click:
                 c.execute("UPDATE ig_tracked_links SET clicks = clicks + 1 WHERE slug=?", (slug,))
                 c.execute(
-                    "INSERT INTO ig_link_clicks (slug, campaign_id, clicked_at, ip_hash, user_agent, recipient_hash) VALUES (?, ?, ?, ?, ?, ?)",
-                    (slug, row["campaign_id"], time.time(), ip_hash, user_agent[:200], recipient_hash[:32]),
+                    "INSERT INTO ig_link_clicks (slug, campaign_id, clicked_at, ip_hash, user_agent, recipient_hash, referrer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        slug,
+                        row["campaign_id"],
+                        time.time(),
+                        ip_hash[:64],
+                        user_agent[:250],
+                        recipient_hash[:32],
+                        referrer[:300],
+                    ),
                 )
             return dict(row)
+
+    def get_click_analytics(
+        self,
+        user_id: int,
+        campaign_id: Optional[int] = None,
+        limit: int = 100,
+    ) -> Dict[str, Any]:
+        """GramSetu-aligned Click Collection & Link Analytics (unique vs total clicks, per-link breakdown, recent clicks)."""
+        lim = max(1, min(500, int(limit or 100)))
+        with self._lock, self._conn() as c:
+            if campaign_id:
+                link_rows = c.execute(
+                    """
+                    SELECT tl.*, camp.name AS campaign_name
+                    FROM ig_tracked_links tl
+                    LEFT JOIN ig_campaigns camp ON camp.id = tl.campaign_id
+                    WHERE tl.user_id=? AND tl.campaign_id=?
+                    ORDER BY tl.campaign_id DESC, tl.button_index ASC
+                    """,
+                    (user_id, int(campaign_id)),
+                ).fetchall()
+                click_rows = c.execute(
+                    """
+                    SELECT lc.*, tl.label AS link_label, tl.target_url AS target_url, camp.name AS campaign_name
+                    FROM ig_link_clicks lc
+                    JOIN ig_tracked_links tl ON tl.slug = lc.slug
+                    LEFT JOIN ig_campaigns camp ON camp.id = lc.campaign_id
+                    WHERE tl.user_id=? AND lc.campaign_id=?
+                    ORDER BY lc.clicked_at DESC
+                    """,
+                    (user_id, int(campaign_id)),
+                ).fetchall()
+                dms_sent = c.execute(
+                    """
+                    SELECT COUNT(*) FROM ig_delivery_claims dc
+                    JOIN ig_campaigns camp ON camp.id = dc.campaign_id
+                    WHERE camp.user_id=? AND dc.campaign_id=?
+                      AND dc.status IN ('opening_dm_sent','follow_gate_sent','lead_prompt_sent','reward_sent','sent')
+                    """,
+                    (user_id, int(campaign_id)),
+                ).fetchone()[0]
+            else:
+                link_rows = c.execute(
+                    """
+                    SELECT tl.*, camp.name AS campaign_name
+                    FROM ig_tracked_links tl
+                    LEFT JOIN ig_campaigns camp ON camp.id = tl.campaign_id
+                    WHERE tl.user_id=?
+                    ORDER BY tl.clicks DESC, tl.created_at DESC
+                    """,
+                    (user_id,),
+                ).fetchall()
+                click_rows = c.execute(
+                    """
+                    SELECT lc.*, tl.label AS link_label, tl.target_url AS target_url, camp.name AS campaign_name
+                    FROM ig_link_clicks lc
+                    JOIN ig_tracked_links tl ON tl.slug = lc.slug
+                    LEFT JOIN ig_campaigns camp ON camp.id = lc.campaign_id
+                    WHERE tl.user_id=?
+                    ORDER BY lc.clicked_at DESC
+                    """,
+                    (user_id,),
+                ).fetchall()
+                dms_sent = c.execute(
+                    """
+                    SELECT COUNT(*) FROM ig_delivery_claims dc
+                    JOIN ig_campaigns camp ON camp.id = dc.campaign_id
+                    WHERE camp.user_id=?
+                      AND dc.status IN ('opening_dm_sent','follow_gate_sent','lead_prompt_sent','reward_sent','sent')
+                    """,
+                    (user_id,),
+                ).fetchone()[0]
+
+        visitors_by_slug: Dict[str, set] = {}
+        last_click_by_slug: Dict[str, float] = {}
+        for cr in click_rows:
+            slug = cr["slug"]
+            visitors_by_slug.setdefault(slug, set()).add(self._click_visitor_key(cr))
+            ts = float(cr["clicked_at"] or 0)
+            if ts > last_click_by_slug.get(slug, 0.0):
+                last_click_by_slug[slug] = ts
+
+        links_out = []
+        total_clicks = 0
+        for lr in link_rows:
+            slug = lr["slug"]
+            raw_c = int(lr["clicks"] or 0)
+            total_clicks += raw_c
+            uniq_c = len(visitors_by_slug.get(slug, set())) if slug in visitors_by_slug else raw_c
+            links_out.append({
+                "slug": slug,
+                "campaign_id": int(lr["campaign_id"]),
+                "campaign_name": lr["campaign_name"] or f"Campaign #{lr['campaign_id']}",
+                "button_index": int(lr["button_index"] or 0),
+                "label": lr["label"] or "Open Link",
+                "target_url": lr["target_url"] or "",
+                "unique_clicks": uniq_c,
+                "total_clicks": raw_c,
+                "last_clicked_at": last_click_by_slug.get(slug, 0.0),
+            })
+
+        total_unique = self._count_unique_clicks(click_rows) if click_rows else total_clicks
+        recent_out = [
+            {
+                "id": int(cr["id"]),
+                "slug": cr["slug"],
+                "campaign_id": int(cr["campaign_id"]),
+                "campaign_name": cr["campaign_name"] or f"Campaign #{cr['campaign_id']}",
+                "label": cr["link_label"] or "Open Link",
+                "target_url": cr["target_url"] or "",
+                "recipient_hash": cr["recipient_hash"] or "",
+                "ip_hash": cr["ip_hash"] or "",
+                "user_agent": cr["user_agent"] or "",
+                "referrer": cr["referrer"] or "",
+                "clicked_at": float(cr["clicked_at"] or 0),
+            }
+            for cr in click_rows[:lim]
+        ]
+
+        return {
+            "summary": {
+                "unique_clicks": total_unique,
+                "total_clicks": total_clicks,
+                "total_dms_sent": int(dms_sent),
+                "ctr_percent": self._calculate_ctr(total_unique, int(dms_sent)),
+                "tracked_links_count": len(links_out),
+            },
+            "links": links_out,
+            "recent_clicks": recent_out,
+        }
 
     def has_recipient_clicked(self, campaign_id: int, recipient_hash: str) -> bool:
         if not recipient_hash:

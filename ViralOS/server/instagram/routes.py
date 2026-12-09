@@ -548,20 +548,64 @@ def create_instagram_blueprint(
             headers={"Content-Disposition": "attachment; filename=viralos_instagram_leads.csv"},
         )
 
+    @bp.route("/api/instagram/clicks", methods=["GET"])
+    @require_api_user
+    def api_instagram_clicks():
+        uid = g.api_user["id"]
+        campaign_id = request.args.get("campaign_id", type=int)
+        limit = request.args.get("limit", default=100, type=int)
+        data = store.get_click_analytics(user_id=uid, campaign_id=campaign_id, limit=limit)
+        data["public_base_url"] = get_public_base_url(uid).rstrip("/")
+        return jsonify(data)
+
+    @bp.route("/api/instagram/clicks/export.csv", methods=["GET"])
+    @require_login
+    def api_instagram_clicks_csv():
+        uid = g.user["id"]
+        campaign_id = request.args.get("campaign_id", type=int)
+        data = store.get_click_analytics(user_id=uid, campaign_id=campaign_id, limit=500)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["ID", "Campaign", "Button Label", "Slug", "Destination URL", "Visitor Token", "Referrer", "User Agent", "Clicked At (UTC)"])
+        for c_row in data["recent_clicks"]:
+            writer.writerow([
+                c_row["id"],
+                c_row["campaign_name"],
+                c_row["label"],
+                c_row["slug"],
+                c_row["target_url"],
+                c_row["recipient_hash"] or c_row["ip_hash"] or "",
+                c_row["referrer"],
+                c_row["user_agent"],
+                time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(float(c_row["clicked_at"]))),
+            ])
+        return Response(
+            buf.getvalue(),
+            status=200,
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=viralos_instagram_clicks.csv"},
+        )
+
     @bp.route("/r/<slug>", methods=["GET"])
     def tracked_link_redirect(slug: str):
-        ip_raw = request.headers.get("X-Forwarded-For", request.remote_addr or "")
-        ip_hash = hashlib.sha256(ip_raw.encode("utf-8")).hexdigest()[:16] if ip_raw else ""
-        recipient_hash = (request.args.get("r") or "").strip()[:32]
+        import re as _re
+        xff = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        ip_raw = xff or (request.headers.get("X-Real-IP") or "").strip() or (request.headers.get("CF-Connecting-IP") or "").strip() or (request.remote_addr or "")
+        salt = cfg.FLASK_SECRET_KEY or "viralos-click-salt"
+        ip_hash = hashlib.sha256(f"{salt}:{ip_raw}".encode("utf-8")).hexdigest()[:24] if ip_raw else ""
+        raw_r = (request.args.get("r") or "").strip()
+        recipient_hash = raw_r if _re.fullmatch(r"[A-Za-z0-9_-]{12,32}", raw_r) else ""
+        referrer = (request.headers.get("Referer") or "").strip()
         link = store.resolve_tracked_link(
             slug=slug,
             record_click=True,
             ip_hash=ip_hash,
             user_agent=request.headers.get("User-Agent", ""),
             recipient_hash=recipient_hash,
+            referrer=referrer,
         )
         if not link:
-            abort(404)
+            return redirect("/", code=302)
         return redirect(link["target_url"], code=302)
 
     @bp.route("/api/health", methods=["GET"])

@@ -27,6 +27,10 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <button type="button" onclick="openClicksModal()" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          Click Analytics
+        </button>
         <button type="button" onclick="openLogsModal()" class="btn-soft border text-xs"
           style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
           Activity Logs
@@ -73,10 +77,13 @@
         <p class="text-xs" style="color: var(--v-text-muted);">Leads captured</p>
         <p id="kpiLeads" class="font-display text-2xl font-bold text-emerald-400">0</p>
       </div>
-      <div class="v-panel rounded-2xl border p-4 sm:p-5 space-y-1">
-        <p class="text-xs" style="color: var(--v-text-muted);">Link clicks &amp; CTR</p>
+      <button type="button" onclick="openClicksModal()" class="v-panel rounded-2xl border p-4 sm:p-5 space-y-1 text-left hover:border-blue-500/60 transition cursor-pointer">
+        <p class="text-xs flex items-center justify-between" style="color: var(--v-text-muted);">
+          <span>Unique clicks &amp; CTR</span>
+          <span class="text-[11px] text-blue-400 font-medium">Details</span>
+        </p>
         <p id="kpiClicks" class="font-display text-2xl font-bold text-amber-400">0</p>
-      </div>
+      </button>
     </section>
 
     <!-- Search + Status Filter Toolbar -->
@@ -594,6 +601,36 @@
     </div>
   </div>
 </div>
+<!-- Click Collection & Link Analytics Modal -->
+<div id="clicksModal" onclick="if(event.target===this) closeClicksModal()" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="v-panel rounded-t-2xl sm:rounded-2xl border w-full max-w-4xl max-h-[90vh] sm:max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+    <!-- Sticky Modal Header -->
+    <div class="px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color: var(--v-border);">
+      <div class="space-y-0.5 min-w-0">
+        <h3 class="font-display text-lg font-bold tracking-tight" style="color: var(--v-text);">Click collection</h3>
+        <p class="text-xs" style="color: var(--v-text-muted);">Repeat taps by the same viewer count as one unique click.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <select id="clicksCampaignFilter" onchange="loadClickAnalytics(this.value ? Number(this.value) : null)"
+          class="px-3 py-2 rounded-xl border text-xs font-medium max-w-[190px]"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          <option value="">All campaigns</option>
+        </select>
+        <a id="clicksExportCsvBtn" href="/api/instagram/clicks/export.csv" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Export CSV</a>
+        <button type="button" onclick="loadClickAnalytics(activeClicksCampaignId)" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Refresh</button>
+        <button type="button" onclick="closeClicksModal()" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Close</button>
+      </div>
+    </div>
+
+    <!-- Modal Body -->
+    <div id="clicksBody" class="p-5 overflow-y-auto space-y-5 text-xs">
+      <p class="text-center py-10" style="color: var(--v-text-muted);">Loading click data...</p>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -663,7 +700,8 @@
       clicks += Number(st.clicks || 0);
       rewards += Number(st.rewards_sent || 0);
     });
-    const ctr = rewards > 0 ? ((clicks / rewards) * 100).toFixed(1) : '0.0';
+    const denom = rewards > 0 ? rewards : dms;
+    const ctr = denom > 0 ? Math.min(100, (clicks / denom) * 100).toFixed(1) : '0.0';
     document.getElementById('kpiActive').textContent = active;
     document.getElementById('kpiDms').textContent = dms.toLocaleString();
     document.getElementById('kpiLeads').textContent = leads.toLocaleString();
@@ -739,8 +777,8 @@
             <div class="grid grid-cols-4 gap-2 text-center tabular-nums">
               <div class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800"><div class="text-sm font-bold text-white">${st.dms_sent}</div><div class="text-[10px] text-slate-400">DMs</div></div>
               <div class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800"><div class="text-sm font-bold text-emerald-400">${st.leads}</div><div class="text-[10px] text-slate-400">Leads</div></div>
-              <div class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800"><div class="text-sm font-bold text-blue-400">${st.clicks}</div><div class="text-[10px] text-slate-400">Clicks</div></div>
-              <div class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800"><div class="text-sm font-bold text-amber-400">${st.ctr_percent}%</div><div class="text-[10px] text-slate-400">CTR</div></div>
+              <button type="button" onclick="openClicksModal(${c.id})" title="View collected clicks for this campaign" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-blue-500/60 transition cursor-pointer"><div class="text-sm font-bold text-blue-400">${st.clicks}</div><div class="text-[10px] text-slate-400">Clicks</div></button>
+              <button type="button" onclick="openClicksModal(${c.id})" title="View CTR breakdown" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500/60 transition cursor-pointer"><div class="text-sm font-bold text-amber-400">${st.ctr_percent}%</div><div class="text-[10px] text-slate-400">CTR</div></button>
             </div>
 
             <div class="flex items-center justify-end gap-2">
@@ -1390,5 +1428,203 @@
   }
 
   loadCampaigns();
+
+  /* ===================== CLICK COLLECTION & ANALYTICS ===================== */
+  let activeClicksCampaignId = null;
+  let activeClicksTab = 'links';
+  let lastClickAnalyticsData = null;
+
+  function openClicksModal(campaignId = null) {
+    activeClicksCampaignId = campaignId || null;
+    const sel = document.getElementById('clicksCampaignFilter');
+    if (sel) {
+      sel.innerHTML = '<option value="">All campaigns</option>' + allCampaigns.map(c =>
+        `<option value="${c.id}" ${Number(campaignId) === Number(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+      ).join('');
+    }
+    document.getElementById('clicksModal').classList.remove('hidden');
+    loadClickAnalytics(activeClicksCampaignId);
+  }
+
+  function closeClicksModal() {
+    document.getElementById('clicksModal').classList.add('hidden');
+  }
+
+  function setClicksTab(tab) {
+    activeClicksTab = tab;
+    if (lastClickAnalyticsData) renderClickAnalytics(lastClickAnalyticsData);
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      closeClicksModal();
+      closeLogsModal();
+    }
+  });
+
+  function parseDeviceLabel(ua) {
+    const s = String(ua || '').toLowerCase();
+    if (!s) return 'Unknown device';
+    if (s.includes('instagram')) return 'Instagram in-app';
+    if (s.includes('iphone') || s.includes('ipad')) return 'iOS';
+    if (s.includes('android')) return 'Android';
+    if (s.includes('mac os') || s.includes('windows') || s.includes('linux')) return 'Desktop';
+    return 'Web browser';
+  }
+
+  function formatDomain(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (_) { return String(url || '').slice(0, 40); }
+  }
+
+  function copyTrackedUrl(url, btnEl) {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(url).then(() => {
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = 'Copied';
+        setTimeout(() => { btnEl.textContent = orig; }, 1600);
+      }
+      toast('Tracked link copied.');
+    }).catch(() => {});
+  }
+
+  async function loadClickAnalytics(campaignId = null) {
+    activeClicksCampaignId = campaignId || null;
+    const csvBtn = document.getElementById('clicksExportCsvBtn');
+    if (csvBtn) {
+      csvBtn.href = activeClicksCampaignId
+        ? `/api/instagram/clicks/export.csv?campaign_id=${activeClicksCampaignId}`
+        : '/api/instagram/clicks/export.csv';
+    }
+    const body = document.getElementById('clicksBody');
+    body.innerHTML = '<p class="text-center py-10" style="color: var(--v-text-muted);">Loading click data...</p>';
+    try {
+      const qs = activeClicksCampaignId ? `?campaign_id=${activeClicksCampaignId}&limit=100` : '?limit=100';
+      const r = await fetch('/api/instagram/clicks' + qs, { headers: { 'X-API-Secret': USER_API_SECRET } });
+      if (!r.ok) {
+        body.innerHTML = '<p class="text-center py-10 text-rose-400">Could not load click data. Try refreshing.</p>';
+        return;
+      }
+      lastClickAnalyticsData = await r.json();
+      renderClickAnalytics(lastClickAnalyticsData);
+    } catch (e) {
+      body.innerHTML = '<p class="text-center py-10 text-rose-400">Network error loading click data.</p>';
+    }
+  }
+
+  function renderClickAnalytics(d) {
+    const body = document.getElementById('clicksBody');
+    const s = d.summary || {};
+    const links = d.links || [];
+    const recent = d.recent_clicks || [];
+    const baseUrl = (d.public_base_url || window.location.origin).replace(/\/$/, '');
+    const ctrVal = Math.min(100, Math.max(0, Number(s.ctr_percent || 0)));
+    const maxUnique = Math.max(1, ...links.map(l => Number(l.unique_clicks || 0)));
+
+    const summaryHtml = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+        <div class="p-4 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+          <p class="text-xs" style="color: var(--v-text-muted);">Unique clicks</p>
+          <p class="font-display text-2xl font-bold text-blue-400 mt-1">${Number(s.unique_clicks || 0).toLocaleString()}</p>
+        </div>
+        <div class="p-4 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+          <p class="text-xs" style="color: var(--v-text-muted);">Total taps</p>
+          <p class="font-display text-2xl font-bold mt-1" style="color: var(--v-text);">${Number(s.total_clicks || 0).toLocaleString()}</p>
+        </div>
+        <div class="p-4 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+          <p class="text-xs" style="color: var(--v-text-muted);">Click-through rate</p>
+          <p class="font-display text-2xl font-bold text-emerald-400 mt-1">${ctrVal.toFixed(1)}%</p>
+          <div class="mt-2 h-1.5 w-full rounded-full overflow-hidden" style="background: var(--v-border);">
+            <div class="h-full rounded-full bg-emerald-500 transition-all" style="width: ${ctrVal}%;"></div>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+          <p class="text-xs" style="color: var(--v-text-muted);">Tracked links</p>
+          <p class="font-display text-2xl font-bold text-amber-400 mt-1">${Number(s.tracked_links_count || 0).toLocaleString()}</p>
+        </div>
+      </div>`;
+
+    const tabsHtml = `
+      <div class="inline-flex rounded-xl p-1 border" style="background: var(--v-inset); border-color: var(--v-border);">
+        <button type="button" onclick="setClicksTab('links')"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${activeClicksTab === 'links' ? 'bg-blue-600 text-white' : ''}"
+          style="${activeClicksTab === 'links' ? '' : 'color: var(--v-text-muted);'}">
+          Tracked links (${links.length})
+        </button>
+        <button type="button" onclick="setClicksTab('recent')"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${activeClicksTab === 'recent' ? 'bg-blue-600 text-white' : ''}"
+          style="${activeClicksTab === 'recent' ? '' : 'color: var(--v-text-muted);'}">
+          Recent clicks (${recent.length})
+        </button>
+      </div>`;
+
+    let panelHtml = '';
+    if (activeClicksTab === 'links') {
+      panelHtml = links.length
+        ? `<div class="space-y-2.5">
+            ${links.map(l => {
+              const trackedUrl = baseUrl + '/r/' + l.slug;
+              const pct = Math.round((Number(l.unique_clicks || 0) / maxUnique) * 100);
+              return `<div class="p-3.5 rounded-xl border space-y-2.5" style="background: var(--v-inset); border-color: var(--v-border);">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-semibold" style="color: var(--v-text);">${escapeHtml(l.label)}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-blue-500/15 text-blue-400 border border-blue-500/25">${escapeHtml(l.campaign_name)}</span>
+                    </div>
+                    <p class="text-xs truncate" style="color: var(--v-text-muted);">${escapeHtml(formatDomain(l.target_url))} — ${escapeHtml(l.target_url)}</p>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0 tabular-nums">
+                    <div class="text-right">
+                      <p class="text-sm font-bold text-blue-400">${l.unique_clicks} unique</p>
+                      <p class="text-[11px]" style="color: var(--v-text-muted);">${l.total_clicks} total taps</p>
+                    </div>
+                    <button type="button" onclick="copyTrackedUrl('${escapeHtml(trackedUrl)}', this)"
+                      class="px-3 py-2 rounded-xl border text-xs font-semibold hover:border-blue-500 transition"
+                      style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+                      Copy link
+                    </button>
+                  </div>
+                </div>
+                <div class="h-1.5 w-full rounded-full overflow-hidden" style="background: var(--v-border);">
+                  <div class="h-full rounded-full bg-blue-500" style="width: ${pct}%;"></div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>`
+        : `<div class="p-8 rounded-xl border text-center space-y-2" style="background: var(--v-inset); border-color: var(--v-border);">
+            <p class="text-sm font-semibold" style="color: var(--v-text);">No tracked links yet</p>
+            <p class="text-xs" style="color: var(--v-text-muted);">Add a link button to any campaign to generate tracked /r/ links automatically.</p>
+          </div>`;
+    } else {
+      panelHtml = recent.length
+        ? `<div class="space-y-2">
+            ${recent.map(c => {
+              const ts = c.clicked_at ? new Date(Number(c.clicked_at) * 1000).toLocaleString() : '';
+              const dev = parseDeviceLabel(c.user_agent);
+              const refDomain = c.referrer ? formatDomain(c.referrer) : '';
+              const sourceBadge = c.recipient_hash
+                ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">DM recipient</span>`
+                : `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-500/15 text-slate-400 border border-slate-500/25">Direct tap</span>`;
+              return `<div class="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2" style="background: var(--v-inset); border-color: var(--v-border);">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="font-semibold text-xs" style="color: var(--v-text);">${escapeHtml(c.label)}</span>
+                  <span class="text-xs" style="color: var(--v-text-muted);">${escapeHtml(c.campaign_name)}</span>
+                  ${sourceBadge}
+                  <span class="px-2 py-0.5 rounded-md text-[11px] bg-blue-500/10 text-blue-300 border border-blue-500/20">${escapeHtml(dev)}</span>
+                  ${refDomain ? `<span class="text-[11px]" style="color: var(--v-text-subtle);">from ${escapeHtml(refDomain)}</span>` : ''}
+                </div>
+                <span class="text-[11px] shrink-0 tabular-nums" style="color: var(--v-text-muted);">${escapeHtml(ts)}</span>
+              </div>`;
+            }).join('')}
+          </div>`
+        : `<div class="p-8 rounded-xl border text-center space-y-2" style="background: var(--v-inset); border-color: var(--v-border);">
+            <p class="text-sm font-semibold" style="color: var(--v-text);">No clicks collected yet</p>
+            <p class="text-xs" style="color: var(--v-text-muted);">When viewers tap a link button in your DMs, each click is recorded here in real time.</p>
+          </div>`;
+    }
+
+    body.innerHTML = summaryHtml + tabsHtml + panelHtml;
+  }
 </script>
 {% endblock %}

@@ -832,3 +832,90 @@ def test_custom_follow_gate_button_labels(ig_env):
     btns = fake.button_dms[0]["buttons"]
     assert btns[0]["title"] == "Follow @spidey"
     assert btns[1]["title"] == "Followed! Send it"
+
+
+def test_gramsetu_click_collection_unique_dedup_and_analytics_api(tmp_path):
+    """GramSetu Click Collection: repeat taps by same ?r= recipient count as 1 unique click, CTR caps at 100%, /api/instagram/clicks & CSV work."""
+    from flask import Flask, g
+    from ViralOS.server.instagram.routes import create_instagram_blueprint
+
+    store = InstagramStore(tmp_path / "clicks.db", encryption_key_hex=secrets.token_hex(32))
+    acc = store.upsert_account(1, "17841400777", "tok", meta_login="UNIFIED", username="creator")
+    camp = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Click Collection Funnel",
+        "trigger_type": "any_post",
+        "buttons": [{"label": "Get Link", "url": "https://example.com/offer"}],
+    })
+    slug = camp["buttons"][0]["slug"]
+
+    # Record 1 sent DM claim so CTR denominator = 1
+    store.try_claim_comment_delivery(camp["id"], acc["id"], "c_100", "fan_1", "fan_one")
+    store.update_delivery_claim(camp["id"], "c_100", status="reward_sent")
+
+    app = Flask(__name__)
+    app.secret_key = "test-click-secret"
+
+    def req_login(fn):
+        def w(*a, **kw):
+            g.user = {"id": 1, "api_secret": "sec", "name": "Creator"}
+            return fn(*a, **kw)
+        w.__name__ = fn.__name__
+        return w
+
+    def req_api(fn):
+        def w(*a, **kw):
+            g.api_user = {"id": 1, "api_secret": "sec", "name": "Creator"}
+            return fn(*a, **kw)
+        w.__name__ = fn.__name__
+        return w
+
+    dummy_db = MagicMock()
+    dummy_db.log_event = MagicMock()
+    app.register_blueprint(create_instagram_blueprint(
+        db=dummy_db,
+        store=store,
+        funnel=MagicMock(),
+        require_login=req_login,
+        require_api_user=req_api,
+        get_public_base_url=lambda uid: "https://viralos.example.com",
+    ))
+    client = app.test_client()
+
+    # Same recipient taps 3 times -> should count as 1 unique click, 3 total taps
+    r_tok = "AbCdEfGhIjKlMnOpQrStUv"
+    for _ in range(3):
+        resp = client.get(
+            f"/r/{slug}?r={r_tok}",
+            headers={"X-Forwarded-For": "203.0.113.10", "User-Agent": "Instagram 300.0 iPhone", "Referer": "https://l.instagram.com/"},
+        )
+        assert resp.status_code == 302
+        assert resp.headers["Location"] == "https://example.com/offer"
+
+    # Second visitor without ?r= from a different IP taps twice -> +1 unique click (2 unique, 5 total)
+    for _ in range(2):
+        resp = client.get(f"/r/{slug}", headers={"X-Forwarded-For": "198.51.100.22", "User-Agent": "Mozilla/5.0 Android"})
+        assert resp.status_code == 302
+
+    # Unknown slug gracefully redirects to /
+    assert client.get("/r/doesnotexist").status_code == 302
+
+    # /api/instagram/clicks returns deduplicated summary, per-link breakdown, and recent clicks
+    api_resp = client.get("/api/instagram/clicks")
+    assert api_resp.status_code == 200
+    data = api_resp.get_json()
+    assert data["summary"]["unique_clicks"] == 2
+    assert data["summary"]["total_clicks"] == 5
+    assert data["summary"]["ctr_percent"] == 100.0  # Capped at 100% even though 2 unique > 1 sent
+    assert len(data["links"]) == 1
+    assert data["links"][0]["unique_clicks"] == 2
+    assert data["links"][0]["total_clicks"] == 5
+    assert len(data["recent_clicks"]) == 5
+    assert any(c["referrer"] == "https://l.instagram.com/" for c in data["recent_clicks"])
+
+    # CSV export works
+    csv_resp = client.get("/api/instagram/clicks/export.csv")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.content_type
+    assert b"Click Collection Funnel" in csv_resp.data
+    assert b"https://example.com/offer" in csv_resp.data
