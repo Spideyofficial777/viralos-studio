@@ -65,24 +65,37 @@
           </button>
         </form>
 
-        <!-- Sent Confirmation State -->
-        <div id="magicSentBox" class="hidden rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 space-y-3 text-center">
+        <!-- Sent Confirmation State (1-Click Magic Link OR 6-Digit OTP) -->
+        <div id="magicSentBox" class="hidden rounded-xl border border-blue-500/30 bg-blue-500/5 p-5 space-y-4 text-center">
           <div class="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto font-bold text-lg">
             &#10003;
           </div>
           <div class="space-y-1">
             <h3 class="font-display text-base font-bold" style="color: var(--v-text);">Check your email</h3>
             <p class="text-xs leading-relaxed" style="color: var(--v-text-muted);">
-              We sent a sign-in link to <span id="magicSentEmail" class="font-semibold" style="color: var(--v-text);"></span>. Click the link in your inbox to enter ViralOS Studio.
+              We sent a 1-click sign-in link and 6-digit code to <span id="magicSentEmail" class="font-semibold" style="color: var(--v-text);"></span>.
             </p>
           </div>
+
+          <form onsubmit="return onVerifyMagicOtp(event)" class="space-y-2.5 text-left pt-1">
+            <label for="magicOtpInput" class="block text-[11px] font-medium text-center" style="color: var(--v-text-muted);">
+              Or enter the 6-digit verification code
+            </label>
+            <input id="magicOtpInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"
+              placeholder="000000"
+              class="w-full px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.3em] rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-blue-500 transition" />
+            <button type="submit" id="magicOtpBtn" class="btn-pro btn-primary w-full py-2.5 text-xs disabled:opacity-50">
+              Verify Code &amp; Sign In
+            </button>
+          </form>
+
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button type="button" onclick="resetMagicForm()" class="btn-soft border text-xs"
               style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
               Use a different email
             </button>
             <button type="button" id="magicResendBtn" onclick="resendMagicLink()" class="text-xs font-semibold text-blue-400 hover:text-blue-300 px-3 py-1.5">
-              Resend link
+              Resend link &amp; code
             </button>
           </div>
         </div>
@@ -127,6 +140,7 @@
 {% block scripts %}
 <script>
   let lastMagicEmail = '';
+  let activeChallengeId = '';
 
   function showLoginBanner(msg, isError) {
     const b = document.getElementById('loginBanner');
@@ -182,6 +196,7 @@
         return false;
       }
       lastMagicEmail = email;
+      activeChallengeId = data.challenge_id || '';
       document.getElementById('magicSentEmail').textContent = email;
       document.getElementById('magicForm').classList.add('hidden');
       document.getElementById('magicSentBox').classList.remove('hidden');
@@ -201,6 +216,38 @@
     if (!email) return false;
     requestMagicLink(email);
     return false;
+  }
+
+
+  async function onVerifyMagicOtp(ev) {
+    ev.preventDefault();
+    showLoginBanner('', false);
+    const code = (document.getElementById('magicOtpInput').value || '').replace(/\D/g, '');
+    if (code.length !== 6) {
+      showLoginBanner('Please enter the 6-digit code from your email.', true);
+      return false;
+    }
+    const btn = document.getElementById('magicOtpBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    try {
+      const res = await fetch('/api/auth/magic/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge_id: activeChallengeId, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showLoginBanner(data.error || 'Invalid or expired code.', true);
+        return false;
+      }
+      window.location.href = data.redirect || '/studio';
+      return true;
+    } catch (e) {
+      showLoginBanner('Network error verifying code. Please try again.', true);
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Verify Code & Sign In'; }
+    }
   }
 
   function resendMagicLink() {

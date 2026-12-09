@@ -146,28 +146,42 @@ class MailSetuClient:
             recipients=[email],
         )
 
-    def send_magic_login_link(self, email: str, name: str, magic_url: str):
-        safe_name = html_lib.escape(name or email.split("@")[0])
-        safe_url = html_lib.escape(magic_url, quote=True)
+    def send_magic_login_link(self, recipient: str, name: str, magic_url: str, otp_code: str = ""):
+        safe_name = html_lib.escape(name or "Creator")
+        safe_url = html_lib.escape(magic_url)
+        otp_block = ""
+        if otp_code:
+            safe_otp = html_lib.escape(str(otp_code))
+            otp_block = (
+                "<div style='margin:18px 0;padding:16px;border-radius:12px;background:#0f172a;border:1px solid #1e293b;text-align:center'>"
+                "<div style='font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#94a3b8;margin-bottom:6px'>Or enter this 6-digit code</div>"
+                f"<div style='font-size:30px;font-weight:800;letter-spacing:8px;color:#60a5fa;font-family:monospace'>{safe_otp}</div>"
+                "</div>"
+            )
         body = (
-            "<div style='margin:22px 0'>"
-            f"<a href='{safe_url}' style='display:inline-block;padding:13px 26px;background:#2563eb;color:#ffffff;"
-            "font-weight:700;font-size:15px;border-radius:10px;text-decoration:none'>Sign in to ViralOS Studio</a>"
-            "</div>"
-            "<p style='font-size:13px;color:#94a3b8;margin:12px 0 0 0'>This secure one-time sign-in link expires in <b>15 minutes</b>. "
-            "If you didn't request it, you can safely ignore this email.</p>"
+            f"<p style='font-size:14px;color:#cbd5e1;margin:0 0 12px 0'>Hi <b style='color:#ffffff'>{safe_name}</b>, click the button below to sign in to ViralOS Studio. If you open the link on another device, we'll show your 6-digit verification code.</p>"
+            f"{otp_block}"
+            f"<p style='font-size:12px;color:#64748b;margin:14px 0 0 0;word-break:break-all'>This link expires in 10 minutes. Direct URL:<br/>{safe_url}</p>"
         )
+        text_otp = f"
+6-digit verification code: {otp_code}
+" if otp_code else ""
         return self.send(
-            subject="Your ViralOS Studio sign-in link",
-            text_body=f"Hi {name or 'Creator'},\n\nSign in to ViralOS Studio with this one-time link (expires in 15 minutes):\n{magic_url}",
+            subject="Sign in to ViralOS Studio",
+            text_body=f"Hi {name}, sign in to ViralOS Studio using this link (expires in 10 minutes):
+
+{magic_url}
+{text_otp}",
             html_body=_render_email(
-                badge="Magic Sign-In",
+                badge="One-Click Sign In",
                 title="Sign in to ViralOS Studio",
-                subtitle=f"Hi <b style='color:#e2e8f0'>{safe_name}</b>, click the button below to sign in instantly without a password.",
+                subtitle="Use the button below or enter the 6-digit code on your login screen.",
                 body_html=body,
                 accent="#3b82f6",
+                cta_label="Sign in to ViralOS Studio",
+                cta_url=magic_url,
             ),
-            recipients=[email],
+            recipients=[recipient],
         )
 
     def send_admin_otp(self, admin_email: str, admin_name: str, code: str):
