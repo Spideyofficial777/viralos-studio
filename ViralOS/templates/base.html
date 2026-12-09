@@ -406,31 +406,31 @@
   {% else %}
   <!-- PUBLIC / AUTH TOP NAVBAR SHELL -->
   <header class="sticky top-0 z-40 border-b" style="background: var(--v-surface); border-color: var(--v-border);">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <a href="{{ url_for('home_page') }}" class="flex items-center gap-2.5 min-w-0 shrink-0">
-        {{ brand_mark() }}
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <a href="{{ url_for('home_page') }}" class="flex items-center gap-2 min-w-0">
+        <span class="shrink-0">{{ brand_mark() }}</span>
         <div class="min-w-0">
-          <div class="font-display font-bold text-base leading-tight truncate" style="color: var(--v-text);">ViralOS Studio</div>
+          <div class="font-display font-bold text-sm sm:text-base leading-tight truncate" style="color: var(--v-text);">ViralOS Studio</div>
         </div>
       </a>
 
-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <button type="button" onclick="toggleTheme()" aria-label="Toggle theme"
-          class="w-9 h-9 flex items-center justify-center rounded-lg border transition"
+          class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg border transition shrink-0"
           style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
           <svg class="w-4 h-4 theme-icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <svg class="w-4 h-4 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
 
         {% if is_verified_user %}
-          <a href="{{ url_for('dashboard') }}" class="btn-pro btn-primary text-xs sm:text-sm">Open Studio</a>
-          <a href="{{ url_for('logout') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
+          <a href="{{ url_for('dashboard') }}" class="btn-pro btn-primary !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap">Open Studio</a>
+          <a href="{{ url_for('logout') }}" class="btn-soft border !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
         {% elif g.user %}
-          <a href="{{ url_for('verify_email_page') }}" class="btn-soft bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs sm:text-sm">Verify Email</a>
-          <a href="{{ url_for('logout') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
+          <a href="{{ url_for('verify_email_page') }}" class="btn-soft bg-amber-500/15 text-amber-300 border border-amber-500/30 !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap">Verify</a>
+          <a href="{{ url_for('logout') }}" class="btn-soft border !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
         {% else %}
-          <a href="{{ url_for('login_page') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign in</a>
-          <a href="{{ url_for('register_page') }}" class="btn-pro btn-primary text-xs sm:text-sm">Get started</a>
+          <a href="{{ url_for('login_page') }}" class="btn-soft border !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign in</a>
+          <a href="{{ url_for('register_page') }}" class="btn-pro btn-primary !px-2.5 !py-1.5 sm:!px-4 sm:!py-2 text-xs sm:text-sm whitespace-nowrap">Get started</a>
         {% endif %}
       </div>
     </div>
