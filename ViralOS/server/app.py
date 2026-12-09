@@ -30,22 +30,23 @@ from ViralOS.server.fetcher import create_fetcher_blueprint, maybe_run_scheduled
 from ViralOS.server.instagram import InstagramStore, InstagramAutomationWorker, create_instagram_blueprint
 from ViralOS.server.instagram.funnel import FunnelEngine
 from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
+from config import cfg
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("viralos")
 
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://viralos.apps.bot-hosting.cloud").rstrip("/")
-DEFAULT_DRIVE_FOLDER_ID = os.getenv("DRIVE_FOLDER_ID", "1uj6Gpt7Eisa6W7SAoTNlt4Qv10MyAtWo")
-DEFAULT_AUTO_POLL = os.getenv("AUTO_POLL_DRIVE", "true").lower() == "true"
-DEFAULT_POLL_SEC = int(os.getenv("POLL_INTERVAL_SECONDS", "600"))
+PUBLIC_BASE_URL = cfg.PUBLIC_BASE_URL
+DEFAULT_DRIVE_FOLDER_ID = cfg.DRIVE_FOLDER_ID
+DEFAULT_AUTO_POLL = cfg.AUTO_POLL_DRIVE
+DEFAULT_POLL_SEC = cfg.POLL_INTERVAL_SECONDS
 
-DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "spidey@viralos.in").strip().lower()
-DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin@ViralOS2026")
+DEFAULT_ADMIN_EMAIL = cfg.DEFAULT_ADMIN_EMAIL
+DEFAULT_ADMIN_PASSWORD = cfg.DEFAULT_ADMIN_PASSWORD
 ADMIN_OTP_TTL_SEC = 300       # 5 minutes to enter OTP
 ADMIN_SESSION_TTL_SEC = 1800  # 30 minutes unlocked admin session
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
+DATA_DIR = cfg.DATA_DIR
 MEDIA_DIR = DATA_DIR / "media"
 UPLOAD_DIR = DATA_DIR / "uploads"
 THUMB_DIR = DATA_DIR / "thumbs"
@@ -68,7 +69,7 @@ for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 app = Flask(__name__, template_folder=str(TEMPLATES_DIR))
 def _load_or_create_secret() -> str:
-    env_sec = os.getenv("FLASK_SECRET_KEY", "").strip()
+    env_sec = cfg.FLASK_SECRET_KEY
     if env_sec:
         return env_sec
     sec_file = DATA_DIR / ".flask_secret"
@@ -1712,9 +1713,9 @@ app.register_blueprint(
     )
 )
 
-if os.getenv("DISABLE_POLLER") != "1":
+if not cfg.DISABLE_POLLER:
     threading.Thread(target=_background_scheduler, daemon=True).start()
     ig_worker.start()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "26175")), debug=False)
+    app.run(host="0.0.0.0", port=cfg.PORT, debug=False)

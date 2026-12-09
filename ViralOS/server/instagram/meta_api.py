@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 import requests
+from config import cfg
 
 log = logging.getLogger("viralos.instagram.meta_api")
 
@@ -74,11 +75,11 @@ def is_template_rejection(exc: MetaAPIError) -> bool:
 
 
 def meta_graph_api_version() -> str:
-    return os.getenv("META_GRAPH_API_VERSION", "v25.0").strip() or "v25.0"
+    return cfg.META_GRAPH_API_VERSION
 
 
 def is_unified_login_enabled() -> bool:
-    return bool(os.getenv("META_LOGIN_CONFIG_ID", "").strip())
+    return bool(cfg.META_LOGIN_CONFIG_ID)
 
 
 def graph_base_url(meta_login: str, version: Optional[str] = None) -> str:
@@ -97,9 +98,9 @@ def normalize_instagram_id(user_info: Dict[str, Any]) -> str:
 
 def build_oauth_authorize_url(redirect_uri: str, state: str) -> Dict[str, str]:
     """Build either Unified Facebook Login for Business URL or Legacy Instagram Login URL."""
-    config_id = os.getenv("META_LOGIN_CONFIG_ID", "").strip()
+    config_id = cfg.META_LOGIN_CONFIG_ID
     if config_id:
-        app_id = os.getenv("META_APP_ID", "").strip()
+        app_id = cfg.META_APP_ID
         if not app_id:
             raise ValueError("META_APP_ID is required when META_LOGIN_CONFIG_ID is set.")
         params = urlencode({
@@ -115,7 +116,7 @@ def build_oauth_authorize_url(redirect_uri: str, state: str) -> Dict[str, str]:
             "url": f"https://www.facebook.com/dialog/oauth?{params}",
         }
 
-    ig_app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
+    ig_app_id = cfg.INSTAGRAM_APP_ID
     if not ig_app_id:
         raise ValueError("INSTAGRAM_APP_ID (or META_APP_ID + META_LOGIN_CONFIG_ID) must be configured.")
     params = urlencode({
@@ -163,8 +164,8 @@ def exchange_unified_code(code: str, redirect_uri: str, session_http: Optional[r
     """Unified Login token exchange + /debug_token + assigned IG professional accounts discovery."""
     http = session_http or requests
     ver = meta_graph_api_version()
-    app_id = os.getenv("META_APP_ID", "").strip()
-    app_secret = os.getenv("FACEBOOK_APP_SECRET", "").strip()
+    app_id = cfg.META_APP_ID
+    app_secret = cfg.FACEBOOK_APP_SECRET
     if not (app_id and app_secret):
         raise ValueError("META_APP_ID and FACEBOOK_APP_SECRET are required for Unified Login.")
 
@@ -315,8 +316,8 @@ def exchange_legacy_code(code: str, redirect_uri: str, session_http: Optional[re
     """Legacy Instagram Login: short-lived exchange -> 60-day long-lived swap -> /me profile."""
     http = session_http or requests
     ver = meta_graph_api_version()
-    ig_app_id = os.getenv("INSTAGRAM_APP_ID", "").strip()
-    ig_app_secret = os.getenv("INSTAGRAM_APP_SECRET", "").strip()
+    ig_app_id = cfg.INSTAGRAM_APP_ID
+    ig_app_secret = cfg.INSTAGRAM_APP_SECRET
     if not (ig_app_id and ig_app_secret):
         raise ValueError("INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are required for Legacy Instagram Login.")
 

@@ -20,6 +20,7 @@ from .meta_api import (
     meta_graph_api_version,
 )
 from .store import InstagramStore
+from config import cfg
 
 log = logging.getLogger("viralos.instagram.routes")
 
@@ -304,7 +305,7 @@ def create_instagram_blueprint(
             mode = request.args.get("hub.mode", "")
             token = request.args.get("hub.verify_token", "")
             challenge = request.args.get("hub.challenge", "")
-            expected = os.getenv("WEBHOOK_VERIFY_TOKEN", "").strip()
+            expected = cfg.WEBHOOK_VERIFY_TOKEN
             if mode == "subscribe" and expected and token == expected:
                 return Response(challenge, status=200, mimetype="text/plain")
             return jsonify({"error": "Webhook verification failed."}), 403
@@ -312,8 +313,8 @@ def create_instagram_blueprint(
         raw_body = request.get_data(cache=True)
         sig_header = request.headers.get("X-Hub-Signature-256", "")
         secrets_list = [
-            os.getenv("FACEBOOK_APP_SECRET", ""),
-            os.getenv("INSTAGRAM_APP_SECRET", ""),
+            cfg.FACEBOOK_APP_SECRET,
+            cfg.INSTAGRAM_APP_SECRET,
         ]
         if not verify_webhook_signature(raw_body, sig_header, secrets_list):
             return jsonify({"error": "Invalid X-Hub-Signature-256 signature."}), 403

@@ -5,6 +5,7 @@ import os
 from typing import Dict, List, Optional
 
 import requests
+from config import cfg
 
 log = logging.getLogger("viralos.mailsetu")
 
@@ -70,19 +71,16 @@ def _render_email(
 class MailSetuClient:
     def __init__(self, overrides: Optional[Dict[str, str]] = None):
         ov = overrides or {}
-        base_raw = ov.get("mailsetu_base_url") or os.getenv(
-            "MAILSETU_BASE_URL",
-            "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
-        )
+        base_raw = ov.get("mailsetu_base_url") or cfg.MAILSETU_BASE_URL
         self.base_url = _normalize_base_url(base_raw)
-        self.api_key = (ov.get("mailsetu_api_key") or os.getenv("MAILSETU_API_KEY", "") or "").strip()
-        raw_smtp = (ov.get("mailsetu_smtp_id") or os.getenv("MAILSETU_SMTP_ID", "1") or "1").strip()
+        self.api_key = (ov.get("mailsetu_api_key") or cfg.MAILSETU_API_KEY or "").strip()
+        raw_smtp = (ov.get("mailsetu_smtp_id") or cfg.MAILSETU_SMTP_ID or "1").strip()
         try:
             self.smtp_id = int(raw_smtp)
         except ValueError:
             self.smtp_id = 1
-        self.sender = (ov.get("mailsetu_from") or os.getenv("MAILSETU_FROM", "") or "").strip()
-        self.default_to = (ov.get("notify_email_to") or os.getenv("NOTIFY_EMAIL_TO", "") or "").strip()
+        self.sender = (ov.get("mailsetu_from") or cfg.MAILSETU_FROM or "").strip()
+        self.default_to = (ov.get("notify_email_to") or cfg.NOTIFY_EMAIL_TO or "").strip()
 
     @property
     def configured(self) -> bool:
@@ -163,15 +161,10 @@ class MailSetuClient:
             f"{otp_block}"
             f"<p style='font-size:12px;color:#64748b;margin:14px 0 0 0;word-break:break-all'>This link expires in 10 minutes. Direct URL:<br/>{safe_url}</p>"
         )
-        text_otp = f"
-6-digit verification code: {otp_code}
-" if otp_code else ""
+        text_otp = f"\n6-digit verification code: {otp_code}\n" if otp_code else ""
         return self.send(
             subject="Sign in to ViralOS Studio",
-            text_body=f"Hi {name}, sign in to ViralOS Studio using this link (expires in 10 minutes):
-
-{magic_url}
-{text_otp}",
+            text_body=f"Hi {name}, sign in to ViralOS Studio using this link (expires in 10 minutes):\n\n{magic_url}\n{text_otp}",
             html_body=_render_email(
                 badge="One-Click Sign In",
                 title="Sign in to ViralOS Studio",

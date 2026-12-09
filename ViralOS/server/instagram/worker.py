@@ -9,20 +9,21 @@ from typing import Any, Dict, List, Optional
 from .funnel import FunnelEngine, campaign_matches_comment
 from .meta_api import RateLimitError, TokenExpiredError, refresh_long_lived_token
 from .store import InstagramStore
+from config import cfg
 
 log = logging.getLogger("viralos.instagram.worker")
 
 
 def _comment_poll_lookback_hours() -> int:
     try:
-        return max(1, int(os.getenv("COMMENT_POLL_LOOKBACK_HOURS", "72")))
+        return cfg.COMMENT_POLL_LOOKBACK_HOURS
     except ValueError:
         return 72
 
 
 def _comment_poll_max_per_sweep() -> int:
     try:
-        return max(1, int(os.getenv("COMMENT_POLL_MAX_PER_SWEEP", "30")))
+        return cfg.COMMENT_POLL_MAX_PER_SWEEP
     except ValueError:
         return 30
 

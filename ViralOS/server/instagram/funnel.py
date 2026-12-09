@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .meta_api import MetaAPIError, MetaGraphClient, RateLimitError
 from .store import InstagramStore
+from config import cfg
 
 log = logging.getLogger("viralos.instagram.funnel")
 
@@ -26,14 +27,14 @@ DEFAULT_NON_CLICKER_MESSAGE = (
 
 def comment_dm_max_per_hour() -> int:
     try:
-        return max(1, int(os.getenv("COMMENT_DM_MAX_PER_HOUR", "90")))
+        return cfg.COMMENT_DM_MAX_PER_HOUR
     except ValueError:
         return 90
 
 
 def follow_recheck_delays_sec() -> List[int]:
     """GramSetu propagation-lag recheck schedule (default 20s, then 40s)."""
-    raw = os.getenv("FOLLOW_RECHECK_DELAYS_SEC", "20,40").strip()
+    return cfg.FOLLOW_RECHECK_DELAYS_SEC
     if not raw:
         return []
     out: List[int] = []

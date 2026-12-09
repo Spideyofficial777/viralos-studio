@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import Dict, Iterable, Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from config import cfg
 
 TOKEN_PREFIX = "v1"
 
 
 def resolve_encryption_key_bytes(key_hex: Optional[str] = None, fallback_seed_path: Optional[Path] = None) -> bytes:
     """Resolve 32-byte AES-256 key from 64-hex-char ENCRYPTION_KEY env var (or dev fallback)."""
-    raw = (key_hex if key_hex is not None else os.getenv("ENCRYPTION_KEY", "")).strip()
+    raw = (key_hex if key_hex is not None else cfg.ENCRYPTION_KEY).strip()
     if raw:
         if len(raw) != 64:
             raise ValueError("ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes for AES-256-GCM).")
@@ -26,7 +27,7 @@ def resolve_encryption_key_bytes(key_hex: Optional[str] = None, fallback_seed_pa
             raise ValueError("ENCRYPTION_KEY must be valid hexadecimal.") from exc
 
     # Dev/local fallback: derive stable 32-byte key from FLASK_SECRET_KEY or persisted secret file
-    env_secret = os.getenv("FLASK_SECRET_KEY", "").strip()
+    env_secret = cfg.FLASK_SECRET_KEY
     if env_secret:
         return hashlib.sha256(f"viralos-ig-aes256:{env_secret}".encode("utf-8")).digest()
     if fallback_seed_path is not None:

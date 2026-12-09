@@ -18,6 +18,7 @@ from ViralOS.server.services.db import Database
 from ViralOS.server.services.uploaders import CloudUploaders
 from ViralOS.server.fetcher.routes import _normalize_netscape_cookies
 from ViralOS.server.fetcher.engine import (
+from config import cfg
     DEFAULT_RAW_CLIPS_FOLDER_ID,
     run_batch_fetch_for_user,
 )
@@ -50,16 +51,16 @@ def _seed_existing_drive_clips(db: Database, uid: int, up: CloudUploaders, raw_f
 
 
 def main() -> int:
-    data_dir = Path(os.getenv("DATA_DIR", ".gh_fetcher_cache"))
+    data_dir = Path(cfg.str("DATA_DIR", ".gh_fetcher_cache"))
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    drive_client_id = (os.getenv("DRIVE_CLIENT_ID") or "").strip()
-    drive_client_secret = (os.getenv("DRIVE_CLIENT_SECRET") or "").strip()
-    drive_refresh_token = (os.getenv("DRIVE_REFRESH_TOKEN") or "").strip()
-    raw_folder_id = (os.getenv("RAW_CLIPS_FOLDER_ID") or DEFAULT_RAW_CLIPS_FOLDER_ID).strip()
-    keyword_filter = (os.getenv("FETCH_KEYWORD_FILTER") or "GTA 6").strip()
-    daily_count = int(os.getenv("FETCH_DAILY_COUNT") or "3")
-    cookies_txt = (os.getenv("YT_COOKIES_TXT") or "").strip()
+    drive_client_id = cfg.DRIVE_CLIENT_ID
+    drive_client_secret = cfg.DRIVE_CLIENT_SECRET
+    drive_refresh_token = cfg.DRIVE_REFRESH_TOKEN
+    raw_folder_id = cfg.RAW_CLIPS_FOLDER_ID or DEFAULT_RAW_CLIPS_FOLDER_ID
+    keyword_filter = cfg.FETCH_KEYWORD_FILTER
+    daily_count = cfg.FETCH_DAILY_COUNT
+    cookies_txt = cfg.YT_COOKIES_TXT
 
     if not (drive_client_id and drive_client_secret and drive_refresh_token):
         print("[ERROR] Set DRIVE_CLIENT_ID, DRIVE_CLIENT_SECRET, and DRIVE_REFRESH_TOKEN in GitHub Secrets.")

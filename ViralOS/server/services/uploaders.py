@@ -11,6 +11,7 @@ from googleapiclient.discovery import build
 import io
 import json as _json
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload, MediaIoBaseUpload
+from config import cfg
 
 
 class CloudUploaders:
@@ -20,30 +21,30 @@ class CloudUploaders:
 
         # Account 1: YouTube Shorts (Google Account A)
         self.yt_client_id = (
-            c.get("yt_client_id") or c.get("google_client_id") or (os.getenv("GOOGLE_CLIENT_ID", "") if fb else "")
+            c.get("yt_client_id") or c.get("google_client_id") or (cfg.GOOGLE_CLIENT_ID if fb else "")
         ).strip()
         self.yt_client_secret = (
-            c.get("yt_client_secret") or c.get("google_client_secret") or (os.getenv("GOOGLE_CLIENT_SECRET", "") if fb else "")
+            c.get("yt_client_secret") or c.get("google_client_secret") or (cfg.GOOGLE_CLIENT_SECRET if fb else "")
         ).strip()
         self.yt_refresh_token = (
-            c.get("yt_refresh_token") or c.get("google_refresh_token") or (os.getenv("GOOGLE_REFRESH_TOKEN", "") if fb else "")
+            c.get("yt_refresh_token") or c.get("google_refresh_token") or (cfg.GOOGLE_REFRESH_TOKEN if fb else "")
         ).strip()
 
         # Account 2: Google Drive (Separate Google Account B — can reuse OAuth App ID/Secret or use its own!)
         self.drive_client_id = (
-            c.get("drive_client_id") or self.yt_client_id or (os.getenv("DRIVE_CLIENT_ID", "") if fb else "")
+            c.get("drive_client_id") or self.yt_client_id or (cfg.DRIVE_CLIENT_ID if fb else "")
         ).strip()
         self.drive_client_secret = (
-            c.get("drive_client_secret") or self.yt_client_secret or (os.getenv("DRIVE_CLIENT_SECRET", "") if fb else "")
+            c.get("drive_client_secret") or self.yt_client_secret or (cfg.DRIVE_CLIENT_SECRET if fb else "")
         ).strip()
         self.drive_refresh_token = (
-            c.get("drive_refresh_token") or (os.getenv("DRIVE_REFRESH_TOKEN", "") if fb else "")
+            c.get("drive_refresh_token") or (cfg.DRIVE_REFRESH_TOKEN if fb else "")
         ).strip()
 
         # Account 3: Instagram Reels (Meta Graph API)
-        self.ig_user_id = (c.get("ig_user_id") or (os.getenv("IG_USER_ID", "") if fb else "")).strip()
-        self.meta_token = (c.get("meta_access_token") or (os.getenv("META_ACCESS_TOKEN", "") if fb else "")).strip()
-        self.meta_version = (c.get("meta_graph_version") or os.getenv("META_GRAPH_VERSION", "v21.0")).strip()
+        self.ig_user_id = (c.get("ig_user_id") or (cfg.IG_USER_ID if fb else "")).strip()
+        self.meta_token = (c.get("meta_access_token") or (cfg.META_ACCESS_TOKEN if fb else "")).strip()
+        self.meta_version = (c.get("meta_graph_version") or cfg.META_GRAPH_VERSION).strip()
 
     @property
     def youtube_ready(self) -> bool:
