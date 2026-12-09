@@ -8,17 +8,22 @@ on:
   workflow_dispatch:
     inputs:
       keyword_filter:
-        description: 'Game keyword filter (e.g. GTA 6, or leave blank for all games)'
+        description: 'Game keyword filter (auto = GTA 6 until 13 Dec 2026 then All Games, or type a game / "all")'
         required: false
-        default: 'GTA 6'
+        default: 'auto'
       clip_count:
         description: 'Number of fresh 1080p clips to fetch'
         required: false
         default: '3'
 
+concurrency:
+  group: viralos-daily-raw-clips-fetcher
+  cancel-in-progress: false
+
 jobs:
   fetch-raw-clips:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,6 +51,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install --upgrade pip
           pip install -r requirements.txt
+          pip install --upgrade "yt-dlp[default]"
 
       - name: Fetch Fresh 1080p Clips Directly to Google Drive Raw Clips
         env:
@@ -55,6 +61,6 @@ jobs:
           DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
           RAW_CLIPS_FOLDER_ID: ${{ secrets.RAW_CLIPS_FOLDER_ID }}
           YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
-          FETCH_KEYWORD_FILTER: ${{ github.event.inputs.keyword_filter || 'GTA 6' }}
+          FETCH_KEYWORD_FILTER: ${{ github.event.inputs.keyword_filter || 'auto' }}
           FETCH_DAILY_COUNT: ${{ github.event.inputs.clip_count || '3' }}
         run: python -m ViralOS.server.fetcher.gh_fetch

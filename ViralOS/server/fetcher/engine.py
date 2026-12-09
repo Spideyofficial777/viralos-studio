@@ -29,6 +29,8 @@ log = logging.getLogger("viralos.fetcher")
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_RAW_CLIPS_FOLDER_ID = "1g1skRUFKv1rGNFBa0F1pJXQyFaw4hkkR"
 
+GTA6_PHASE_END_IST = (2026, 12, 13)
+
 DEFAULT_CREATORS: List[Dict[str, Any]] = [
     {"name": "Techno Gamerz", "url": "https://www.youtube.com/@TechnoGamerzOfficial", "enabled": True},
     {"name": "BeastBoyShub", "url": "https://www.youtube.com/@BeastBoyShub", "enabled": True},
@@ -36,7 +38,22 @@ DEFAULT_CREATORS: List[Dict[str, Any]] = [
     {"name": "CarryisLive", "url": "https://www.youtube.com/@CarryisLive", "enabled": True},
     {"name": "Live Insaan", "url": "https://www.youtube.com/@LiveInsaan", "enabled": True},
     {"name": "Mythpat", "url": "https://www.youtube.com/@Mythpat", "enabled": True},
+    {"name": "Total Gaming", "url": "https://www.youtube.com/@TotalGaming093", "enabled": True},
 ]
+
+
+def resolve_phase_keyword_filter(raw_filter: str, now: Optional[datetime] = None) -> str:
+    """Resolve 'auto' to GTA 6 through 13 Dec 2026 (IST), then '' (all trending variety games)."""
+    val = (raw_filter or "").strip()
+    low = val.lower()
+    if low in ("all", "none", "any", "*"):
+        return ""
+    if not val or low == "auto":
+        cur = now.astimezone(IST) if now else datetime.now(IST)
+        if (cur.year, cur.month, cur.day) <= GTA6_PHASE_END_IST:
+            return "GTA 6"
+        return ""
+    return val
 
 _running_locks: Dict[int, bool] = {}
 _lock_guard = threading.Lock()
@@ -134,6 +151,34 @@ def _parse_start_time(raw: str) -> Optional[int]:
 def _slug(text: str, max_len: int = 34) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "_", (text or "clip").lower()).strip("_")
     return (s[:max_len].strip("_") or "clip")
+
+
+def _probe_downloaded_clip(mp4_path: Path) -> Dict[str, Any]:
+    """Inspect downloaded clip resolution, duration, and audio presence via ffprobe."""
+    info = {"width": 0, "height": 0, "duration_sec": 0.0, "has_audio": True}
+    if not shutil.which("ffprobe"):
+        return info
+    cmd = [
+        "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(mp4_path)
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+    if r.returncode != 0 or not r.stdout.strip():
+        return info
+    try:
+        data = json.loads(r.stdout)
+        streams = data.get("streams") or []
+        v_streams = [s for s in streams if s.get("codec_type") == "video"]
+        a_streams = [s for s in streams if s.get("codec_type") == "audio"]
+        if v_streams:
+            info["width"] = int(v_streams[0].get("width") or 0)
+            info["height"] = int(v_streams[0].get("height") or 0)
+        info["has_audio"] = bool(a_streams)
+        dur = (data.get("format") or {}).get("duration")
+        if dur is not None:
+            info["duration_sec"] = round(float(dur), 2)
+    except Exception:
+        pass
+    return info
 
 
 def _discover_channel_videos(channel_url: str, cookies_path: Optional[Path], limit: int = 15) -> List[Dict[str, Any]]:
@@ -283,7 +328,7 @@ def fetch_segment_direct_to_drive(
     try:
         dl_tail = [
             "--no-playlist",
-            "-f", "bestvideo[height>=720][height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+            "-f", "bestvideo[height=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height=1080]+bestaudio/bestvideo[height>=720][height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height>=720][height<=1080]+bestaudio/best[height<=1080]",
             "--download-sections", section_arg,
             "--force-keyframes-at-cuts",
             "--merge-output-format", "mp4",
@@ -301,11 +346,17 @@ def fetch_segment_direct_to_drive(
             )
             raise RuntimeError(err)
 
+        probe = _probe_downloaded_clip(tmp_mp4)
+        if probe["height"] and probe["height"] < 720:
+            raise RuntimeError(f"Low-res clip rejected ({probe['width']}x{probe['height']} < 720p).")
+        if not probe["has_audio"]:
+            raise RuntimeError("Audio-less clip rejected before Drive upload.")
+
         file_mb = round(tmp_mp4.stat().st_size / (1024 * 1024), 2)
         uploaded = user_up.upload_to_drive(tmp_mp4, raw_folder_id, f"{base_name}.mp4", mime_type="video/mp4")
         drive_id = uploaded.get("id", "")
 
-        # Upload tiny companion metadata JSON so Gemini knows exact creator, source URL, and segment window
+        # Upload tiny companion metadata JSON with exact resolution, creator, source URL, and segment window
         sidecar = {
             "video_id": video_id,
             "creator": creator,
@@ -313,6 +364,9 @@ def fetch_segment_direct_to_drive(
             "source_url": canonical_url,
             "start_sec": start_sec,
             "end_sec": end_sec,
+            "width": probe["width"],
+            "height": probe["height"],
+            "duration_sec": probe["duration_sec"],
             "size_mb": file_mb,
             "drive_mp4_id": drive_id,
             "fetched_at_ist": datetime.now(IST).isoformat(),
@@ -336,6 +390,8 @@ def fetch_segment_direct_to_drive(
             "title": title,
             "video_id": video_id,
             "section": section_arg,
+            "width": probe["width"],
+            "height": probe["height"],
             "size_mb": file_mb,
             "drive_file_id": drive_id,
             "drive_url": f"https://drive.google.com/file/d/{drive_id}/view",
@@ -361,14 +417,14 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
 
         target_count = count_override or cfg["fetch_daily_count"]
         clip_sec = cfg["fetch_clip_seconds"]
-        kw_raw = (cfg["fetch_keyword_filter"] or "").strip()
+        kw_raw = resolve_phase_keyword_filter(cfg["fetch_keyword_filter"])
         keywords = _expand_keywords(kw_raw)
 
         creators = [c for c in cfg["creators"] if c.get("enabled", True) and (c.get("url") or "").strip()]
         if not creators:
             raise RuntimeError("Enable at least one creator channel in Raw Fetcher.")
 
-        # True random shuffle on EVERY run so any of the creators (including Shreeman & Carry) can be picked!
+        # True random shuffle on EVERY run across all enabled creators (including Total Gaming!)
         ordered = list(creators)
         random.shuffle(ordered)
         print(f"[INFO] Shuffled creator order for this run: {[c.get('name') for c in ordered]}")
@@ -377,15 +433,16 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
         cookies_path = data_dir / f"yt_cookies_{uid}.txt"
         fetched: List[Dict[str, Any]] = []
         errors: List[str] = []
+        creator_pools: List[tuple[str, List[Dict[str, Any]]]] = []
 
+        # Pass 1: 1 fresh clip per creator for maximum creator variety
         for ch in ordered:
             if len(fetched) >= target_count:
                 break
             cname = ch.get("name") or "Creator"
             curl = ch["url"].strip()
             try:
-                vids = _discover_channel_videos(curl, cookies_path, limit=15)
-                # Filter by phase keywords if configured (with smart GTA 6 / GTA VI / GTA6 aliases)
+                vids = _discover_channel_videos(curl, cookies_path, limit=18)
                 if keywords:
                     matched = [v for v in vids if any(k in v["title"].lower() for k in keywords)]
                     if matched:
@@ -394,8 +451,8 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
                         print(f"[INFO] Skipping {cname}: 0 of {len(vids)} recent videos/streams matched {keywords}")
                         continue
 
-                # Shuffle matching videos so we pick a random episode/stream, not always the same latest one
                 random.shuffle(vids)
+                creator_pools.append((cname, vids))
                 for v in vids:
                     win = _pick_unfetched_window(db, uid, v["id"], v["duration"], clip_sec)
                     if win is None:
@@ -416,10 +473,45 @@ def run_batch_fetch_for_user(db, uid: int, get_user_uploaders: Callable, data_di
                         duration_hint=v["duration"],
                     )
                     fetched.append(res)
-                    break  # 1 fresh clip per creator per batch for maximum variety!
+                    break
             except Exception as exc:
                 errors.append(f"{cname}: {str(exc)[:180]}")
                 db.log_event("fetcher.error", f"{cname}: {str(exc)[:220]}", level="ERROR", user_id=uid)
+
+        # Pass 2: If fewer than target_count clips were fetched, top up from remaining videos
+        if len(fetched) < target_count and creator_pools:
+            used_vids = {item.get("video_id") for item in fetched}
+            for cname, vids in creator_pools:
+                if len(fetched) >= target_count:
+                    break
+                for v in vids:
+                    if len(fetched) >= target_count:
+                        break
+                    if v["id"] in used_vids:
+                        continue
+                    win = _pick_unfetched_window(db, uid, v["id"], v["duration"], clip_sec)
+                    if win is None:
+                        continue
+                    try:
+                        print(f"[INFO] Pass-2 Top-up [{cname}] -> {v['title']} ({v['id']}) @ {_fmt_hhmmss(win)}")
+                        res = fetch_segment_direct_to_drive(
+                            db=db,
+                            uid=uid,
+                            user_up=user_up,
+                            data_dir=data_dir,
+                            video_url=v["url"],
+                            creator_name=cname,
+                            raw_folder_id=raw_folder_id,
+                            start_sec=win,
+                            clip_sec=clip_sec,
+                            video_id_hint=v["id"],
+                            title_hint=v["title"],
+                            duration_hint=v["duration"],
+                        )
+                        fetched.append(res)
+                        used_vids.add(v["id"])
+                    except Exception as exc:
+                        errors.append(f"{cname} (pass2): {str(exc)[:180]}")
 
         db.log_event(
             "fetcher.batch_done",
