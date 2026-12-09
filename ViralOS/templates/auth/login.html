@@ -8,60 +8,47 @@
     <div class="hidden lg:flex lg:col-span-6 flex-col space-y-5">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium w-fit border bg-blue-500/10 text-blue-400 border-blue-500/25">
         <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-        Passwordless sign-in available
+        Passwordless sign-in
       </div>
       <h1 class="font-display text-4xl xl:text-5xl font-bold tracking-tight leading-[1.08]" style="color: var(--v-text);">
-        Welcome back to ViralOS Studio.
+        Welcome to ViralOS Studio.
       </h1>
 
       <p class="text-base leading-relaxed max-w-md" style="color: var(--v-text-muted);">
-        Sign in instantly with a one-click email link or use your <span class="font-medium" style="color: var(--v-text);">@username</span> and password to manage your Shorts, Reels, and Comment-to-DM funnels.
+        Enter your email to get a one-click sign-in link and 6-digit verification code. New creator accounts are created automatically.
       </p>
 
       <ul class="space-y-2.5 text-sm pt-2" style="color: var(--v-text-muted);">
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> One-click magic link sign-in via email</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Instant passwordless sign-in via email</li>
         <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Dedicated Instagram account per login with auto-detected Reels</li>
         <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Comment-to-DM funnels, follow gates &amp; lead capture</li>
       </ul>
     </div>
 
-    <!-- Right Column: Sign In Panel -->
+    <!-- Right Column: Magic Link Sign In Panel -->
     <div class="lg:col-span-6 v-panel rounded-2xl border p-6 sm:p-8 space-y-5 min-w-0">
       <div class="space-y-1">
-        <h2 class="font-display text-2xl font-bold" style="color: var(--v-text);">Sign in</h2>
-        <p class="text-xs" style="color: var(--v-text-muted);">Choose passwordless magic link or standard password sign-in</p>
-      </div>
-
-      <!-- Mode Switcher Tabs -->
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
-        <button type="button" id="tabMagicBtn" onclick="switchLoginMode('magic')"
-          class="px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white">
-          Email Magic Link
-        </button>
-        <button type="button" id="tabPassBtn" onclick="switchLoginMode('password')"
-          class="px-3 py-2 rounded-lg text-xs font-medium transition" style="color: var(--v-text-muted);">
-          Password
-        </button>
+        <h2 class="font-display text-2xl font-bold" style="color: var(--v-text);">Sign in with Magic Link</h2>
+        <p class="text-xs" style="color: var(--v-text-muted);">No password needed — we'll email you a 1-click link and 6-digit code</p>
       </div>
 
       <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-300' if error else '' }}">
         {{ error or '' }}
       </div>
 
-      <!-- MODE 1: GRAMSETU-STYLE PASSWORDLESS MAGIC LINK -->
       <div id="panelMagic" class="space-y-4">
         <form id="magicForm" onsubmit="return onMagicSubmit(event)" class="space-y-4">
           <div>
-            <label for="magicEmail" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Work or creator email</label>
+            <label for="magicEmail" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Email address</label>
             <input id="magicEmail" type="email" required autocomplete="email" placeholder="you@example.com"
               class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
             <p class="text-[11px] mt-1.5" style="color: var(--v-text-muted);">
-              We'll email you a single-use sign-in link valid for 15 minutes. New accounts are created automatically.
+              Valid for 10 minutes. New accounts are created automatically on your first sign-in.
             </p>
           </div>
 
           <button type="submit" id="magicBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
-            Continue with Email
+            Email me a Magic Link
           </button>
         </form>
 
@@ -100,38 +87,6 @@
           </div>
         </div>
       </div>
-
-      <!-- MODE 2: CLASSIC EMAIL / @USERNAME + PASSWORD -->
-      <div id="panelPassword" class="hidden space-y-4">
-        <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label for="loginIdent" class="text-xs font-medium" style="color: var(--v-text-muted);">Email or username</label>
-              <span id="identHint" class="text-[11px] font-medium"></span>
-            </div>
-            <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
-              oninput="checkIdentLive()"
-              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label for="loginPass" class="text-xs font-medium" style="color: var(--v-text-muted);">Password</label>
-              <button type="button" onclick="togglePass('loginPass', this)" class="text-xs font-medium text-blue-400 hover:text-blue-300">Show</button>
-            </div>
-            <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
-              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
-          </div>
-
-          <button type="submit" id="loginBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
-            Sign in with Password
-          </button>
-        </form>
-      </div>
-
-      <p class="text-xs pt-1" style="color: var(--v-text-muted);">
-        Prefer manual signup? <a href="{{ url_for('register_page') }}" class="text-blue-400 font-semibold hover:underline">Create an account with password</a>
-      </p>
     </div>
   </div>
 </section>
@@ -158,26 +113,6 @@
     b.textContent = msg;
   }
 
-  function switchLoginMode(mode) {
-    const isMagic = mode === 'magic';
-    document.getElementById('panelMagic').classList.toggle('hidden', !isMagic);
-    document.getElementById('panelPassword').classList.toggle('hidden', isMagic);
-
-    const bM = document.getElementById('tabMagicBtn');
-    const bP = document.getElementById('tabPassBtn');
-    if (isMagic) {
-      bM.className = 'px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
-      bM.style.color = '';
-      bP.className = 'px-3 py-2 rounded-lg text-xs font-medium transition';
-      bP.style.color = 'var(--v-text-muted)';
-    } else {
-      bP.className = 'px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
-      bP.style.color = '';
-      bM.className = 'px-3 py-2 rounded-lg text-xs font-medium transition';
-      bM.style.color = 'var(--v-text-muted)';
-    }
-  }
-
   async function requestMagicLink(email) {
     showLoginBanner('', false);
     const btn = document.getElementById('magicBtn');
@@ -192,7 +127,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        showLoginBanner(data.error || 'Could not send sign-in link. Please try password sign-in.', true);
+        showLoginBanner(data.error || 'Could not send sign-in link. Please try again.', true);
         return false;
       }
       lastMagicEmail = email;
@@ -205,8 +140,8 @@
       showLoginBanner('Network error while sending sign-in link. Please try again.', true);
       return false;
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Continue with Email'; }
-      if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend link'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Email me a Magic Link'; }
+      if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend link & code'; }
     }
   }
 
@@ -217,7 +152,6 @@
     requestMagicLink(email);
     return false;
   }
-
 
   async function onVerifyMagicOtp(ev) {
     ev.preventDefault();
@@ -260,40 +194,5 @@
     document.getElementById('magicEmail').focus();
     showLoginBanner('', false);
   }
-
-  function togglePass(id, btn) {
-    const el = document.getElementById(id);
-    const isPw = el.type === 'password';
-    el.type = isPw ? 'text' : 'password';
-    btn.textContent = isPw ? 'Hide' : 'Show';
-  }
-
-  function checkIdentLive() {
-    const v = document.getElementById('loginIdent').value.trim();
-    const h = document.getElementById('identHint');
-    if (!v) { h.textContent = ''; return; }
-    if (v.includes('@') && v.includes('.')) {
-      h.className = 'text-[11px] font-medium text-emerald-400';
-      h.textContent = 'Email detected';
-    } else if (/^@?[a-zA-Z0-9_]{3,24}$/.test(v)) {
-      h.className = 'text-[11px] font-medium text-blue-400';
-      h.textContent = 'Username detected';
-    } else {
-      h.className = 'text-[11px] font-medium text-amber-400';
-      h.textContent = 'Enter email or @username';
-    }
-  }
-
-  function onLoginSubmit() {
-    const b = document.getElementById('loginBtn');
-    b.disabled = true;
-    b.textContent = 'Signing in...';
-    return true;
-  }
-
-  // If server returned a password-form error, open the Password tab automatically
-  {% if error %}
-  switchLoginMode('password');
-  {% endif %}
 </script>
 {% endblock %}

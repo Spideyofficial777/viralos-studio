@@ -31,7 +31,7 @@
             IG Automation
           </a>
         {% else %}
-          <a href="{{ url_for('register_page') }}" class="btn-pro btn-primary px-6 py-3 text-sm">
+          <a href="{{ url_for('login_page') }}" class="btn-pro btn-primary px-6 py-3 text-sm">
             Create free workspace
           </a>
           <a href="{{ url_for('login_page') }}" class="btn-soft border px-5 py-3 text-sm"
@@ -112,7 +112,7 @@
   <span>© 2026 ViralOS Studio</span>
   <div class="flex items-center gap-5 font-medium">
     <a href="{{ url_for('login_page') }}" class="hover:underline" style="color: var(--v-text-muted);">Sign in</a>
-    <a href="{{ url_for('register_page') }}" class="hover:underline" style="color: var(--v-text-muted);">Register</a>
+    <a href="{{ url_for('login_page') }}" class="hover:underline" style="color: var(--v-text-muted);">Sign in</a>
     <a href="{{ url_for('health') }}" class="hover:underline" style="color: var(--v-text-muted);">System status</a>
   </div>
 </footer>

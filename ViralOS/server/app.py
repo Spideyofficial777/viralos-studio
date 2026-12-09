@@ -468,31 +468,7 @@ def api_check_email():
 def register_page():
     if g.user and g.user["is_verified"]:
         return redirect(url_for("dashboard"))
-    error = None
-    if request.method == "POST":
-        name = (request.form.get("name") or "").strip()
-        username = (request.form.get("username") or "").strip().lower().lstrip("@")
-        email = (request.form.get("email") or "").strip().lower()
-        password = request.form.get("password") or ""
-        if not name or not email or len(password) < 6:
-            error = "Enter your name, valid email, and a password of at least 6 characters."
-        elif not re.match(r"^[a-z0-9_]{3,24}$", username):
-            error = "Username must be 3–24 characters (letters, numbers, or underscore)."
-        elif not db.is_username_available(username):
-            error = f"Username @{username} is already taken. Please choose another."
-        elif db.get_user_by_email(email):
-            error = "An account with this email already exists. Please log in."
-        else:
-            uid = db.create_user(name=name, email=email, password=password, role="user", is_verified=False, username=username)
-            code = db.create_otp(uid, "email_verify", email, ttl_seconds=900)
-            get_global_mailsetu().send_email_verification(email, name, code)
-            log.info("[EMAIL_VERIFY] user=%s code=%s", email, code)
-            db.log_event("auth.register", f"Registered new account {email} (awaiting verification)", user_id=uid)
-            session["user_id"] = uid
-            session.pop("admin_otp_verified_at", None)
-            flash("We sent a 6-digit verification code to your email via MailSetu.", "success")
-            return redirect(url_for("verify_email_page"))
-    return render_template("auth/register.html", error=error)
+    return redirect(url_for("login_page"))
 
 
 @app.route("/verify-email", methods=["GET", "POST"])
@@ -524,32 +500,11 @@ def resend_verification():
     return redirect(url_for("verify_email_page"))
 
 
-@app.route("/login", methods=["GET", "POST"])
+@app.route("/login", methods=["GET"])
 def login_page():
     if g.user and g.user["is_verified"]:
         return redirect(url_for("dashboard"))
-    error = None
-    if request.method == "POST":
-        ident = (request.form.get("email") or "").strip().lower()
-        password = request.form.get("password") or ""
-        u = db.get_user_by_identifier(ident)
-        if not u or not db.verify_password(u, password):
-            error = "Invalid email/username or password."
-        elif not u["is_active"]:
-            reason = f" Reason: {u['block_reason']}" if u.get("block_reason") else ""
-            error = f"This account has been suspended by an administrator.{reason}"
-        elif float(u.get("blocked_until") or 0) > time.time():
-            until_str = datetime.fromtimestamp(float(u["blocked_until"])).strftime("%d %b %Y, %I:%M %p")
-            reason = f" ({u['block_reason']})" if u.get("block_reason") else ""
-            error = f"Account temporarily blocked until {until_str}{reason}."
-        else:
-            session["user_id"] = u["id"]
-            session.pop("admin_otp_verified_at", None)
-            db.log_event("auth.login", f"User logged in ({u['role']})", user_id=u["id"])
-            if not u["is_verified"]:
-                return redirect(url_for("verify_email_page"))
-            return redirect(url_for("dashboard"))
-    return render_template("auth/login.html", error=error)
+    return render_template("auth/login.html", error=None)
 
 
 _MAGIC_CHALLENGES: Dict[str, Dict[str, Any]] = {}
@@ -579,12 +534,14 @@ def _complete_magic_login(email: str):
         while db.get_user_by_username(uname):
             uname = f"{clean_uname[:16]}_{suffix}"
             suffix += 1
-        u = db.create_user(
+        uid = db.create_user(
             name=base_name.replace(".", " ").replace("_", " ").title()[:40] or "Creator",
             email=email,
             password=secrets.token_urlsafe(24),
+            is_verified=True,
             username=uname,
         )
+        u = db.get_user_by_id(uid)
     if not u["is_active"]:
         return None, "This account has been suspended by an administrator."
     if float(u.get("blocked_until") or 0) > time.time():
