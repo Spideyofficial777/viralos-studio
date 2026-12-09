@@ -1,0 +1,142 @@
+{% extends "auth/auth_base.html" %}
+{% block title %}Verify Sign-In — ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="auth-card rounded-2xl p-7 sm:p-9 space-y-6">
+  <!-- Brand Wordmark -->
+  <div class="flex items-center gap-3">
+    <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 9.5l5 2.5-5 2.5v-5z" fill="currentColor" />
+      </svg>
+    </div>
+    <span class="font-display text-xl font-bold tracking-tight" style="color: var(--v-text);">ViralOS Studio</span>
+  </div>
+
+  <!-- Loading State -->
+  <div id="stateLoading" class="space-y-3 py-2">
+    <div class="flex items-center gap-3">
+      <div class="w-5 h-5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin"></div>
+      <p class="text-sm font-medium" style="color: var(--v-text-muted);">
+        Verifying your sign-in link...
+      </p>
+    </div>
+  </div>
+
+  <!-- Redirecting State (Same Device) -->
+  <div id="stateRedirecting" class="hidden space-y-2 py-2">
+    <h1 class="font-display text-2xl font-bold tracking-tight" style="color: var(--v-text);">
+      Signed in!
+    </h1>
+    <p class="text-sm" style="color: var(--v-text-muted);">
+      Taking you to your dashboard...
+    </p>
+  </div>
+
+  <!-- Cross-Device OTP State (Different Browser / Device) -->
+  <div id="stateOtp" class="hidden space-y-5">
+    <div class="space-y-1.5">
+      <h1 class="font-display text-2xl font-bold tracking-tight" style="color: var(--v-text);">
+        Your verification code
+      </h1>
+      <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
+        You opened this link on a different device. Enter this code on the browser where you started signing in:
+      </p>
+    </div>
+
+    <div class="rounded-2xl border py-5 px-4 text-center select-all"
+      style="background: var(--v-inset); border-color: var(--v-border);">
+      <div id="otpDisplayValue" class="font-mono text-4xl font-bold tracking-[0.24em] text-blue-500">
+        --- ---
+      </div>
+      <p class="text-[11px] mt-2" style="color: var(--v-text-subtle);">
+        Valid for 10 minutes &middot; Single use
+      </p>
+    </div>
+
+    <button type="button" id="copyCodeBtn" onclick="copyOtpCode()" class="btn-primary w-full">
+      Copy verification code
+    </button>
+  </div>
+
+  <!-- Error State -->
+  <div id="stateError" class="hidden space-y-5">
+    <div class="space-y-1.5">
+      <h1 class="font-display text-2xl font-bold tracking-tight" style="color: var(--v-text);">
+        Sign-in link invalid
+      </h1>
+      <p id="errorMessage" class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
+        This sign-in link has expired or was already used.
+      </p>
+    </div>
+
+    <a href="{{ url_for('login_page') }}" class="btn-primary w-full">
+      Back to sign in
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const MAGIC_TOKEN = {{ (token or '') | tojson }};
+  let resolvedOtpCode = '';
+
+  function showOnly(id) {
+    ['stateLoading', 'stateRedirecting', 'stateOtp', 'stateError'].forEach(function(k) {
+      const el = document.getElementById(k);
+      if (el) el.classList.toggle('hidden', k !== id);
+    });
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorMessage');
+    if (el) el.textContent = msg || 'This sign-in link has expired or was already used.';
+    showOnly('stateError');
+  }
+
+  function copyOtpCode() {
+    if (!resolvedOtpCode || !navigator.clipboard) return;
+    navigator.clipboard.writeText(resolvedOtpCode).then(function() {
+      const btn = document.getElementById('copyCodeBtn');
+      if (btn) {
+        btn.textContent = 'Copied!';
+        setTimeout(function() { btn.textContent = 'Copy verification code'; }, 2000);
+      }
+    }).catch(function() {});
+  }
+
+  (async function consumeMagicLink() {
+    if (!MAGIC_TOKEN) {
+      showError('Invalid or missing sign-in link.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/magic/consume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: MAGIC_TOKEN }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showError(data.error || 'This sign-in link has expired or was already used.');
+        return;
+      }
+      if (data.mode === 'signed_in') {
+        showOnly('stateRedirecting');
+        window.location.assign(data.redirectTo || data.redirect || '/dashboard');
+        return;
+      }
+      resolvedOtpCode = String(data.otpCode || '');
+      const formatted = resolvedOtpCode.length === 6
+        ? resolvedOtpCode.slice(0, 3) + ' ' + resolvedOtpCode.slice(3)
+        : resolvedOtpCode;
+      document.getElementById('otpDisplayValue').textContent = formatted;
+      showOnly('stateOtp');
+    } catch (e) {
+      showError('Something went wrong. Please try again.');
+    }
+  })();
+</script>
+{% endblock %}

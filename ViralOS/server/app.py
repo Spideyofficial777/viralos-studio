@@ -500,11 +500,39 @@ def resend_verification():
     return redirect(url_for("verify_email_page"))
 
 
+def _safe_callback_url(url: Optional[str]) -> str:
+    if not url:
+        return url_for("dashboard")
+    url = str(url).strip()
+    if url.startswith("/") and not url.startswith("//"):
+        return url
+    return url_for("dashboard")
+
+
 @app.route("/login", methods=["GET"])
 def login_page():
     if g.user and g.user["is_verified"]:
         return redirect(url_for("dashboard"))
-    return render_template("auth/login.html", error=None)
+    cb = _safe_callback_url(request.args.get("next") or request.args.get("callbackUrl"))
+    return render_template("auth/login.html", error=None, callback_url=cb)
+
+
+@app.route("/verify-request", methods=["GET"])
+def verify_request_page():
+    if g.user and g.user["is_verified"]:
+        return redirect(url_for("dashboard"))
+    return render_template(
+        "auth/verify_request.html",
+        pending_email=session.get("magic_pending_email") or "",
+        callback_url=_safe_callback_url(session.get("magic_callback_url")),
+    )
+
+
+@app.route("/auth/verify", methods=["GET"])
+@app.route("/auth/magic/verify", methods=["GET"])
+def auth_magic_verify():
+    token = (request.args.get("token") or "").strip()
+    return render_template("auth/verify.html", token=token)
 
 
 _MAGIC_CHALLENGES: Dict[str, Dict[str, Any]] = {}
@@ -550,6 +578,8 @@ def _complete_magic_login(email: str):
         db.mark_user_verified(u["id"])
     session["user_id"] = u["id"]
     session.pop("admin_otp_verified_at", None)
+    session.pop("magic_pending_email", None)
+    session.pop("magic_callback_url", None)
     db.log_event("auth.magic_login", f"User signed in via Magic Link/OTP ({u['email']})", user_id=u["id"])
     return u, None
 
@@ -560,44 +590,50 @@ def api_auth_magic_start():
     d = request.get_json(silent=True) or {}
     email = (d.get("email") or "").strip().lower()
     if not email or "@" not in email or "." not in email.split("@")[-1]:
-        return jsonify({"success": False, "error": "Enter a valid email address."}), 400
+        return jsonify({"success": False, "error": "Please enter a valid email address."}), 400
     u = db.get_user_by_email(email)
     if u and not u["is_active"]:
         return jsonify({"success": False, "error": "This account has been suspended."}), 403
     if u and float(u.get("blocked_until") or 0) > time.time():
         return jsonify({"success": False, "error": "This account is temporarily blocked."}), 403
 
+    callback_url = _safe_callback_url(d.get("callbackUrl") or d.get("next"))
     raw_token = secrets.token_hex(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     device_nonce = secrets.token_hex(32)
     device_hash = hashlib.sha256(device_nonce.encode("utf-8")).hexdigest()
     otp_code = f"{secrets.randbelow(900000) + 100000}"
     challenge_id = secrets.token_urlsafe(16)
+    now = time.time()
 
     _MAGIC_CHALLENGES[challenge_id] = {
         "email": email,
         "token_hash": token_hash,
         "device_hash": device_hash,
         "otp_code": otp_code,
+        "callback_url": callback_url,
         "attempts": 0,
-        "expires_at": time.time() + _MAGIC_TTL_SECONDS,
+        "created_at": now,
+        "expires_at": now + _MAGIC_TTL_SECONDS,
     }
     _MAGIC_TOKEN_INDEX[token_hash] = challenge_id
 
     base_url = request.url_root.rstrip("/")
     magic_url = f"{base_url}{url_for('auth_magic_verify')}?token={raw_token}"
     display_name = u["name"] if u else email.split("@")[0].replace(".", " ").title()
-    res = get_global_mailsetu().send_magic_login_link(email, display_name, magic_url, otp_code=otp_code)
-    log.info("[MAGIC_LOGIN] email=%s otp=%s url=%s", email, otp_code, magic_url)
+    res = get_global_mailsetu().send_magic_login_link(email, display_name, magic_url)
+    log.info("[MAGIC_LOGIN] email=%s url=%s", email, magic_url)
     if isinstance(res, dict) and res.get("error"):
         _MAGIC_CHALLENGES.pop(challenge_id, None)
         _MAGIC_TOKEN_INDEX.pop(token_hash, None)
-        return jsonify({"success": False, "error": f"Could not send email: {res['error']}"}), 502
+        return jsonify({"success": False, "error": f"Could not send sign-in email: {res['error']}"}), 502
+
+    session["magic_pending_email"] = email
+    session["magic_callback_url"] = callback_url
 
     resp = jsonify({
         "success": True,
-        "challenge_id": challenge_id,
-        "message": "Check your email for your 1-click sign-in link or 6-digit code.",
+        "redirect": url_for("verify_request_page"),
     })
     resp.set_cookie(
         _MAGIC_DEVICE_COOKIE,
@@ -606,8 +642,56 @@ def api_auth_magic_start():
         httponly=True,
         samesite="Lax",
         secure=request.is_secure,
+        path="/",
     )
     return resp
+
+
+@app.route("/api/auth/magic/consume", methods=["POST"])
+def api_auth_magic_consume():
+    import hmac as _hmac
+    _prune_magic_challenges()
+    d = request.get_json(silent=True) or {}
+    raw_token = (d.get("token") or "").strip()
+    if len(raw_token) < 16:
+        return jsonify({"success": False, "error": "Invalid or missing link token."}), 400
+
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    cid = _MAGIC_TOKEN_INDEX.get(token_hash)
+    ch = _MAGIC_CHALLENGES.get(cid) if cid else None
+    if not ch or ch["expires_at"] <= time.time():
+        return jsonify({"success": False, "error": "This sign-in link has expired or was already used."}), 400
+
+    device_cookie = (request.cookies.get(_MAGIC_DEVICE_COOKIE) or "").strip()
+    cookie_hash = hashlib.sha256(device_cookie.encode("utf-8")).hexdigest() if device_cookie else ""
+    same_browser = bool(cookie_hash) and _hmac.compare_digest(cookie_hash, ch["device_hash"])
+
+    if same_browser:
+        claimed = _MAGIC_CHALLENGES.pop(cid, None)
+        _MAGIC_TOKEN_INDEX.pop(token_hash, None)
+        if not claimed:
+            return jsonify({"success": False, "error": "This sign-in link was already used."}), 400
+        u, err = _complete_magic_login(claimed["email"])
+        if err:
+            return jsonify({"success": False, "error": err}), 403
+        redirect_to = _safe_callback_url(claimed.get("callback_url"))
+        resp = jsonify({
+            "success": True,
+            "mode": "signed_in",
+            "redirectTo": redirect_to,
+            "redirect": redirect_to,
+        })
+        resp.delete_cookie(_MAGIC_DEVICE_COOKIE, path="/")
+        return resp
+
+    # Different browser or device: do NOT sign in here; return the 6-digit OTP
+    # so the user can enter it on the original browser's /verify-request page.
+    return jsonify({
+        "success": True,
+        "mode": "otp",
+        "otpCode": ch["otp_code"],
+        "email": ch["email"],
+    })
 
 
 @app.route("/api/auth/magic/verify-otp", methods=["POST"])
@@ -615,68 +699,54 @@ def api_auth_magic_verify_otp():
     import hmac as _hmac
     _prune_magic_challenges()
     d = request.get_json(silent=True) or {}
-    challenge_id = (d.get("challenge_id") or "").strip()
-    code = "".join(ch for ch in str(d.get("code") or "") if ch.isdigit())
-    ch = _MAGIC_CHALLENGES.get(challenge_id)
-    if not ch or ch["expires_at"] < time.time():
-        return jsonify({"success": False, "error": "Code expired. Request a new sign-in link."}), 400
-    if len(code) != 6:
+    raw_code = str(d.get("code") or "").strip()
+    digits = "".join(ch for ch in raw_code if ch.isdigit())
+    if len(digits) != 6:
         return jsonify({"success": False, "error": "Enter the 6-digit verification code."}), 400
-    if ch["attempts"] >= _MAGIC_MAX_OTP_ATTEMPTS:
-        _MAGIC_CHALLENGES.pop(challenge_id, None)
-        _MAGIC_TOKEN_INDEX.pop(ch.get("token_hash", ""), None)
-        return jsonify({"success": False, "error": "Too many attempts. Please request a new sign-in link."}), 429
-
-    ch["attempts"] += 1
-    if not _hmac.compare_digest(code, ch["otp_code"]):
-        remaining = max(0, _MAGIC_MAX_OTP_ATTEMPTS - ch["attempts"])
-        return jsonify({"success": False, "error": f"Incorrect code. {remaining} attempt(s) left."}), 400
-
-    # Consume challenge
-    _MAGIC_CHALLENGES.pop(challenge_id, None)
-    _MAGIC_TOKEN_INDEX.pop(ch.get("token_hash", ""), None)
-
-    u, err = _complete_magic_login(ch["email"])
-    if err:
-        return jsonify({"success": False, "error": err}), 403
-    return jsonify({"success": True, "redirect": url_for("dashboard")})
-
-
-@app.route("/auth/magic/verify", methods=["GET", "POST"])
-def auth_magic_verify():
-    import hmac as _hmac
-    _prune_magic_challenges()
-    raw_token = (request.values.get("token") or "").strip()
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest() if raw_token else ""
-    cid = _MAGIC_TOKEN_INDEX.get(token_hash)
-    ch = _MAGIC_CHALLENGES.get(cid) if cid else None
-    if not ch or ch["expires_at"] < time.time():
-        flash("This sign-in link is invalid or has expired. Please request a new one.", "error")
-        return redirect(url_for("login_page"))
 
     device_cookie = (request.cookies.get(_MAGIC_DEVICE_COOKIE) or "").strip()
-    cookie_hash = hashlib.sha256(device_cookie.encode("utf-8")).hexdigest() if device_cookie else ""
-    same_device = bool(cookie_hash) and _hmac.compare_digest(cookie_hash, ch["device_hash"])
-    force_this_device = request.method == "POST" and request.form.get("confirm") == "1"
+    if not device_cookie:
+        return jsonify({"success": False, "error": "Your sign-in session expired. Please request a new link."}), 400
 
-    if not same_device and not force_this_device:
-        # Cross-device open (GramSetu Claude-style): show the 6-digit code to type on original browser
-        return render_template(
-            "auth/magic_code.html",
-            email=ch["email"],
-            otp_code=ch["otp_code"],
-            token=raw_token,
-        )
+    cookie_hash = hashlib.sha256(device_cookie.encode("utf-8")).hexdigest()
+    now = time.time()
+    matching = [
+        (cid, ch)
+        for cid, ch in _MAGIC_CHALLENGES.items()
+        if ch["expires_at"] > now and _hmac.compare_digest(cookie_hash, ch["device_hash"])
+    ]
+    if not matching:
+        return jsonify({"success": False, "error": "Your sign-in link has expired. Please request a new one."}), 400
 
-    # Consume challenge and log in
-    _MAGIC_CHALLENGES.pop(cid, None)
-    _MAGIC_TOKEN_INDEX.pop(token_hash, None)
-    u, err = _complete_magic_login(ch["email"])
+    matching.sort(key=lambda pair: pair[1].get("created_at", 0), reverse=True)
+    cid, ch = matching[0]
+
+    if ch["attempts"] >= _MAGIC_MAX_OTP_ATTEMPTS:
+        _MAGIC_CHALLENGES.pop(cid, None)
+        _MAGIC_TOKEN_INDEX.pop(ch.get("token_hash", ""), None)
+        return jsonify({"success": False, "error": "Too many incorrect attempts. Please request a new sign-in link."}), 429
+
+    if not _hmac.compare_digest(digits, ch["otp_code"]):
+        ch["attempts"] += 1
+        return jsonify({"success": False, "error": "Invalid verification code. Please try again."}), 400
+
+    claimed = _MAGIC_CHALLENGES.pop(cid, None)
+    _MAGIC_TOKEN_INDEX.pop(ch.get("token_hash", ""), None)
+    if not claimed:
+        return jsonify({"success": False, "error": "This sign-in code was already used."}), 400
+
+    u, err = _complete_magic_login(claimed["email"])
     if err:
-        flash(err, "error")
-        return redirect(url_for("login_page"))
-    flash("Signed in to ViralOS Studio.", "success")
-    return redirect(url_for("dashboard"))
+        return jsonify({"success": False, "error": err}), 403
+
+    redirect_to = _safe_callback_url(claimed.get("callback_url"))
+    resp = jsonify({
+        "success": True,
+        "redirectTo": redirect_to,
+        "redirect": redirect_to,
+    })
+    resp.delete_cookie(_MAGIC_DEVICE_COOKIE, path="/")
+    return resp
 
 
 @app.route("/logout")

@@ -1,198 +1,107 @@
-{% extends "base.html" %}
+{% extends "auth/auth_base.html" %}
 {% block title %}Sign In — ViralOS Studio{% endblock %}
 
 {% block content %}
-<section class="min-h-[calc(100vh-10rem)] w-full flex flex-col justify-center py-4 sm:py-8">
-  <div class="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-    <!-- Left Column: Desktop Context -->
-    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-5">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium w-fit border bg-blue-500/10 text-blue-400 border-blue-500/25">
-        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-        Passwordless sign-in
+<div class="auth-card rounded-2xl p-7 sm:p-9 space-y-6">
+  <!-- Brand Wordmark & Intro -->
+  <div class="space-y-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 9.5l5 2.5-5 2.5v-5z" fill="currentColor" />
+        </svg>
       </div>
-      <h1 class="font-display text-4xl xl:text-5xl font-bold tracking-tight leading-[1.08]" style="color: var(--v-text);">
-        Welcome to ViralOS Studio.
+      <h1 class="font-display text-2xl sm:text-[28px] font-bold tracking-tight" style="color: var(--v-text);">
+        ViralOS Studio
       </h1>
-
-      <p class="text-base leading-relaxed max-w-md" style="color: var(--v-text-muted);">
-        Enter your email to get a one-click sign-in link and 6-digit verification code. New creator accounts are created automatically.
-      </p>
-
-      <ul class="space-y-2.5 text-sm pt-2" style="color: var(--v-text-muted);">
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Instant passwordless sign-in via email</li>
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Dedicated Instagram account per login with auto-detected Reels</li>
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Comment-to-DM funnels, follow gates &amp; lead capture</li>
-      </ul>
     </div>
-
-    <!-- Right Column: Magic Link Sign In Panel -->
-    <div class="lg:col-span-6 v-panel rounded-2xl border p-6 sm:p-8 space-y-5 min-w-0">
-      <div class="space-y-1">
-        <h2 class="font-display text-2xl font-bold" style="color: var(--v-text);">Sign in with Magic Link</h2>
-        <p class="text-xs" style="color: var(--v-text-muted);">No password needed — we'll email you a 1-click link and 6-digit code</p>
-      </div>
-
-      <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-300' if error else '' }}">
-        {{ error or '' }}
-      </div>
-
-      <div id="panelMagic" class="space-y-4">
-        <form id="magicForm" onsubmit="return onMagicSubmit(event)" class="space-y-4">
-          <div>
-            <label for="magicEmail" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Email address</label>
-            <input id="magicEmail" type="email" required autocomplete="email" placeholder="you@example.com"
-              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
-            <p class="text-[11px] mt-1.5" style="color: var(--v-text-muted);">
-              Valid for 10 minutes. New accounts are created automatically on your first sign-in.
-            </p>
-          </div>
-
-          <button type="submit" id="magicBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
-            Email me a Magic Link
-          </button>
-        </form>
-
-        <!-- Sent Confirmation State (1-Click Magic Link OR 6-Digit OTP) -->
-        <div id="magicSentBox" class="hidden rounded-xl border border-blue-500/30 bg-blue-500/5 p-5 space-y-4 text-center">
-          <div class="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto font-bold text-lg">
-            &#10003;
-          </div>
-          <div class="space-y-1">
-            <h3 class="font-display text-base font-bold" style="color: var(--v-text);">Check your email</h3>
-            <p class="text-xs leading-relaxed" style="color: var(--v-text-muted);">
-              We sent a 1-click sign-in link and 6-digit code to <span id="magicSentEmail" class="font-semibold" style="color: var(--v-text);"></span>.
-            </p>
-          </div>
-
-          <form onsubmit="return onVerifyMagicOtp(event)" class="space-y-2.5 text-left pt-1">
-            <label for="magicOtpInput" class="block text-[11px] font-medium text-center" style="color: var(--v-text-muted);">
-              Or enter the 6-digit verification code
-            </label>
-            <input id="magicOtpInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"
-              placeholder="000000"
-              class="w-full px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.3em] rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:border-blue-500 transition" />
-            <button type="submit" id="magicOtpBtn" class="btn-pro btn-primary w-full py-2.5 text-xs disabled:opacity-50">
-              Verify Code &amp; Sign In
-            </button>
-          </form>
-
-          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button type="button" onclick="resetMagicForm()" class="btn-soft border text-xs"
-              style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
-              Use a different email
-            </button>
-            <button type="button" id="magicResendBtn" onclick="resendMagicLink()" class="text-xs font-semibold text-blue-400 hover:text-blue-300 px-3 py-1.5">
-              Resend link &amp; code
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
+      Sign in by email with a secure magic link, then manage your Instagram automation and creator studio.
+    </p>
   </div>
-</section>
+
+  <!-- Error Banner -->
+  <div id="loginError" role="alert"
+    class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-medium border bg-rose-500/10 border-rose-500/30 text-rose-400">
+    {{ error or '' }}
+  </div>
+
+  <!-- Email-Only Magic Link Form (GramSetu-aligned: redirects to /verify-request) -->
+  <form id="magicLoginForm" onsubmit="return onSubmitMagicLogin(event)" class="space-y-4">
+    <div class="space-y-1.5">
+      <label for="loginEmail" class="block text-xs font-semibold" style="color: var(--v-text-muted);">
+        Email address
+      </label>
+      <input
+        id="loginEmail"
+        name="email"
+        type="email"
+        required
+        autofocus
+        autocomplete="email"
+        placeholder="you@example.com"
+        class="auth-input w-full px-3.5 py-3 text-sm rounded-xl"
+      />
+    </div>
+
+    <button type="submit" id="magicSubmitBtn" class="btn-primary w-full">
+      Email me a magic link
+    </button>
+  </form>
+
+  <p class="text-xs text-center leading-relaxed" style="color: var(--v-text-subtle);">
+    No password needed. New accounts are created automatically on your first sign-in.
+  </p>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  let lastMagicEmail = '';
-  let activeChallengeId = '';
+  const CALLBACK_URL = {{ (callback_url or '/dashboard') | tojson }};
 
-  function showLoginBanner(msg, isError) {
-    const b = document.getElementById('loginBanner');
-    if (!b) return;
+  function showLoginError(msg) {
+    const el = document.getElementById('loginError');
+    if (!el) return;
     if (!msg) {
-      b.classList.add('hidden');
-      b.textContent = '';
+      el.classList.add('hidden');
+      el.textContent = '';
       return;
     }
-    b.className = 'px-4 py-3 rounded-xl text-xs font-medium border ' + (
-      isError
-        ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-    );
-    b.textContent = msg;
+    el.textContent = msg;
+    el.classList.remove('hidden');
   }
 
-  async function requestMagicLink(email) {
-    showLoginBanner('', false);
-    const btn = document.getElementById('magicBtn');
-    const resendBtn = document.getElementById('magicResendBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Sending sign-in link...'; }
-    if (resendBtn) { resendBtn.disabled = true; resendBtn.textContent = 'Sending...'; }
+  async function onSubmitMagicLogin(ev) {
+    ev.preventDefault();
+    showLoginError('');
+    const input = document.getElementById('loginEmail');
+    const btn = document.getElementById('magicSubmitBtn');
+    const email = (input.value || '').trim().toLowerCase();
+    if (!email) return false;
+
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
     try {
       const res = await fetch('/api/auth/magic/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: email, callbackUrl: CALLBACK_URL }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        showLoginBanner(data.error || 'Could not send sign-in link. Please try again.', true);
+        showLoginError(data.error || 'Something went wrong. Please try again.');
         return false;
       }
-      lastMagicEmail = email;
-      activeChallengeId = data.challenge_id || '';
-      document.getElementById('magicSentEmail').textContent = email;
-      document.getElementById('magicForm').classList.add('hidden');
-      document.getElementById('magicSentBox').classList.remove('hidden');
+      window.location.assign(data.redirect || '/verify-request');
       return true;
     } catch (e) {
-      showLoginBanner('Network error while sending sign-in link. Please try again.', true);
+      showLoginError('Something went wrong. Please try again.');
       return false;
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Email me a Magic Link'; }
-      if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend link & code'; }
+      btn.disabled = false;
+      btn.textContent = 'Email me a magic link';
     }
-  }
-
-  function onMagicSubmit(ev) {
-    ev.preventDefault();
-    const email = (document.getElementById('magicEmail').value || '').trim().toLowerCase();
-    if (!email) return false;
-    requestMagicLink(email);
-    return false;
-  }
-
-  async function onVerifyMagicOtp(ev) {
-    ev.preventDefault();
-    showLoginBanner('', false);
-    const code = (document.getElementById('magicOtpInput').value || '').replace(/\D/g, '');
-    if (code.length !== 6) {
-      showLoginBanner('Please enter the 6-digit code from your email.', true);
-      return false;
-    }
-    const btn = document.getElementById('magicOtpBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
-    try {
-      const res = await fetch('/api/auth/magic/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challenge_id: activeChallengeId, code }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        showLoginBanner(data.error || 'Invalid or expired code.', true);
-        return false;
-      }
-      window.location.href = data.redirect || '/studio';
-      return true;
-    } catch (e) {
-      showLoginBanner('Network error verifying code. Please try again.', true);
-      return false;
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Verify Code & Sign In'; }
-    }
-  }
-
-  function resendMagicLink() {
-    if (lastMagicEmail) requestMagicLink(lastMagicEmail);
-  }
-
-  function resetMagicForm() {
-    document.getElementById('magicSentBox').classList.add('hidden');
-    document.getElementById('magicForm').classList.remove('hidden');
-    document.getElementById('magicEmail').focus();
-    showLoginBanner('', false);
   }
 </script>
 {% endblock %}

@@ -47,7 +47,7 @@ DEFAULTS: Dict[str, Any] = {
     "PORT": 26175,
     "SERVER_PORT": 26175,
     "PUBLIC_BASE_URL": "https://viralos.apps.bot-hosting.cloud",
-    "DATA_DIR": str(VIRALOS_DIR / "data"),
+    "DATA_DIR": str(ROOT_DIR / "data"),
     "FLASK_SECRET_KEY": "",
     "DISABLE_POLLER": "0",
     # --- Admin Bootstrap ---
@@ -141,7 +141,7 @@ class Config:
 
     @property
     def DATA_DIR(self) -> Path:
-        return Path(self.str("DATA_DIR") or str(VIRALOS_DIR / "data"))
+        return Path(self.str("DATA_DIR") or str(ROOT_DIR / "data"))
 
     @property
     def FLASK_SECRET_KEY(self) -> str:

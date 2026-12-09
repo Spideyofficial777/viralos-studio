@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en" class="dark overflow-x-hidden max-w-full">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>{% block title %}Sign In — ViralOS Studio{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('viralos_theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
+              display: ['"Space Grotesk"', '"Inter"', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    :root {
+      --v-bg: #11141B;
+      --v-surface: #181C25;
+      --v-surface-2: #1E2430;
+      --v-inset: #131720;
+      --v-border: #262E3D;
+      --v-border-strong: #364154;
+      --v-text: #F2F5FA;
+      --v-text-muted: #93A0B4;
+      --v-text-subtle: #647287;
+      --v-accent: #3B82F6;
+      --v-accent-hover: #2563EB;
+      --v-accent-soft: rgba(59, 130, 246, 0.14);
+      --v-accent-border: rgba(59, 130, 246, 0.34);
+      --v-live: #10B981;
+      --v-danger: #EF4444;
+      --v-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 16px 36px -18px rgba(0, 0, 0, 0.65);
+    }
+
+    html.light {
+      --v-bg: #F4F6F9;
+      --v-surface: #FFFFFF;
+      --v-surface-2: #F1F5F9;
+      --v-inset: #F8FAFC;
+      --v-border: #E2E8F0;
+      --v-border-strong: #CBD5E1;
+      --v-text: #0F172A;
+      --v-text-muted: #475569;
+      --v-text-subtle: #64748B;
+      --v-accent: #2563EB;
+      --v-accent-hover: #1D4ED8;
+      --v-accent-soft: rgba(37, 99, 235, 0.10);
+      --v-accent-border: rgba(37, 99, 235, 0.28);
+      --v-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 32px -16px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-color: var(--v-bg);
+      color: var(--v-text);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-card {
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      box-shadow: var(--v-shadow);
+    }
+
+    .auth-input {
+      background: var(--v-inset);
+      border: 1px solid var(--v-border);
+      color: var(--v-text);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .auth-input::placeholder {
+      color: var(--v-text-subtle);
+    }
+    .auth-input:focus {
+      outline: none;
+      border-color: var(--v-accent);
+      box-shadow: 0 0 0 3px var(--v-accent-soft);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 44px;
+      padding: 0.65rem 1.25rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      background: var(--v-accent);
+      color: #FFFFFF;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--v-accent-hover); }
+    .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 44px;
+      padding: 0.65rem 1.25rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      background: var(--v-surface-2);
+      color: var(--v-text);
+      border: 1px solid var(--v-border);
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+      cursor: pointer;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--v-border-strong);
+      filter: brightness(1.04);
+    }
+    .btn-secondary:active:not(:disabled) { transform: translateY(1px); }
+    .btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .auth-bg-glow {
+      background:
+        radial-gradient(620px circle at 50% 0%, var(--v-accent-soft), transparent 70%);
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-screen w-full flex flex-col auth-bg-glow">
+  <!-- Minimal Full-Page Top Controls (No Navbar / No Footer) -->
+  <div class="w-full flex items-center justify-between px-5 sm:px-8 pt-5 sm:pt-7">
+    <div>
+      {% block top_left %}
+      <a href="{{ url_for('home_page') }}" class="inline-flex items-center gap-1.5 text-sm font-medium transition hover:opacity-80" style="color: var(--v-text-muted);">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        <span>Back to home</span>
+      </a>
+      {% endblock %}
+    </div>
+    <button type="button" onclick="toggleAuthTheme()" aria-label="Toggle theme"
+      class="w-9 h-9 rounded-xl border flex items-center justify-center transition hover:opacity-85"
+      style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
+      <svg id="authThemeSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" /><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+      </svg>
+      <svg id="authThemeMoon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Full-Page Centered Auth Viewport -->
+  <main class="flex-1 w-full flex flex-col items-center justify-center px-4 sm:px-6 py-10">
+    <div class="w-full max-w-[420px]">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="mb-4 space-y-2">
+            {% for cat, msg in messages %}
+              <div class="px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-400' if cat == 'error' else 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' }}">
+                {{ msg }}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <script>
+    function syncAuthThemeIcons() {
+      var isLight = document.documentElement.classList.contains('light');
+      var sun = document.getElementById('authThemeSun');
+      var moon = document.getElementById('authThemeMoon');
+      if (sun && moon) {
+        sun.classList.toggle('hidden', !isLight);
+        moon.classList.toggle('hidden', isLight);
+      }
+    }
+    function toggleAuthTheme() {
+      var isLight = document.documentElement.classList.toggle('light');
+      document.documentElement.classList.toggle('dark', !isLight);
+      try { localStorage.setItem('viralos_theme', isLight ? 'light' : 'dark'); } catch (e) {}
+      syncAuthThemeIcons();
+    }
+    syncAuthThemeIcons();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

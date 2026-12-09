@@ -147,28 +147,17 @@ class MailSetuClient:
     def send_magic_login_link(self, recipient: str, name: str, magic_url: str, otp_code: str = ""):
         safe_name = html_lib.escape(name or "Creator")
         safe_url = html_lib.escape(magic_url)
-        otp_block = ""
-        if otp_code:
-            safe_otp = html_lib.escape(str(otp_code))
-            otp_block = (
-                "<div style='margin:18px 0;padding:16px;border-radius:12px;background:#0f172a;border:1px solid #1e293b;text-align:center'>"
-                "<div style='font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#94a3b8;margin-bottom:6px'>Or enter this 6-digit code</div>"
-                f"<div style='font-size:30px;font-weight:800;letter-spacing:8px;color:#60a5fa;font-family:monospace'>{safe_otp}</div>"
-                "</div>"
-            )
         body = (
-            f"<p style='font-size:14px;color:#cbd5e1;margin:0 0 12px 0'>Hi <b style='color:#ffffff'>{safe_name}</b>, click the button below to sign in to ViralOS Studio. If you open the link on another device, we'll show your 6-digit verification code.</p>"
-            f"{otp_block}"
-            f"<p style='font-size:12px;color:#64748b;margin:14px 0 0 0;word-break:break-all'>This link expires in 10 minutes. Direct URL:<br/>{safe_url}</p>"
+            f"<p style='font-size:14px;color:#cbd5e1;line-height:1.6;margin:0 0 14px 0'>Hi <b style='color:#ffffff'>{safe_name}</b>, click the button below to sign in to your ViralOS Studio account. If you open this link on a different device, we'll show you a 6-digit verification code to enter on your original browser.</p>"
+            f"<p style='font-size:12px;color:#64748b;margin:16px 0 0 0;word-break:break-all'>This link expires in 10 minutes. Or copy and paste this URL:<br/>{safe_url}</p>"
         )
-        text_otp = f"\n6-digit verification code: {otp_code}\n" if otp_code else ""
         return self.send(
             subject="Sign in to ViralOS Studio",
-            text_body=f"Hi {name}, sign in to ViralOS Studio using this link (expires in 10 minutes):\n\n{magic_url}\n{text_otp}",
+            text_body=f"Hi {name}, sign in to ViralOS Studio using this link (expires in 10 minutes):\n\n{magic_url}\n",
             html_body=_render_email(
                 badge="One-Click Sign In",
                 title="Sign in to ViralOS Studio",
-                subtitle="Use the button below or enter the 6-digit code on your login screen.",
+                subtitle="Click the button below to sign in — no password needed.",
                 body_html=body,
                 accent="#3b82f6",
                 cta_label="Sign in to ViralOS Studio",
