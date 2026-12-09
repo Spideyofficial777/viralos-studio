@@ -10,7 +10,17 @@
       <div class="space-y-1">
         <div class="flex flex-wrap items-center gap-2.5">
           <h1 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--v-text);">Instagram Automations</h1>
+          {% if accounts %}
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/25">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            @{{ accounts[0].username or accounts[0].instagram_id }}
+          </span>
+          <a href="/api/instagram/connect" class="text-[11px] font-medium hover:underline" style="color: var(--v-text-muted);">
+            Switch account
+          </a>
+          {% else %}
           <span class="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">OAuth: {{ oauth_mode }}</span>
+          {% endif %}
         </div>
         <p class="text-xs sm:text-sm max-w-2xl" style="color: var(--v-text-muted);">
           Pick any Reel visually or auto-attach your next published Reel. Launch Comment-to-DM funnels with Opening DMs, Follow Gates, Lead Capture, and tracked links.

@@ -58,6 +58,35 @@
   </div>
 </section>
 
+{% if not status.youtube or not status.drive or not status.instagram %}
+<!-- Quick Setup Checklist Banner -->
+<section class="v-panel rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+  <div class="space-y-1">
+    <p class="font-display text-sm font-bold" style="color: var(--v-text);">Finish setting up your studio</p>
+    <p class="text-xs" style="color: var(--v-text-muted);">Connect your accounts once to unlock 1-click Shorts &amp; Reels scheduling and Comment-to-DM automation.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 shrink-0">
+    {% if not status.youtube %}
+    <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
+      style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+      + Connect YouTube
+    </a>
+    {% endif %}
+    {% if not status.drive %}
+    <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
+      style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+      + Connect Drive
+    </a>
+    {% endif %}
+    {% if not status.instagram %}
+    <a href="/api/instagram/connect" class="btn-pro btn-primary text-xs">
+      + Connect Instagram
+    </a>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <!-- Clean 3-Tab Navigation -->
 <nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
   <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-sm">Upload &amp; Schedule</button>
