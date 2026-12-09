@@ -133,7 +133,8 @@
     <!-- 2-Pane Split: Left Controls (fluid) + Right Sticky Phone Preview (360px) -->
     <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_356px] gap-6 lg:gap-8 items-start">
       <!-- LEFT PANE: Spacious Step-by-Step Controls -->
-      <form id="campForm" onsubmit="createOrUpdateCampaign(event)" class="space-y-6 text-sm min-w-0">
+      <div id="builderErrorBanner" role="alert" class="hidden px-4 py-3 rounded-xl text-xs font-medium border bg-rose-500/10 border-rose-500/30 text-rose-300"></div>
+      <form id="campForm" novalidate onsubmit="return createOrUpdateCampaign(event)" class="space-y-6 text-sm min-w-0">
         <input id="editCampaignId" type="hidden" value="" />
         <input id="campTriggerType" type="hidden" value="specific_post" />
         <input id="campKeywordMode" type="hidden" value="specific" />
@@ -434,19 +435,19 @@
             <div class="grid grid-cols-5 gap-2.5">
               <input id="btnLabel1" maxlength="20" oninput="updatePreview()" placeholder="Button 1 (≤20)"
                 class="col-span-2 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
-              <input id="btnUrl1" type="url" oninput="updatePreview()" placeholder="https://..."
+              <input id="btnUrl1" type="text" inputmode="url" oninput="updatePreview()" placeholder="https://..."
                 class="col-span-3 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
             </div>
             <div id="linkRow2" class="hidden grid grid-cols-5 gap-2.5">
               <input id="btnLabel2" maxlength="20" oninput="updatePreview()" placeholder="Button 2 (≤20)"
                 class="col-span-2 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
-              <input id="btnUrl2" type="url" oninput="updatePreview()" placeholder="https://..."
+              <input id="btnUrl2" type="text" inputmode="url" oninput="updatePreview()" placeholder="https://..."
                 class="col-span-3 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
             </div>
             <div id="linkRow3" class="hidden grid grid-cols-5 gap-2.5">
               <input id="btnLabel3" maxlength="20" oninput="updatePreview()" placeholder="Button 3 (≤20)"
                 class="col-span-2 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
-              <input id="btnUrl3" type="url" oninput="updatePreview()" placeholder="https://..."
+              <input id="btnUrl3" type="text" inputmode="url" oninput="updatePreview()" placeholder="https://..."
                 class="col-span-3 px-3 py-2.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
             </div>
             <button type="button" id="addLinkBtn" onclick="revealNextLinkRow()" class="text-xs font-medium text-blue-400 hover:text-blue-300">
@@ -1085,65 +1086,144 @@
   }
 
   /* ===================== SUBMIT / CRUD ===================== */
+  function showBuilderError(msg, focusEl) {
+    const banner = document.getElementById('builderErrorBanner');
+    if (banner) {
+      if (!msg) {
+        banner.classList.add('hidden');
+        banner.textContent = '';
+      } else {
+        banner.textContent = msg;
+        banner.classList.remove('hidden');
+      }
+    }
+    if (msg) {
+      toast(msg, false);
+      if (focusEl && typeof focusEl.scrollIntoView === 'function') {
+        focusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => { try { focusEl.focus(); } catch (_) {} }, 250);
+      } else if (banner) {
+        banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  function setSaveButtonsBusy(busy, isEdit) {
+    const label = busy
+      ? (isEdit ? 'Saving...' : 'Launching...')
+      : (isEdit ? 'Save Changes' : 'Launch Campaign');
+    ['saveCampBtn', 'saveCampBtnBottom'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.disabled = busy;
+        btn.textContent = label;
+        btn.classList.toggle('opacity-60', busy);
+      }
+    });
+  }
+
   function submitCampaignForm() {
-    document.getElementById('campForm').requestSubmit();
+    createOrUpdateCampaign(null);
   }
 
   async function createOrUpdateCampaign(e) {
-    e.preventDefault();
-    const editId = document.getElementById('editCampaignId').value.trim();
-    const triggerType = document.getElementById('campTriggerType').value;
-    const targetMediaId = document.getElementById('campTargetMedia').value.trim();
-    if (triggerType === 'specific_post' && !targetMediaId) {
-      return toast('Select a Reel or Post from the picker above.', false);
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    showBuilderError('');
+
+    const editId = (document.getElementById('editCampaignId')?.value || '').trim();
+    const isEdit = Boolean(editId);
+
+    const accEl = document.getElementById('campAccount');
+    const accountId = Number(accEl?.value || 0);
+    if (!accountId) {
+      showBuilderError('Connect and select an Instagram account first.', accEl);
+      return false;
     }
+
+    const nameEl = document.getElementById('campName');
+    const name = (nameEl?.value || '').trim();
+    if (!name) {
+      showBuilderError('Please enter a Campaign name before launching.', nameEl);
+      return false;
+    }
+
+    const triggerType = document.getElementById('campTriggerType').value;
+    const targetMediaId = (document.getElementById('campTargetMedia')?.value || '').trim();
+    if (triggerType === 'specific_post' && !targetMediaId) {
+      showBuilderError('Select a Reel or Post from step 1 before launching.', document.getElementById('mediaGrid') || document.getElementById('campTargetMedia'));
+      return false;
+    }
+
+    const rewardEl = document.getElementById('campRewardText');
+    const rewardText = (rewardEl?.value || '').trim();
+    if (!rewardText) {
+      showBuilderError('Please enter your Reward DM message in step 6.', rewardEl);
+      return false;
+    }
+
     const buttons = [];
     for (let i = 1; i <= 3; i++) {
-      const url = document.getElementById('btnUrl' + i).value.trim();
-      const label = document.getElementById('btnLabel' + i).value.trim() || `Link ${i}`;
-      if (url) buttons.push({ label, url });
+      let url = (document.getElementById('btnUrl' + i)?.value || '').trim();
+      const label = (document.getElementById('btnLabel' + i)?.value || '').trim() || `Link ${i}`;
+      if (url) {
+        if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+        buttons.push({ label, url });
+      }
     }
+
     const payload = {
-      account_id: Number(document.getElementById('campAccount').value),
-      name: document.getElementById('campName').value.trim(),
+      account_id: accountId,
+      name,
       trigger_type: triggerType,
       target_media_id: targetMediaId,
-      target_media_caption: document.getElementById('campTargetMediaCaption').value.trim(),
+      target_media_caption: (document.getElementById('campTargetMediaCaption')?.value || '').trim(),
       keyword_mode: document.getElementById('campKeywordMode').value,
       match_mode: document.getElementById('campMatchMode').value,
-      keywords: document.getElementById('campKeywords').value.split(',').map(s => s.trim()).filter(Boolean),
-      dm_trigger_enabled: document.getElementById('campDmTrigger').checked,
-      public_reply_enabled: document.getElementById('campPublicReplyEnabled').checked,
-      public_replies: document.getElementById('campPublicReplies').value.split('\n').map(s => s.trim()).filter(Boolean),
-      opening_dm_enabled: document.getElementById('campOpeningEnabled').checked,
-      opening_dm_text: document.getElementById('campOpeningText').value.trim(),
-      opening_dm_button_label: document.getElementById('campOpeningBtn').value.trim(),
-      follow_gate_enabled: document.getElementById('campFollowEnabled').checked,
-      follow_gate_text: document.getElementById('campFollowText').value.trim(),
-      follow_gate_visit_profile: document.getElementById('campFollowVisit').checked,
-      follow_gate_visit_label: document.getElementById('campFollowVisitLabel').value.trim() || 'Visit profile',
-      follow_gate_button_label: document.getElementById('campFollowBtnLabel').value.trim() || "I'm following",
-      lead_capture_enabled: document.getElementById('campLeadEnabled').checked,
-      lead_capture_type: document.getElementById('campLeadType').value,
-      lead_capture_prompt: document.getElementById('campLeadPrompt').value.trim(),
-      lead_capture_send_welcome_email: document.getElementById('campLeadWelcome').checked,
-      reward_dm_text: document.getElementById('campRewardText').value.trim(),
+      keywords: (document.getElementById('campKeywords')?.value || '').split(',').map(s => s.trim()).filter(Boolean),
+      dm_trigger_enabled: Boolean(document.getElementById('campDmTrigger')?.checked),
+      public_reply_enabled: Boolean(document.getElementById('campPublicReplyEnabled')?.checked),
+      public_replies: (document.getElementById('campPublicReplies')?.value || '').split('\n').map(s => s.trim()).filter(Boolean),
+      opening_dm_enabled: Boolean(document.getElementById('campOpeningEnabled')?.checked),
+      opening_dm_text: (document.getElementById('campOpeningText')?.value || '').trim(),
+      opening_dm_button_label: (document.getElementById('campOpeningBtn')?.value || '').trim(),
+      follow_gate_enabled: Boolean(document.getElementById('campFollowEnabled')?.checked),
+      follow_gate_text: (document.getElementById('campFollowText')?.value || '').trim(),
+      follow_gate_visit_profile: Boolean(document.getElementById('campFollowVisit')?.checked),
+      follow_gate_visit_label: (document.getElementById('campFollowVisitLabel')?.value || '').trim() || 'Visit profile',
+      follow_gate_button_label: (document.getElementById('campFollowBtnLabel')?.value || '').trim() || "I'm following",
+      lead_capture_enabled: Boolean(document.getElementById('campLeadEnabled')?.checked),
+      lead_capture_type: document.getElementById('campLeadType')?.value || 'email',
+      lead_capture_prompt: (document.getElementById('campLeadPrompt')?.value || '').trim(),
+      lead_capture_send_welcome_email: Boolean(document.getElementById('campLeadWelcome')?.checked),
+      reward_dm_text: rewardText,
       buttons,
-      scheduled_start_at: document.getElementById('campStart').value || '',
-      scheduled_end_at: document.getElementById('campEnd').value || '',
-      followup_dm_enabled: document.getElementById('campFollowupEnabled').checked,
-      followup_dm_delay_minutes: Number(document.getElementById('campFollowupDelay').value || 0),
-      followup_dm_text: document.getElementById('campFollowupText').value.trim(),
+      scheduled_start_at: document.getElementById('campStart')?.value || '',
+      scheduled_end_at: document.getElementById('campEnd')?.value || '',
+      followup_dm_enabled: Boolean(document.getElementById('campFollowupEnabled')?.checked),
+      followup_dm_delay_minutes: Number(document.getElementById('campFollowupDelay')?.value || 0),
+      followup_dm_text: (document.getElementById('campFollowupText')?.value || '').trim(),
     };
 
-    const url = editId ? `/api/instagram/campaigns/${editId}` : '/api/instagram/campaigns';
-    const method = editId ? 'PATCH' : 'POST';
-    const r = await fetch(url, { method, headers: hdrs(), body: JSON.stringify(payload) });
-    const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Could not save campaign', false);
-    toast(editId ? 'Campaign updated.' : 'Campaign launched.');
-    closeBuilder();
-    await loadCampaigns();
+    setSaveButtonsBusy(true, isEdit);
+    try {
+      const url = isEdit ? `/api/instagram/campaigns/${editId}` : '/api/instagram/campaigns';
+      const method = isEdit ? 'PATCH' : 'POST';
+      const r = await fetch(url, { method, headers: hdrs(), body: JSON.stringify(payload) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        showBuilderError(d.error || `Could not save campaign (HTTP ${r.status}).`);
+        return false;
+      }
+      toast(isEdit ? 'Campaign updated.' : 'Campaign launched.');
+      closeBuilder();
+      await loadCampaigns();
+      return true;
+    } catch (err) {
+      showBuilderError('Network error while launching campaign. Please try again.');
+      return false;
+    } finally {
+      setSaveButtonsBusy(false, isEdit);
+    }
   }
 
   async function toggleStatus(id, status) {
