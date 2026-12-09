@@ -16,7 +16,7 @@ from functools import wraps
 from pathlib import Path
 from urllib.parse import urlencode
 import requests
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from flask import (
     Flask, abort, flash, g, jsonify, redirect, render_template,
