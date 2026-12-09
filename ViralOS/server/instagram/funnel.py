@@ -868,6 +868,12 @@ class FunnelEngine:
         dm_buttons = self._build_tracked_buttons(account["user_id"], campaign, recipient_ig_id)
 
         raw_reward = campaign.get("reward_dm_text") or "Here is your link!"
+        # Rewrite any raw target URL pasted inside reward_dm_text to its tracked /r/<slug>?r=<token> link
+        for raw_btn, tracked_btn in zip((campaign.get("buttons") or [])[:3], dm_buttons):
+            orig_url = (raw_btn.get("url") or "").strip()
+            t_url = tracked_btn.get("url") or ""
+            if orig_url and t_url:
+                raw_reward = raw_reward.replace(orig_url, t_url).replace(orig_url.rstrip("/"), t_url)
         if dm_buttons:
             reward_text = render_message(raw_reward, username=recipient_username, strip_link=True) or "Here is your link!"
             send_fn = lambda: c.send_button_template_dm(

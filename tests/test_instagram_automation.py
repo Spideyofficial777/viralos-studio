@@ -850,7 +850,7 @@ def test_gramsetu_click_collection_unique_dedup_and_analytics_api(tmp_path):
     slug = camp["buttons"][0]["slug"]
 
     # Record 1 sent DM claim so CTR denominator = 1
-    store.try_claim_comment_delivery(camp["id"], acc["id"], "c_100", "fan_1", "fan_one")
+    store.try_claim_delivery(camp["id"], acc["id"], "c_100", "fan_1", "fan_one")
     store.update_delivery_claim(camp["id"], "c_100", status="reward_sent")
 
     app = Flask(__name__)
@@ -875,10 +875,10 @@ def test_gramsetu_click_collection_unique_dedup_and_analytics_api(tmp_path):
     app.register_blueprint(create_instagram_blueprint(
         db=dummy_db,
         store=store,
-        funnel=MagicMock(),
         require_login=req_login,
         require_api_user=req_api,
         get_public_base_url=lambda uid: "https://viralos.example.com",
+        get_state_secret=lambda: "test-state-secret",
     ))
     client = app.test_client()
 
@@ -919,3 +919,30 @@ def test_gramsetu_click_collection_unique_dedup_and_analytics_api(tmp_path):
     assert "text/csv" in csv_resp.content_type
     assert b"Click Collection Funnel" in csv_resp.data
     assert b"https://example.com/offer" in csv_resp.data
+
+
+def test_edit_campaign_preserves_tracked_slug_and_clicks(tmp_path):
+    """Editing a campaign must preserve existing /r/<slug> URLs and collected clicks, and redirect updated target URLs."""
+    store = InstagramStore(tmp_path / "edit_clicks.db", encryption_key_hex=secrets.token_hex(32))
+    acc = store.upsert_account(1, "17841400888", "tok", meta_login="UNIFIED", username="spidey")
+    camp = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Original Funnel",
+        "buttons": [{"label": "Telegram", "url": "https://t.me/spideyofficial"}],
+    })
+    orig_slug = camp["buttons"][0]["slug"]
+
+    store.resolve_tracked_link(orig_slug, record_click=True, ip_hash="ip1", recipient_hash="rec_aaaaaaaaaaaa")
+    store.resolve_tracked_link(orig_slug, record_click=True, ip_hash="ip2", recipient_hash="rec_bbbbbbbbbbbb")
+
+    updated = store.update_campaign(camp["id"], 1, {
+        "name": "Updated Funnel",
+        "buttons": [{"label": "Join Now", "url": "https://t.me/spideyofficial_new"}],
+    })
+    assert updated["buttons"][0]["slug"] == orig_slug, "Slug must be preserved across edits!"
+
+    analytics = store.get_click_analytics(1, campaign_id=camp["id"])
+    assert analytics["summary"]["unique_clicks"] == 2
+    assert analytics["summary"]["total_clicks"] == 2
+    assert analytics["links"][0]["slug"] == orig_slug
+    assert analytics["links"][0]["target_url"] == "https://t.me/spideyofficial_new"

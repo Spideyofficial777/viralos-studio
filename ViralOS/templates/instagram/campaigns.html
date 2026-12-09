@@ -147,6 +147,47 @@
         <input id="campKeywordMode" type="hidden" value="specific" />
         <input id="campTargetMediaCaption" type="hidden" value="" />
 
+        <!-- Live Campaign Performance & Clicks Strip (visible when editing an existing campaign) -->
+        <section id="editClicksSummaryBar" class="hidden v-panel rounded-2xl border p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <h3 class="font-display text-sm font-semibold" style="color: var(--v-text);">Campaign click performance</h3>
+              <p class="text-xs" style="color: var(--v-text-muted);">Every viewer goes through your tracked link before reaching the target URL.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="openClicksModal(Number(document.getElementById('editCampaignId').value) || null)"
+                class="btn-soft border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+                View click log
+              </button>
+              <a id="editExportClicksCsv" href="/api/instagram/clicks/export.csv" class="btn-soft border text-xs"
+                style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+                Export CSV
+              </a>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+            <div class="p-3 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-[11px]" style="color: var(--v-text-muted);">DMs sent</p>
+              <p id="editKpiDms" class="font-display text-xl font-bold mt-0.5" style="color: var(--v-text);">0</p>
+            </div>
+            <div class="p-3 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-[11px]" style="color: var(--v-text-muted);">Unique clicks</p>
+              <p id="editKpiUniqueClicks" class="font-display text-xl font-bold text-blue-400 mt-0.5">0</p>
+            </div>
+            <div class="p-3 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-[11px]" style="color: var(--v-text-muted);">Total taps</p>
+              <p id="editKpiTotalClicks" class="font-display text-xl font-bold text-amber-400 mt-0.5">0</p>
+            </div>
+            <div class="p-3 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-[11px]" style="color: var(--v-text-muted);">Click-through rate</p>
+              <p id="editKpiCtr" class="font-display text-xl font-bold text-emerald-400 mt-0.5">0.0%</p>
+              <div class="mt-1.5 h-1.5 w-full rounded-full overflow-hidden" style="background: var(--v-border);">
+                <div id="editKpiCtrBar" class="h-full rounded-full bg-emerald-500 transition-all" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Quick-Start Templates (GramSetu-style 1-click presets) -->
         <section id="starterTemplatesBar" class="v-panel rounded-2xl border p-4 sm:p-5 space-y-3">
           <div>
@@ -460,6 +501,15 @@
             <button type="button" id="addLinkBtn" onclick="revealNextLinkRow()" class="text-xs font-medium text-blue-400 hover:text-blue-300">
               + Add another link button
             </button>
+
+            <!-- Exact Tracked Redirect Links & Per-Link Clicks (shown when editing) -->
+            <div id="editTrackedLinksBox" class="hidden pt-3 mt-3 border-t space-y-2.5" style="border-color: var(--v-border);">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-semibold" style="color: var(--v-text);">Tracked redirect links sent in DM</p>
+                <span class="text-[11px]" style="color: var(--v-text-muted);">Clicks are preserved when you edit</span>
+              </div>
+              <div id="editTrackedLinksList" class="space-y-2"></div>
+            </div>
           </div>
         </section>
 
@@ -823,6 +873,16 @@
     } else {
       setTriggerScope('specific_post');
       setKeywordMode('specific');
+    }
+
+    const editPerfEl = document.getElementById('editClicksSummaryBar');
+    const editLinksBox = document.getElementById('editTrackedLinksBox');
+    if (campaignId) {
+      if (editPerfEl) editPerfEl.classList.remove('hidden');
+      loadEditCampaignClicks(campaignId);
+    } else {
+      if (editPerfEl) editPerfEl.classList.add('hidden');
+      if (editLinksBox) editLinksBox.classList.add('hidden');
     }
 
     document.getElementById('viewList').classList.add('hidden');
@@ -1433,6 +1493,77 @@
   let activeClicksCampaignId = null;
   let activeClicksTab = 'links';
   let lastClickAnalyticsData = null;
+
+  async function loadEditCampaignClicks(campaignId) {
+    const perfBar = document.getElementById('editClicksSummaryBar');
+    const linksBox = document.getElementById('editTrackedLinksBox');
+    const linksList = document.getElementById('editTrackedLinksList');
+    const csvLink = document.getElementById('editExportClicksCsv');
+    if (csvLink) csvLink.href = `/api/instagram/clicks/export.csv?campaign_id=${campaignId}`;
+
+    const cached = allCampaigns.find(x => Number(x.id) === Number(campaignId));
+    if (cached && cached.stats) {
+      const st = cached.stats;
+      const ctr = Math.min(100, Number(st.ctr_percent || 0));
+      document.getElementById('editKpiDms').textContent = Number(st.dms_sent || 0).toLocaleString();
+      document.getElementById('editKpiUniqueClicks').textContent = Number(st.unique_clicks ?? st.clicks ?? 0).toLocaleString();
+      document.getElementById('editKpiTotalClicks').textContent = Number(st.total_clicks ?? st.clicks ?? 0).toLocaleString();
+      document.getElementById('editKpiCtr').textContent = ctr.toFixed(1) + '%';
+      const bar = document.getElementById('editKpiCtrBar');
+      if (bar) bar.style.width = ctr + '%';
+    }
+
+    try {
+      const r = await fetch(`/api/instagram/clicks?campaign_id=${campaignId}&limit=50`, {
+        headers: { 'X-API-Secret': USER_API_SECRET }
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      const s = d.summary || {};
+      const links = d.links || [];
+      const baseUrl = (d.public_base_url || window.location.origin).replace(/\/$/, '');
+      const ctr = Math.min(100, Math.max(0, Number(s.ctr_percent || 0)));
+
+      if (perfBar) {
+        document.getElementById('editKpiDms').textContent = Number(s.total_dms_sent || 0).toLocaleString();
+        document.getElementById('editKpiUniqueClicks').textContent = Number(s.unique_clicks || 0).toLocaleString();
+        document.getElementById('editKpiTotalClicks').textContent = Number(s.total_clicks || 0).toLocaleString();
+        document.getElementById('editKpiCtr').textContent = ctr.toFixed(1) + '%';
+        const bar = document.getElementById('editKpiCtrBar');
+        if (bar) bar.style.width = ctr + '%';
+      }
+
+      if (linksBox && linksList) {
+        if (!links.length) {
+          linksBox.classList.add('hidden');
+        } else {
+          linksBox.classList.remove('hidden');
+          linksList.innerHTML = links.map(l => {
+            const trackedUrl = baseUrl + '/r/' + l.slug;
+            return `<div class="p-3 rounded-xl border space-y-1.5" style="background: var(--v-inset); border-color: var(--v-border);">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-xs font-semibold" style="color: var(--v-text);">${escapeHtml(l.label)}</span>
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/25 tabular-nums">${l.unique_clicks} unique</span>
+                  <span class="text-[11px] tabular-nums" style="color: var(--v-text-muted);">${l.total_clicks} taps</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="copyTrackedUrl('${escapeHtml(trackedUrl)}', this)"
+                    class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:border-blue-500 transition"
+                    style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">Copy link</button>
+                  <a href="${escapeHtml(trackedUrl)}" target="_blank" rel="noopener"
+                    class="px-2.5 py-1 rounded-lg border text-[11px] font-medium hover:border-blue-500 transition"
+                    style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">Test</a>
+                </div>
+              </div>
+              <p class="font-mono text-[11px] select-all break-all text-blue-400">${escapeHtml(trackedUrl)}</p>
+              <p class="text-[11px] break-all" style="color: var(--v-text-muted);">Redirects to ${escapeHtml(l.target_url)}</p>
+            </div>`;
+          }).join('');
+        }
+      }
+    } catch (_) {}
+  }
 
   function openClicksModal(campaignId = null) {
     activeClicksCampaignId = campaignId || null;

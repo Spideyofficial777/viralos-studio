@@ -520,23 +520,50 @@ class InstagramStore:
             return self._campaign_row(row)
 
     def _sync_tracked_links(self, conn: sqlite3.Connection, user_id: int, campaign_id: int, buttons: List[Dict[str, Any]]) -> List[Dict[str, str]]:
-        conn.execute("DELETE FROM ig_tracked_links WHERE campaign_id=?", (campaign_id,))
+        """GramSetu-aligned tracked link sync: preserves existing slugs & click counts when editing a campaign."""
+        existing_rows = conn.execute(
+            "SELECT slug, button_index, clicks, created_at FROM ig_tracked_links WHERE campaign_id=? ORDER BY button_index ASC, created_at ASC",
+            (campaign_id,),
+        ).fetchall()
+        existing_by_slug = {r["slug"]: r for r in existing_rows}
         now = time.time()
         stored: List[Dict[str, str]] = []
-        for idx, b in enumerate(buttons[:3]):
+        kept_slugs: set = set()
+
+        clean_buttons = [b for b in (buttons or [])[:3] if (b.get("url") or "").strip()]
+        for idx, b in enumerate(clean_buttons):
             url = (b.get("url") or "").strip()
-            if not url:
-                continue
             label = ((b.get("label") or f"Link {idx + 1}").strip())[:20]
-            slug = (b.get("slug") or secrets.token_urlsafe(6)).strip()
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO ig_tracked_links (slug, user_id, campaign_id, button_index, label, target_url, clicks, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT clicks FROM ig_tracked_links WHERE slug=?), 0), ?)
-                """,
-                (slug, user_id, campaign_id, idx, label, url, slug, now),
-            )
+            req_slug = (b.get("slug") or "").strip()
+
+            prev = None
+            if req_slug and req_slug in existing_by_slug and req_slug not in kept_slugs:
+                prev = existing_by_slug[req_slug]
+            elif idx < len(existing_rows) and existing_rows[idx]["slug"] not in kept_slugs:
+                prev = existing_rows[idx]
+
+            if prev is not None:
+                slug = prev["slug"]
+                conn.execute(
+                    "UPDATE ig_tracked_links SET button_index=?, label=?, target_url=? WHERE slug=?",
+                    (idx, label, url, slug),
+                )
+            else:
+                slug = req_slug or secrets.token_urlsafe(6)
+                conn.execute(
+                    """
+                    INSERT INTO ig_tracked_links (slug, user_id, campaign_id, button_index, label, target_url, clicks, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                    """,
+                    (slug, user_id, campaign_id, idx, label, url, now),
+                )
+            kept_slugs.add(slug)
             stored.append({"label": label, "url": url, "slug": slug})
+
+        # Remove only tracked links for buttons that were explicitly deleted
+        for r in existing_rows:
+            if r["slug"] not in kept_slugs:
+                conn.execute("DELETE FROM ig_tracked_links WHERE slug=?", (r["slug"],))
         return stored
 
     def update_campaign(self, campaign_id: int, user_id: int, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
