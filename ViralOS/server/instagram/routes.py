@@ -209,6 +209,10 @@ def create_instagram_blueprint(
             return jsonify({"error": "Invalid X-Hub-Signature-256 signature."}), 403
 
         body = request.get_json(silent=True) or {}
+        # GramSetu guard: only process Instagram object webhooks
+        if body.get("object") != "instagram":
+            return jsonify({"received": True, "enqueued": 0}), 200
+
         enqueued = 0
         for entry in body.get("entry") or []:
             entry_ig_id = str(entry.get("id") or "")
@@ -218,18 +222,26 @@ def create_instagram_blueprint(
             if not matched_accounts:
                 continue
 
-            # 1. Comment changes
+            # 1. Comment changes (supports comment_id fallback + boosted ad original_media_id)
             for change in entry.get("changes") or []:
                 if change.get("field") != "comments":
                     continue
                 val = change.get("value") or {}
                 frm = val.get("from") or {}
                 media = val.get("media") or {}
+                comment_id = str(val.get("id") or val.get("comment_id") or "")
+                from_id = str(frm.get("id") or "")
+                media_id = str(media.get("id") or val.get("media_id") or "")
+                original_media_id = str(media.get("original_media_id") or "")
+                # Drop self-comments and malformed payloads at parse time (GramSetu)
+                if not comment_id or not from_id or from_id == entry_ig_id:
+                    continue
                 payload = {
-                    "comment_id": str(val.get("id") or ""),
-                    "media_id": str(media.get("id") or val.get("media_id") or ""),
+                    "comment_id": comment_id,
+                    "media_id": media_id,
+                    "original_media_id": original_media_id,
                     "text": val.get("text") or "",
-                    "from_id": str(frm.get("id") or ""),
+                    "from_id": from_id,
                     "from_username": frm.get("username") or "",
                     "source": "webhook",
                 }
@@ -242,15 +254,22 @@ def create_instagram_blueprint(
                     )
                     enqueued += 1
 
-            # 2. Messaging events (inbound DMs, Story replies, postback button taps, read receipts)
+            # 2. Messaging events (postbacks, inbound DMs/Story replies, and read receipts)
             for msg_ev in entry.get("messaging") or []:
                 sender_id = str((msg_ev.get("sender") or {}).get("id") or "")
+                if not sender_id or sender_id == entry_ig_id:
+                    continue
+
                 if msg_ev.get("postback"):
                     pb = msg_ev["postback"]
+                    pb_payload = pb.get("payload") or ""
+                    if not pb_payload:
+                        continue
                     payload = {
                         "sender_id": sender_id,
-                        "payload": pb.get("payload") or "",
+                        "payload": pb_payload,
                         "title": pb.get("title") or "",
+                        "mid": pb.get("mid") or "",
                     }
                     for acc in matched_accounts:
                         store.enqueue_job(
@@ -260,13 +279,34 @@ def create_instagram_blueprint(
                             account_id=acc["id"],
                         )
                         enqueued += 1
-                elif msg_ev.get("message") and not (msg_ev["message"].get("is_echo")):
+                elif msg_ev.get("read"):
+                    read_ev = msg_ev["read"]
+                    payload = {
+                        "sender_id": sender_id,
+                        "watermark": read_ev.get("watermark"),
+                        "mid": read_ev.get("mid") or "",
+                    }
+                    for acc in matched_accounts:
+                        store.enqueue_job(
+                            job_type="read_receipt_event",
+                            payload=payload,
+                            user_id=acc["user_id"],
+                            account_id=acc["id"],
+                        )
+                        enqueued += 1
+                elif msg_ev.get("message"):
                     msg = msg_ev["message"]
+                    # GramSetu filter: ignore echoes, deleted, and unsupported messages
+                    if msg.get("is_echo") or msg.get("is_deleted") or msg.get("is_unsupported"):
+                        continue
+                    msg_text = (msg.get("text") or "").strip()
+                    if not msg_text:
+                        continue
                     payload = {
                         "sender_id": sender_id,
                         "message_id": str(msg.get("mid") or ""),
-                        "text": msg.get("text") or "",
-                        "is_story_reply": bool(msg.get("reply_to", {}).get("story")),
+                        "text": msg_text,
+                        "is_story_reply": bool((msg.get("reply_to") or {}).get("story")),
                     }
                     for acc in matched_accounts:
                         store.enqueue_job(
@@ -365,11 +405,13 @@ def create_instagram_blueprint(
     def tracked_link_redirect(slug: str):
         ip_raw = request.headers.get("X-Forwarded-For", request.remote_addr or "")
         ip_hash = hashlib.sha256(ip_raw.encode("utf-8")).hexdigest()[:16] if ip_raw else ""
+        recipient_hash = (request.args.get("r") or "").strip()[:32]
         link = store.resolve_tracked_link(
             slug=slug,
             record_click=True,
             ip_hash=ip_hash,
             user_agent=request.headers.get("User-Agent", ""),
+            recipient_hash=recipient_hash,
         )
         if not link:
             abort(404)
