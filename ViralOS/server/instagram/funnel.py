@@ -576,20 +576,33 @@ class FunnelEngine:
                     try:
                         ms = self.get_mailsetu_client(account["user_id"])
                         if ms and ms.configured:
-                            subj = camp.get("lead_capture_email_subject") or f"Your link from @{account.get('username') or 'ViralOS'}"
+                            brand_label = f"@{account.get('username')}" if account.get("username") else "ViralOS Studio"
+                            tpl_type = (camp.get("lead_capture_email_template") or "welcome").strip().lower()
+                            subj = (camp.get("lead_capture_email_subject") or "").strip()
                             primary_url = self._primary_tracked_url(account["user_id"], camp, sender_id)
-                            body_text = render_message(
-                                camp.get("lead_capture_email_body") or camp.get("reward_dm_text") or "Thanks for connecting!",
-                                username=lead_username,
-                                tracked_url=primary_url,
-                            )
                             attach_url = (camp.get("lead_capture_email_attachment_url") or "").strip()
-                            if attach_url:
-                                body_text = f"{body_text}\n\nResource: {attach_url}"
-                            res = ms.send(
+                            material_url = attach_url or primary_url
+                            cta_label = (camp.get("lead_capture_email_cta_label") or "Collect Material").strip()
+                            body_text = render_message(
+                                camp.get("lead_capture_email_body") or camp.get("reward_dm_text") or "",
+                                username=lead_username,
+                                tracked_url=material_url,
+                            )
+                            from ViralOS.server.services.mailsetu import render_template_email
+                            final_subj, text_body, html_body = render_template_email(
+                                template_type=tpl_type,
+                                recipient_name=lead_username or "there",
+                                brand_name=brand_label,
                                 subject=subj,
-                                text_body=body_text,
-                                html_body=f"<p>{body_text.replace(chr(10), '<br>')}</p>",
+                                message=body_text,
+                                material_url=material_url,
+                                material_label=camp.get("name") or "Your Resource",
+                                cta_label=cta_label,
+                            )
+                            res = ms.send(
+                                subject=final_subj,
+                                text_body=text_body,
+                                html_body=html_body,
                                 recipients=[email],
                             )
                             welcome_sent = bool(res and not (isinstance(res, dict) and res.get("error")))

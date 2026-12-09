@@ -99,9 +99,11 @@ class InstagramStore:
                     lead_capture_prompt TEXT DEFAULT 'Reply with your best email address to unlock your link!',
                     lead_capture_invalid_msg TEXT DEFAULT 'That doesn''t look valid — please reply with a valid email or phone number.',
                     lead_capture_send_welcome_email INTEGER NOT NULL DEFAULT 0,
+                    lead_capture_email_template TEXT NOT NULL DEFAULT 'welcome',
                     lead_capture_email_subject TEXT DEFAULT '',
                     lead_capture_email_body TEXT DEFAULT '',
                     lead_capture_email_attachment_url TEXT DEFAULT '',
+                    lead_capture_email_cta_label TEXT DEFAULT 'Collect Material',
                     reward_dm_text TEXT NOT NULL DEFAULT 'Here is your link!',
                     buttons_json TEXT NOT NULL DEFAULT '[]',
                     followup_dm_enabled INTEGER NOT NULL DEFAULT 0,
@@ -235,6 +237,8 @@ class InstagramStore:
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_enabled", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_hours", "INTEGER NOT NULL DEFAULT 4")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_text", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_campaigns", "lead_capture_email_template", "TEXT NOT NULL DEFAULT 'welcome'")
+            self._ensure_column(c, "ig_campaigns", "lead_capture_email_cta_label", "TEXT DEFAULT 'Collect Material'")
             self._ensure_column(c, "ig_link_clicks", "recipient_hash", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_link_clicks", "referrer", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_delivery_claims", "recipient_username", "TEXT DEFAULT ''")
@@ -461,12 +465,12 @@ class InstagramStore:
                     opening_dm_enabled, opening_dm_text, opening_dm_button_label, opening_dm_fallback_minutes,
                     follow_gate_enabled, follow_gate_text, follow_gate_visit_profile, follow_gate_visit_label, follow_gate_button_label,
                     lead_capture_enabled, lead_capture_type, lead_capture_prompt, lead_capture_invalid_msg,
-                    lead_capture_send_welcome_email, lead_capture_email_subject, lead_capture_email_body, lead_capture_email_attachment_url,
+                    lead_capture_send_welcome_email, lead_capture_email_template, lead_capture_email_subject, lead_capture_email_body, lead_capture_email_attachment_url, lead_capture_email_cta_label,
                     reward_dm_text, buttons_json,
                     followup_dm_enabled, followup_dm_delay_minutes, followup_dm_text,
                     non_clicker_reminder_enabled, non_clicker_reminder_hours, non_clicker_reminder_text,
                     scheduled_start_at, scheduled_end_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?, ?, ?)
                 """,
                 (
                     user_id,
@@ -496,9 +500,11 @@ class InstagramStore:
                     (data.get("lead_capture_prompt") or "Reply with your best email address to unlock your link!").strip(),
                     (data.get("lead_capture_invalid_msg") or "Please reply with a valid email or phone number.").strip(),
                     1 if data.get("lead_capture_send_welcome_email") else 0,
+                    ((data.get("lead_capture_email_template") or "welcome").strip().lower() if (data.get("lead_capture_email_template") or "").strip().lower() in ("welcome", "link_mail") else "welcome"),
                     (data.get("lead_capture_email_subject") or "").strip(),
                     (data.get("lead_capture_email_body") or "").strip(),
                     (data.get("lead_capture_email_attachment_url") or "").strip(),
+                    (data.get("lead_capture_email_cta_label") or "Collect Material").strip(),
                     (data.get("reward_dm_text") or "Here is your link!").strip(),
                     "[]",
                     1 if data.get("followup_dm_enabled") else 0,
@@ -585,7 +591,7 @@ class InstagramStore:
                 "keyword_mode", "match_mode", "opening_dm_text", "opening_dm_button_label",
                 "opening_dm_fallback_minutes", "follow_gate_text", "follow_gate_visit_label", "follow_gate_button_label",
                 "lead_capture_type", "lead_capture_prompt", "lead_capture_invalid_msg",
-                "lead_capture_email_subject", "lead_capture_email_body", "lead_capture_email_attachment_url",
+                "lead_capture_email_template", "lead_capture_email_subject", "lead_capture_email_body", "lead_capture_email_attachment_url", "lead_capture_email_cta_label",
                 "reward_dm_text", "followup_dm_delay_minutes", "followup_dm_text",
                 "non_clicker_reminder_hours", "non_clicker_reminder_text",
                 "scheduled_start_at", "scheduled_end_at",
@@ -1350,6 +1356,11 @@ class InstagramStore:
             "lead_capture_fields": src.get("lead_capture_fields") or "email",
             "lead_capture_prompt": src.get("lead_capture_prompt") or "",
             "lead_capture_send_welcome_email": bool(src.get("lead_capture_send_welcome_email")),
+            "lead_capture_email_template": src.get("lead_capture_email_template") or "welcome",
+            "lead_capture_email_subject": src.get("lead_capture_email_subject") or "",
+            "lead_capture_email_body": src.get("lead_capture_email_body") or "",
+            "lead_capture_email_attachment_url": src.get("lead_capture_email_attachment_url") or "",
+            "lead_capture_email_cta_label": src.get("lead_capture_email_cta_label") or "Collect Material",
             "reward_dm_text": src.get("reward_dm_text") or "",
             "buttons": clone_buttons,
             "followup_dm_enabled": bool(src.get("followup_dm_enabled")),

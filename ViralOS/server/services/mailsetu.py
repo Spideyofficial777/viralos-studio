@@ -1,8 +1,7 @@
-"""MailSetu REST API v1 client: clean full-width HTML email templates + per-admin live config."""
+"""MailSetu REST API v1 client: full-page non-card HTML email templates + per-admin live config."""
 import html as html_lib
 import logging
-import os
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import requests
 from config import cfg
@@ -19,52 +18,263 @@ def _normalize_base_url(raw: str) -> str:
     return url or "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run"
 
 
+def _safe_http_url(raw: str) -> str:
+    url = (raw or "").strip()
+    if url.startswith(("https://", "http://")):
+        return url
+    return ""
+
+
 def _render_email(
     badge: str,
     title: str,
     subtitle: str,
     body_html: str,
-    accent: str = "#7c3aed",
+    accent: str = "#3b82f6",
     cta_label: str = "",
     cta_url: str = "",
+    brand_name: str = "ViralOS Studio",
+    footer_note: str = "",
 ) -> str:
-    """Full-width, responsive, non-card HTML email template optimized for Gmail mobile & desktop."""
+    """Full-page, edge-to-edge, zero-card HTML email layout optimized for Gmail mobile & desktop."""
+    safe_brand = html_lib.escape(brand_name or "ViralOS Studio")
+    safe_badge = html_lib.escape(badge or "Update")
+    safe_title = html_lib.escape(title or "")
+    safe_cta_url = html_lib.escape(_safe_http_url(cta_url), quote=True)
+    initials = "".join(ch for ch in (brand_name or "VO").upper() if ch.isalnum())[:2] or "VO"
+
     cta_block = ""
-    if cta_label and cta_url:
+    if cta_label and safe_cta_url:
         cta_block = (
-            f"<div style='margin:28px 0 8px 0'>"
-            f"<a href='{cta_url}' style='display:inline-block;background:{accent};color:#ffffff;"
-            f"text-decoration:none;font-weight:700;font-size:15px;padding:14px 28px;border-radius:10px'>"
-            f"{html_lib.escape(cta_label)}</a></div>"
+            "<tr><td style='padding:8px 32px 28px 32px'>"
+            f"<a href='{safe_cta_url}' target='_blank' rel='noopener' "
+            f"style='display:inline-block;background:{accent};color:#ffffff;"
+            "text-decoration:none;font-weight:700;font-size:15px;letter-spacing:0.2px;"
+            "padding:14px 30px;border-radius:6px'>"
+            f"{html_lib.escape(cta_label)}</a>"
+            "</td></tr>"
         )
+
+    footer_extra = (
+        f"<div style='margin-top:6px;color:#64748b'>{html_lib.escape(footer_note)}</div>"
+        if footer_note
+        else ""
+    )
+
     return (
-        "<!doctype html><html><head><meta charset='utf-8'>"
-        "<meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-        "<body style='margin:0;padding:0;background:#0b1120;color:#f1f5f9;"
-        "font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif'>"
-        f"<div style='width:100%;background:#0b1120;border-top:4px solid {accent}'>"
+        "<!doctype html>"
+        "<html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<meta name='color-scheme' content='dark light'>"
+        "</head>"
+        "<body style='margin:0;padding:0;width:100%;background:#0d1117;color:#e6edf3;"
+        "font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;"
+        "-webkit-font-smoothing:antialiased'>"
+        # Full-page edge-to-edge wrapper (strictly NO floating card/box)
+        f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+        f"style='width:100%;min-width:100%;border-collapse:collapse;background:#0d1117;border-top:4px solid {accent}'>"
+        # Top Full-Width Header Bar
+        "<tr><td style='padding:22px 32px;border-bottom:1px solid #1f2937;background:#111622'>"
         "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse'>"
-        # Full-width Header Strip
-        "<tr><td style='padding:24px 24px 18px 24px;border-bottom:1px solid #1e293b'>"
-        "<span style='display:inline-block;background:linear-gradient(135deg,#8b5cf6,#ec4899);color:#fff;"
-        "font-weight:800;font-size:13px;padding:6px 10px;border-radius:8px;margin-right:10px;vertical-align:middle'>VO</span>"
-        "<span style='font-size:18px;font-weight:800;color:#ffffff;vertical-align:middle'>ViralOS Studio</span>"
-        f"<span style='float:right;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;"
-        f"color:{accent};padding-top:6px'>{html_lib.escape(badge)}</span>"
+        "<tr>"
+        "<td align='left' valign='middle'>"
+        f"<span style='display:inline-block;background:{accent};color:#ffffff;font-weight:800;"
+        f"font-size:12px;letter-spacing:0.6px;padding:6px 9px;border-radius:6px;margin-right:10px;vertical-align:middle'>{initials}</span>"
+        f"<span style='font-size:17px;font-weight:800;color:#ffffff;letter-spacing:-0.2px;vertical-align:middle'>{safe_brand}</span>"
+        "</td>"
+        "<td align='right' valign='middle'>"
+        f"<span style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;color:{accent}'>{safe_badge}</span>"
+        "</td>"
+        "</tr></table>"
         "</td></tr>"
-        # Full-width Main Body
-        "<tr><td style='padding:32px 24px'>"
-        f"<h1 style='margin:0 0 10px 0;font-size:26px;line-height:1.25;font-weight:800;color:#ffffff'>{html_lib.escape(title)}</h1>"
-        f"<p style='margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#94a3b8'>{subtitle}</p>"
-        f"{body_html}"
+        # Full-Width Hero Title & Subtitle Band
+        "<tr><td style='padding:36px 32px 18px 32px'>"
+        f"<h1 style='margin:0 0 12px 0;font-size:28px;line-height:1.22;font-weight:800;letter-spacing:-0.4px;color:#ffffff'>{safe_title}</h1>"
+        f"<p style='margin:0;font-size:15px;line-height:1.65;color:#94a3b8'>{subtitle}</p>"
+        "</td></tr>"
+        # Full-Width Content Body
+        f"<tr><td style='padding:10px 32px 24px 32px;font-size:15px;line-height:1.7;color:#cbd5e1'>{body_html}</td></tr>"
+        # Optional Primary CTA Row
         f"{cta_block}"
+        # Full-Width Footer Strip
+        "<tr><td style='padding:22px 32px;border-top:1px solid #1f2937;background:#0a0e14;font-size:12px;color:#64748b;line-height:1.6'>"
+        f"Sent by <strong style='color:#94a3b8'>{safe_brand}</strong> via ViralOS Studio."
+        f"{footer_extra}"
+        "<div style='margin-top:4px'>If you did not expect this email, you can safely ignore it.</div>"
         "</td></tr>"
-        # Full-width Footer
-        "<tr><td style='padding:20px 24px;border-top:1px solid #1e293b;font-size:12px;color:#64748b;line-height:1.5'>"
-        "Sent automatically by <b style='color:#94a3b8'>ViralOS Studio Pro v3</b> · Shorts &amp; Reels Autopilot.<br>"
-        "If you did not request this email, you can safely ignore it."
-        "</td></tr>"
-        "</table></div></body></html>"
+        "</table></body></html>"
+    )
+
+
+def _paragraphs_html(raw_text: str) -> str:
+    blocks = [b.strip() for b in (raw_text or "").replace("\r\n", "\n").split("\n\n") if b.strip()]
+    if not blocks:
+        return ""
+    parts = []
+    for block in blocks:
+        safe = html_lib.escape(block).replace("\n", "<br>")
+        parts.append(f"<p style='margin:0 0 14px 0;font-size:15px;line-height:1.7;color:#cbd5e1'>{safe}</p>")
+    return "".join(parts)
+
+
+def render_welcome_email(
+    recipient_name: str = "there",
+    brand_name: str = "ViralOS Studio",
+    subject: str = "",
+    message: str = "",
+    material_url: str = "",
+    material_label: str = "",
+    cta_label: str = "Collect Material",
+) -> Tuple[str, str, str]:
+    """Template 1: Full-page non-card Welcome Email with optional material collection link."""
+    clean_name = (recipient_name or "").strip() or "there"
+    safe_name = html_lib.escape(clean_name)
+    safe_brand = html_lib.escape(brand_name or "ViralOS Studio")
+    clean_url = _safe_http_url(material_url)
+    clean_cta = (cta_label or "").strip() or "Collect Material"
+    clean_mat_label = (material_label or "").strip() or "Your Exclusive Resource"
+
+    final_subject = (subject or "").strip() or f"Welcome to {brand_name or 'ViralOS Studio'}!"
+    default_msg = (
+        f"Hi {clean_name},\n\n"
+        f"Thanks for joining {brand_name or 'ViralOS Studio'}. You're all set — we'll share our best updates, "
+        "resources, and direct links right here in your inbox."
+    )
+    msg_text = (message or "").strip() or default_msg
+
+    body_parts = [_paragraphs_html(msg_text)]
+    if clean_url:
+        safe_url = html_lib.escape(clean_url, quote=True)
+        body_parts.append(
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;margin:20px 0 6px 0;"
+            "border-top:1px solid #1f2937;border-bottom:1px solid #1f2937'>"
+            "<tr><td style='padding:16px 0'>"
+            "<div style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.3px;color:#38bdf8;margin-bottom:6px'>"
+            "Ready to Collect"
+            "</div>"
+            f"<div style='font-size:16px;font-weight:700;color:#ffffff;margin-bottom:6px'>{html_lib.escape(clean_mat_label)}</div>"
+            f"<div style='font-size:13px;color:#94a3b8;word-break:break-all'>"
+            f"Direct link: <a href='{safe_url}' target='_blank' rel='noopener' style='color:#60a5fa;text-decoration:underline'>{safe_url}</a>"
+            "</div>"
+            "</td></tr></table>"
+        )
+
+    html_body = _render_email(
+        badge="Welcome",
+        title=f"Welcome, {clean_name}!" if clean_name.lower() != "there" else f"Welcome to {brand_name or 'ViralOS Studio'}!",
+        subtitle=f"Glad to have you with <strong style='color:#e2e8f0'>{safe_brand}</strong>.",
+        body_html="".join(body_parts),
+        accent="#3b82f6",
+        cta_label=f"{clean_cta} →" if clean_url else "",
+        cta_url=clean_url,
+        brand_name=brand_name or "ViralOS Studio",
+    )
+
+    text_lines = [msg_text]
+    if clean_url:
+        text_lines.append("")
+        text_lines.append(f"{clean_mat_label}: {clean_url}")
+    text_body = "\n".join(text_lines)
+    return final_subject, text_body, html_body
+
+
+def render_link_delivery_email(
+    recipient_name: str = "there",
+    brand_name: str = "ViralOS Studio",
+    subject: str = "",
+    message: str = "",
+    material_url: str = "",
+    material_label: str = "",
+    cta_label: str = "Collect Material",
+) -> Tuple[str, str, str]:
+    """Template 2: Full-page non-card Link & Material Delivery Mail for 1-click collection."""
+    clean_name = (recipient_name or "").strip() or "there"
+    safe_name = html_lib.escape(clean_name)
+    clean_url = _safe_http_url(material_url)
+    clean_cta = (cta_label or "").strip() or "Collect Material"
+    clean_mat_label = (material_label or "").strip() or "Requested Material & Link"
+
+    final_subject = (subject or "").strip() or f"Your material is ready — {clean_mat_label}"
+    default_msg = (
+        f"Hi {clean_name},\n\n"
+        "Here is the direct link you requested. Tap the button below to open and collect your material right away."
+    )
+    msg_text = (message or "").strip() or default_msg
+
+    body_parts = [_paragraphs_html(msg_text)]
+    if clean_url:
+        safe_url = html_lib.escape(clean_url, quote=True)
+        body_parts.append(
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;margin:20px 0 8px 0;"
+            "border-top:1px solid #1f2937;border-bottom:1px solid #1f2937'>"
+            "<tr>"
+            "<td style='padding:14px 12px 14px 0;color:#94a3b8;font-size:13px;width:130px;border-bottom:1px solid #182230'>Material</td>"
+            f"<td style='padding:14px 0;color:#ffffff;font-size:14px;font-weight:700;border-bottom:1px solid #182230'>{html_lib.escape(clean_mat_label)}</td>"
+            "</tr>"
+            "<tr>"
+            "<td style='padding:14px 12px 14px 0;color:#94a3b8;font-size:13px'>Access Link</td>"
+            f"<td style='padding:14px 0;font-size:13px;word-break:break-all'>"
+            f"<a href='{safe_url}' target='_blank' rel='noopener' style='color:#34d399;text-decoration:underline;font-weight:600'>{safe_url}</a>"
+            "</td>"
+            "</tr>"
+            "</table>"
+            "<p style='margin:14px 0 0 0;font-size:13px;color:#94a3b8'>"
+            "Button not working? Copy and paste the access link above directly into your browser."
+            "</p>"
+        )
+
+    html_body = _render_email(
+        badge="Material Delivery",
+        title="Your Material Is Ready",
+        subtitle=f"Hi <strong style='color:#e2e8f0'>{safe_name}</strong>, use the link below to collect your resource instantly.",
+        body_html="".join(body_parts),
+        accent="#10b981",
+        cta_label=f"{clean_cta} →" if clean_url else "",
+        cta_url=clean_url,
+        brand_name=brand_name or "ViralOS Studio",
+    )
+
+    text_lines = [msg_text]
+    if clean_url:
+        text_lines.append("")
+        text_lines.append(f"{clean_mat_label}")
+        text_lines.append(f"Collect here: {clean_url}")
+    text_body = "\n".join(text_lines)
+    return final_subject, text_body, html_body
+
+
+def render_template_email(
+    template_type: str,
+    recipient_name: str = "there",
+    brand_name: str = "ViralOS Studio",
+    subject: str = "",
+    message: str = "",
+    material_url: str = "",
+    material_label: str = "",
+    cta_label: str = "Collect Material",
+) -> Tuple[str, str, str]:
+    """Dispatch between the 2 full-page templates: 'welcome' and 'link_mail'."""
+    t = (template_type or "welcome").strip().lower()
+    if t in ("link_mail", "link", "material", "resource"):
+        return render_link_delivery_email(
+            recipient_name=recipient_name,
+            brand_name=brand_name,
+            subject=subject,
+            message=message,
+            material_url=material_url,
+            material_label=material_label,
+            cta_label=cta_label,
+        )
+    return render_welcome_email(
+        recipient_name=recipient_name,
+        brand_name=brand_name,
+        subject=subject,
+        message=message,
+        material_url=material_url,
+        material_label=material_label,
+        cta_label=cta_label,
     )
 
 
@@ -122,22 +332,54 @@ class MailSetuClient:
             log.warning("MailSetu connection error: %s", exc)
             return {"error": f"MailSetu connection error: {exc}"}
 
+    def send_template_email(
+        self,
+        template_type: str,
+        recipients: List[str],
+        recipient_name: str = "there",
+        brand_name: str = "ViralOS Studio",
+        subject: str = "",
+        message: str = "",
+        material_url: str = "",
+        material_label: str = "",
+        cta_label: str = "Collect Material",
+    ) -> Optional[Dict]:
+        """Render and send either 'welcome' or 'link_mail' full-page template."""
+        final_subject, text_body, html_body = render_template_email(
+            template_type=template_type,
+            recipient_name=recipient_name,
+            brand_name=brand_name,
+            subject=subject,
+            message=message,
+            material_url=material_url,
+            material_label=material_label,
+            cta_label=cta_label,
+        )
+        return self.send(
+            subject=final_subject,
+            text_body=text_body,
+            html_body=html_body,
+            recipients=recipients,
+        )
+
     def send_email_verification(self, email: str, name: str, code: str):
         safe_name = html_lib.escape(name)
         body = (
-            "<div style='width:100%;padding:22px 0;border-top:1px solid #1e293b;border-bottom:1px solid #1e293b;margin:16px 0'>"
-            "<div style='font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:8px'>Your 6-Digit Verification Code</div>"
-            f"<div style='font-family:SFMono-Regular,Consolas,Menlo,monospace;font-size:40px;font-weight:800;letter-spacing:10px;color:#34d399'>{code}</div>"
-            "</div>"
-            "<p style='font-size:14px;color:#cbd5e1;margin:16px 0 0 0'>This code expires in <b>15 minutes</b>. Enter it on the ViralOS Studio verification page to unlock your creator workspace.</p>"
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;border-top:1px solid #1f2937;border-bottom:1px solid #1f2937;margin:12px 0 18px 0'>"
+            "<tr><td style='padding:22px 0'>"
+            "<div style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:8px'>Your 6-Digit Verification Code</div>"
+            f"<div style='font-family:SFMono-Regular,Consolas,Menlo,monospace;font-size:40px;font-weight:800;letter-spacing:10px;color:#34d399'>{html_lib.escape(code)}</div>"
+            "</td></tr></table>"
+            "<p style='font-size:14px;color:#cbd5e1;margin:0'>This code expires in <b>15 minutes</b>. Enter it on the ViralOS Studio verification page to unlock your creator workspace.</p>"
         )
         return self.send(
             subject=f"{code} is your ViralOS Studio verification code",
             text_body=f"Hi {name},\n\nYour ViralOS Studio email verification code is: {code}\nThis code expires in 15 minutes.",
             html_body=_render_email(
-                badge="Email Verification",
+                badge="Welcome & Verify",
                 title=f"Welcome to ViralOS, {name}",
-                subtitle=f"Hi <b style='color:#e2e8f0'>{safe_name}</b>, use the 6-digit code below to verify your email address and activate your account.",
+                subtitle=f"Hi <strong style='color:#e2e8f0'>{safe_name}</strong>, use the 6-digit code below to verify your email address and activate your workspace.",
                 body_html=body,
                 accent="#10b981",
             ),
@@ -148,7 +390,7 @@ class MailSetuClient:
         safe_name = html_lib.escape(name or "Creator")
         safe_url = html_lib.escape(magic_url)
         body = (
-            f"<p style='font-size:14px;color:#cbd5e1;line-height:1.6;margin:0 0 14px 0'>Hi <b style='color:#ffffff'>{safe_name}</b>, click the button below to sign in to your ViralOS Studio account. If you open this link on a different device, we'll show you a 6-digit verification code to enter on your original browser.</p>"
+            f"<p style='font-size:15px;color:#cbd5e1;line-height:1.7;margin:0 0 14px 0'>Hi <strong style='color:#ffffff'>{safe_name}</strong>, click the button below to sign in to your ViralOS Studio account. If you open this link on a different device, we'll show you a 6-digit verification code to enter on your original browser.</p>"
             f"<p style='font-size:12px;color:#64748b;margin:16px 0 0 0;word-break:break-all'>This link expires in 10 minutes. Or copy and paste this URL:<br/>{safe_url}</p>"
         )
         return self.send(
@@ -160,7 +402,7 @@ class MailSetuClient:
                 subtitle="Click the button below to sign in — no password needed.",
                 body_html=body,
                 accent="#3b82f6",
-                cta_label="Sign in to ViralOS Studio",
+                cta_label="Sign in to ViralOS Studio →",
                 cta_url=magic_url,
             ),
             recipients=[recipient],
@@ -169,11 +411,13 @@ class MailSetuClient:
     def send_admin_otp(self, admin_email: str, admin_name: str, code: str):
         safe_name = html_lib.escape(admin_name)
         body = (
-            "<div style='width:100%;padding:22px 0;border-top:1px solid #3f1d2e;border-bottom:1px solid #3f1d2e;margin:16px 0'>"
-            "<div style='font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#fda4af;margin-bottom:8px'>One-Time Admin Security Code</div>"
-            f"<div style='font-family:SFMono-Regular,Consolas,Menlo,monospace;font-size:42px;font-weight:800;letter-spacing:10px;color:#fb7185'>{code}</div>"
-            "</div>"
-            "<p style='font-size:14px;color:#cbd5e1;margin:16px 0 0 0'>Valid for <b>5 minutes</b> only. Sent exclusively to your protected Default Admin Email.</p>"
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;border-top:1px solid #3f1d2e;border-bottom:1px solid #3f1d2e;margin:12px 0 18px 0'>"
+            "<tr><td style='padding:22px 0'>"
+            "<div style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:#fda4af;margin-bottom:8px'>One-Time Admin Security Code</div>"
+            f"<div style='font-family:SFMono-Regular,Consolas,Menlo,monospace;font-size:42px;font-weight:800;letter-spacing:10px;color:#fb7185'>{html_lib.escape(code)}</div>"
+            "</td></tr></table>"
+            "<p style='font-size:14px;color:#cbd5e1;margin:0'>Valid for <b>5 minutes</b> only. Sent exclusively to your protected Default Admin Email.</p>"
         )
         return self.send(
             subject=f"{code} — ViralOS Admin Panel Security OTP",
@@ -181,7 +425,7 @@ class MailSetuClient:
             html_body=_render_email(
                 badge="Admin 2FA Security",
                 title="Admin Panel Verification",
-                subtitle=f"Admin <b style='color:#e2e8f0'>{safe_name}</b> requested access to the ViralOS Platform Control Center.",
+                subtitle=f"Admin <strong style='color:#e2e8f0'>{safe_name}</strong> requested access to the ViralOS Platform Control Center.",
                 body_html=body,
                 accent="#f43f5e",
             ),
@@ -190,18 +434,18 @@ class MailSetuClient:
 
     def notify_upload_success(self, job_id: str, title: str, yt_url: str, ig_id: str, recipient: Optional[str] = None):
         safe_title = html_lib.escape(title)
-        yt_cell = f"<a href='{yt_url}' style='color:#a78bfa;font-weight:700'>{yt_url}</a>" if yt_url else "<span style='color:#64748b'>Skipped</span>"
-        ig_cell = ig_id if ig_id else "<span style='color:#64748b;font-weight:400'>Skipped</span>"
+        yt_cell = f"<a href='{html_lib.escape(yt_url, quote=True)}' style='color:#60a5fa;font-weight:700'>{html_lib.escape(yt_url)}</a>" if yt_url else "<span style='color:#64748b'>Skipped</span>"
+        ig_cell = html_lib.escape(ig_id) if ig_id else "<span style='color:#64748b;font-weight:400'>Skipped</span>"
         rows = (
-            "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse;font-size:14px'>"
-            f"<tr><td style='padding:10px 0;border-bottom:1px solid #1e293b;color:#94a3b8;width:140px'>Clip Title</td>"
-            f"<td style='padding:10px 0;border-bottom:1px solid #1e293b;color:#ffffff;font-weight:700'>{safe_title}</td></tr>"
-            f"<tr><td style='padding:10px 0;border-bottom:1px solid #1e293b;color:#94a3b8'>YouTube Shorts</td>"
-            f"<td style='padding:10px 0;border-bottom:1px solid #1e293b'>{yt_cell}</td></tr>"
-            f"<tr><td style='padding:10px 0;border-bottom:1px solid #1e293b;color:#94a3b8'>Instagram Reel</td>"
-            f"<td style='padding:10px 0;border-bottom:1px solid #1e293b;color:#e879f9;font-weight:700'>{ig_cell}</td></tr>"
-            f"<tr><td style='padding:10px 0;color:#94a3b8'>Job ID</td>"
-            f"<td style='padding:10px 0;font-family:monospace;color:#cbd5e1'>{job_id}</td></tr>"
+            "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse;font-size:14px;border-top:1px solid #1f2937'>"
+            f"<tr><td style='padding:12px 0;border-bottom:1px solid #1f2937;color:#94a3b8;width:140px'>Clip Title</td>"
+            f"<td style='padding:12px 0;border-bottom:1px solid #1f2937;color:#ffffff;font-weight:700'>{safe_title}</td></tr>"
+            f"<tr><td style='padding:12px 0;border-bottom:1px solid #1f2937;color:#94a3b8'>YouTube Shorts</td>"
+            f"<td style='padding:12px 0;border-bottom:1px solid #1f2937'>{yt_cell}</td></tr>"
+            f"<tr><td style='padding:12px 0;border-bottom:1px solid #1f2937;color:#94a3b8'>Instagram Reel</td>"
+            f"<td style='padding:12px 0;border-bottom:1px solid #1f2937;color:#e879f9;font-weight:700'>{ig_cell}</td></tr>"
+            f"<tr><td style='padding:12px 0;color:#94a3b8'>Job ID</td>"
+            f"<td style='padding:12px 0;font-family:monospace;color:#cbd5e1'>{html_lib.escape(job_id)}</td></tr>"
             "</table>"
         )
         return self.send(
@@ -221,11 +465,13 @@ class MailSetuClient:
 
     def notify_upload_failure(self, job_id: str, title: str, error: str, retry_count: int, max_retries: int, recipient: Optional[str] = None):
         body = (
-            "<div style='width:100%;padding:16px 0;border-top:1px solid #3f1d2e;border-bottom:1px solid #3f1d2e;font-size:14px'>"
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;border-top:1px solid #3f1d2e;border-bottom:1px solid #3f1d2e;font-size:14px'>"
+            f"<tr><td style='padding:16px 0'>"
             f"<p style='margin:0 0 8px 0'><b style='color:#94a3b8'>Clip:</b> <span style='color:#ffffff'>{html_lib.escape(title)}</span></p>"
             f"<p style='margin:0 0 8px 0'><b style='color:#94a3b8'>Attempts:</b> {retry_count} / {max_retries}</p>"
             f"<p style='margin:0'><b style='color:#fda4af'>Error:</b> <code style='color:#fecdd3'>{html_lib.escape(error)}</code></p>"
-            "</div>"
+            "</td></tr></table>"
         )
         return self.send(
             subject=f"[Upload Failed] {title}",
@@ -244,17 +490,17 @@ class MailSetuClient:
         row_parts = []
         for j in recent_jobs[:10]:
             yt_u = j.get("youtube_url") or ""
-            link_cell = f"<a href='{yt_u}' style='color:#a78bfa'>Watch ↗</a>" if yt_u else "-"
+            link_cell = f"<a href='{html_lib.escape(yt_u, quote=True)}' style='color:#60a5fa'>Watch ↗</a>" if yt_u else "-"
             row_parts.append(
-                f"<tr><td style='padding:10px 8px 10px 0;border-bottom:1px solid #1e293b;color:#f1f5f9;font-weight:600'>{html_lib.escape(j['title'])}</td>"
-                f"<td style='padding:10px 8px;border-bottom:1px solid #1e293b;color:#34d399;text-transform:uppercase;font-size:11px;font-weight:700'>{j['status']}</td>"
-                f"<td style='padding:10px 0 10px 8px;border-bottom:1px solid #1e293b'>{link_cell}</td></tr>"
+                f"<tr><td style='padding:10px 8px 10px 0;border-bottom:1px solid #1f2937;color:#f1f5f9;font-weight:600'>{html_lib.escape(j['title'])}</td>"
+                f"<td style='padding:10px 8px;border-bottom:1px solid #1f2937;color:#34d399;text-transform:uppercase;font-size:11px;font-weight:700'>{html_lib.escape(j['status'])}</td>"
+                f"<td style='padding:10px 0 10px 8px;border-bottom:1px solid #1f2937'>{link_cell}</td></tr>"
             )
         rows_html = "".join(row_parts) or "<tr><td colspan='3' style='padding:16px 0;color:#64748b'>No clips recorded yet today.</td></tr>"
         body = (
-            "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse;margin-bottom:22px;border-top:1px solid #1e293b;border-bottom:1px solid #1e293b'>"
+            "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%;border-collapse:collapse;margin-bottom:22px;border-top:1px solid #1f2937;border-bottom:1px solid #1f2937'>"
             "<tr>"
-            f"<td style='padding:16px 8px 16px 0'><div style='font-size:11px;color:#94a3b8;text-transform:uppercase'>Today</div><div style='font-size:24px;font-weight:800;color:#a78bfa'>{stats['today_done']} / {stats['daily_goal']}</div></td>"
+            f"<td style='padding:16px 8px 16px 0'><div style='font-size:11px;color:#94a3b8;text-transform:uppercase'>Today</div><div style='font-size:24px;font-weight:800;color:#60a5fa'>{stats['today_done']} / {stats['daily_goal']}</div></td>"
             f"<td style='padding:16px 8px'><div style='font-size:11px;color:#94a3b8;text-transform:uppercase'>Total Live</div><div style='font-size:24px;font-weight:800;color:#34d399'>{stats['done']}</div></td>"
             f"<td style='padding:16px 0 16px 8px'><div style='font-size:11px;color:#94a3b8;text-transform:uppercase'>Success Rate</div><div style='font-size:24px;font-weight:800;color:#38bdf8'>{stats['success_rate']}%</div></td>"
             "</tr></table>"
@@ -272,7 +518,7 @@ class MailSetuClient:
                 title="Your Daily Publishing Summary",
                 subtitle="Here is how your Shorts &amp; Reels autopilot performed today.",
                 body_html=body,
-                accent="#8b5cf6",
+                accent="#3b82f6",
             ),
             recipients=[recipient] if recipient else None,
         )
@@ -281,10 +527,12 @@ class MailSetuClient:
         safe_name = html_lib.escape(name)
         safe_title = html_lib.escape(title)
         body = (
-            "<div style='width:100%;padding:18px 0;border-top:1px solid #334155;border-bottom:1px solid #334155;margin:16px 0'>"
-            "<div style='font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#fbbf24;margin-bottom:6px'>Clip Ready For Your Approval</div>"
+            "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
+            "style='width:100%;border-collapse:collapse;border-top:1px solid #334155;border-bottom:1px solid #334155;margin:12px 0 18px 0'>"
+            "<tr><td style='padding:18px 0'>"
+            "<div style='font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:#fbbf24;margin-bottom:6px'>Clip Ready For Your Approval</div>"
             f"<div style='font-size:18px;font-weight:800;color:#ffffff'>{safe_title}</div>"
-            "</div>"
+            "</td></tr></table>"
             "<p style='font-size:14px;color:#cbd5e1;margin:0'>Log in to ViralOS Studio, choose whether to post on <b>YouTube Shorts</b>, <b>Instagram Reels</b>, or both, and tap <b>Approve &amp; Post</b>.</p>"
         )
         return self.send(
@@ -293,7 +541,7 @@ class MailSetuClient:
             html_body=_render_email(
                 badge="Approval Needed",
                 title="Clip Ready — Please Approve",
-                subtitle=f"Hi <b style='color:#e2e8f0'>{safe_name}</b>, your clip is ready in the queue and waiting for your permission before posting.",
+                subtitle=f"Hi <strong style='color:#e2e8f0'>{safe_name}</strong>, your clip is ready in the queue and waiting for your permission before posting.",
                 body_html=body,
                 accent="#f59e0b",
                 cta_label="Review & Approve Clip →",

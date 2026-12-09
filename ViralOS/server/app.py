@@ -1039,11 +1039,13 @@ def admin_save_mailsetu():
 def admin_test_mailsetu():
     ms = get_global_mailsetu()
     target = ms.default_to or g.user["email"]
-    res = ms.send(
-        subject="MailSetu Admin Test — ViralOS Studio",
-        text_body=f"Hi {g.user['name']}, your global ViralOS Studio MailSetu configuration is working!",
-        html_body=f"<p>Hi <b>{g.user['name']}</b>, your global <b>ViralOS Studio</b> MailSetu configuration is working!</p>",
+    res = ms.send_template_email(
+        template_type="welcome",
         recipients=[target],
+        recipient_name=g.user["name"],
+        brand_name="ViralOS Studio",
+        subject="MailSetu Admin Test — ViralOS Studio",
+        message=f"Hi {g.user['name']}, your global ViralOS Studio MailSetu configuration is working and ready to deliver full-page Welcome and Link emails.",
     )
     if res is None:
         return jsonify({"error": "Enter MailSetu API Key and Sender Email (From) first."}), 400
@@ -1052,6 +1054,112 @@ def admin_test_mailsetu():
         return jsonify({"error": res["error"]}), 502
     db.log_event("admin.mailsetu_test", f"Admin test email sent to {target}", user_id=g.user["id"])
     return jsonify({"status": "sent", "mailsetu_response": res})
+
+
+@app.route("/admin/api/email/preview", methods=["POST"])
+@require_admin_otp
+def admin_preview_email_template():
+    from ViralOS.server.services.mailsetu import render_template_email
+    d = request.get_json(silent=True) or {}
+    tpl = (d.get("template_type") or "welcome").strip().lower()
+    subject, text_body, html_body = render_template_email(
+        template_type=tpl,
+        recipient_name=(d.get("recipient_name") or "Creator").strip(),
+        brand_name=(d.get("brand_name") or "ViralOS Studio").strip(),
+        subject=(d.get("subject") or "").strip(),
+        message=(d.get("message") or "").strip(),
+        material_url=(d.get("material_url") or "").strip(),
+        material_label=(d.get("material_label") or "").strip(),
+        cta_label=(d.get("cta_label") or "Collect Material").strip(),
+    )
+    return jsonify({"ok": True, "template_type": tpl, "subject": subject, "text": text_body, "html": html_body})
+
+
+@app.route("/admin/api/email/send", methods=["POST"])
+@require_admin_otp
+def admin_send_template_email():
+    d = request.get_json(silent=True) or {}
+    tpl = (d.get("template_type") or "welcome").strip().lower()
+    if tpl not in ("welcome", "link_mail"):
+        return jsonify({"error": "Template must be 'welcome' or 'link_mail'."}), 400
+
+    material_url = (d.get("material_url") or "").strip()
+    if material_url and not material_url.startswith(("http://", "https://")):
+        return jsonify({"error": "Material link must start with https:// or http://"}), 400
+    if tpl == "link_mail" and not material_url:
+        return jsonify({"error": "Add a Material / Resource link URL for the Link Mail template."}), 400
+
+    audience = (d.get("audience") or "custom").strip().lower()
+    raw_to = (d.get("recipients") or "").strip()
+    targets = []
+    seen = set()
+
+    if audience == "all_users":
+        for u in db.list_all_users():
+            em = (u.get("email") or "").strip().lower()
+            if em and "@" in em and em not in seen and u.get("is_active", 1):
+                seen.add(em)
+                targets.append((em, u.get("name") or "Creator"))
+    elif audience == "all_leads":
+        for l in ig_store.list_leads(user_id=g.user["id"], limit=5000):
+            em = (l.get("email") or "").strip().lower()
+            if em and "@" in em and em not in seen:
+                seen.add(em)
+                targets.append((em, l.get("recipient_username") or "there"))
+    else:
+        default_name = (d.get("recipient_name") or "").strip() or "there"
+        for part in raw_to.replace(";", ",").replace("\n", ",").split(","):
+            em = part.strip().lower()
+            if em and "@" in em and em not in seen:
+                seen.add(em)
+                targets.append((em, default_name))
+
+    if not targets:
+        return jsonify({"error": "No valid recipient email addresses found."}), 400
+
+    ms = get_global_mailsetu()
+    if not ms.configured:
+        return jsonify({"error": "Configure MailSetu API Key and Sender Email (From) first."}), 400
+
+    brand_name = (d.get("brand_name") or "ViralOS Studio").strip()
+    subject = (d.get("subject") or "").strip()
+    message = (d.get("message") or "").strip()
+    material_label = (d.get("material_label") or "").strip()
+    cta_label = (d.get("cta_label") or "Collect Material").strip()
+
+    sent_count = 0
+    errors = []
+    for em, rname in targets:
+        res = ms.send_template_email(
+            template_type=tpl,
+            recipients=[em],
+            recipient_name=rname,
+            brand_name=brand_name,
+            subject=subject,
+            message=message,
+            material_url=material_url,
+            material_label=material_label,
+            cta_label=cta_label,
+        )
+        if res is None:
+            errors.append(f"{em}: MailSetu not configured")
+        elif isinstance(res, dict) and res.get("error"):
+            errors.append(f"{em}: {res['error']}")
+        else:
+            sent_count += 1
+
+    db.log_event(
+        "admin.email_sent",
+        f"Sent '{tpl}' email to {sent_count}/{len(targets)} recipient(s) (link={'yes' if material_url else 'no'})",
+        user_id=g.user["id"],
+    )
+    return jsonify({
+        "ok": sent_count > 0,
+        "template_type": tpl,
+        "sent_count": sent_count,
+        "failed_count": len(errors),
+        "errors": errors[:10],
+    })
 
 
 @app.route("/admin/api/users/<int:target_id>/block", methods=["POST"])

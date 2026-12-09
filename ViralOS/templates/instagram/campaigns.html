@@ -451,14 +451,47 @@
                 </select>
               </div>
               <label class="flex items-center gap-2.5 text-xs pt-4 cursor-pointer" style="color: var(--v-text-muted);">
-                <input id="campLeadWelcome" type="checkbox" class="accent-emerald-500 w-4 h-4 rounded" />
-                <span>Send MailSetu welcome email</span>
+                <input id="campLeadWelcome" type="checkbox" onchange="toggleSection('leadEmailFields', this.checked)" class="accent-emerald-500 w-4 h-4 rounded" />
+                <span>Send full-page MailSetu email</span>
               </label>
             </div>
             <div>
               <label for="campLeadPrompt" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Lead prompt message</label>
               <input id="campLeadPrompt" oninput="updatePreview()" value="Reply with your email to unlock the link!"
                 class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+            </div>
+            <div id="leadEmailFields" class="hidden space-y-3 pt-2 border-t" style="border-color: var(--v-border);">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="campLeadEmailTemplate" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Email template (Full-page)</label>
+                  <select id="campLeadEmailTemplate" class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white">
+                    <option value="welcome">1. Welcome Email</option>
+                    <option value="link_mail">2. Link &amp; Material Mail</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="campLeadEmailCta" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Collect button label</label>
+                  <input id="campLeadEmailCta" value="Collect Material" placeholder="Collect Material"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="campLeadEmailSubject" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Email subject</label>
+                  <input id="campLeadEmailSubject" placeholder="Your material is ready!"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+                </div>
+                <div>
+                  <label for="campLeadEmailUrl" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Material / Resource link (URL)</label>
+                  <input id="campLeadEmailUrl" type="url" placeholder="https://drive.google.com/... (optional, defaults to tracked link)"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+                </div>
+              </div>
+              <div>
+                <label for="campLeadEmailBody" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Email message</label>
+                <textarea id="campLeadEmailBody" rows="2" placeholder="Hey {username}, tap the button below to collect your material!"
+                  class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500"></textarea>
+              </div>
             </div>
           </div>
         </section>
@@ -933,6 +966,12 @@
     document.getElementById('campLeadType').value = c.lead_capture_type || 'email';
     document.getElementById('campLeadWelcome').checked = Boolean(c.lead_capture_send_welcome_email);
     document.getElementById('campLeadPrompt').value = c.lead_capture_prompt || 'Reply with your email to unlock the link!';
+    document.getElementById('campLeadEmailTemplate').value = c.lead_capture_email_template || 'welcome';
+    document.getElementById('campLeadEmailSubject').value = c.lead_capture_email_subject || '';
+    document.getElementById('campLeadEmailUrl').value = c.lead_capture_email_attachment_url || '';
+    document.getElementById('campLeadEmailCta').value = c.lead_capture_email_cta_label || 'Collect Material';
+    document.getElementById('campLeadEmailBody').value = c.lead_capture_email_body || '';
+    toggleSection('leadEmailFields', Boolean(c.lead_capture_send_welcome_email));
     toggleSection('leadWrap', Boolean(c.lead_capture_enabled));
 
     document.getElementById('campRewardText').value = c.reward_dm_text || 'Here is your link!';
@@ -1293,6 +1332,11 @@
       lead_capture_type: document.getElementById('campLeadType')?.value || 'email',
       lead_capture_prompt: (document.getElementById('campLeadPrompt')?.value || '').trim(),
       lead_capture_send_welcome_email: Boolean(document.getElementById('campLeadWelcome')?.checked),
+      lead_capture_email_template: document.getElementById('campLeadEmailTemplate')?.value || 'welcome',
+      lead_capture_email_subject: (document.getElementById('campLeadEmailSubject')?.value || '').trim(),
+      lead_capture_email_attachment_url: (document.getElementById('campLeadEmailUrl')?.value || '').trim(),
+      lead_capture_email_cta_label: (document.getElementById('campLeadEmailCta')?.value || '').trim() || 'Collect Material',
+      lead_capture_email_body: (document.getElementById('campLeadEmailBody')?.value || '').trim(),
       reward_dm_text: rewardText,
       buttons,
       scheduled_start_at: document.getElementById('campStart')?.value || '',

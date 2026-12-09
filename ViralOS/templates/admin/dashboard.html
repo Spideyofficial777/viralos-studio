@@ -177,6 +177,101 @@
   </form>
 </section>
 
+<!-- ADMIN EMAIL & MATERIAL DELIVERY STUDIO (FULL-PAGE NON-CARD TEMPLATES) -->
+<section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-blue-500/30 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">Full-Page Email Studio</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">Send Welcome &amp; Material Link Emails</h3>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-0.5">Choose between the Welcome Email or Link Mail template, attach a material link, preview full-page (zero-card layout), and send.</p>
+    </div>
+    <div class="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-1 text-xs">
+      <button type="button" id="tplBtnWelcome" onclick="selectAdminEmailTemplate('welcome')" class="px-3 py-1.5 rounded-lg font-semibold bg-blue-600 text-white transition">1. Welcome Email</button>
+      <button type="button" id="tplBtnLink" onclick="selectAdminEmailTemplate('link_mail')" class="px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">2. Link &amp; Material Mail</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+    <form onsubmit="sendAdminTemplateEmail(event)" class="xl:col-span-6 space-y-3 text-xs">
+      <input type="hidden" id="admEmailTpl" value="welcome" />
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Send To</label>
+          <select id="admEmailAudience" onchange="toggleAdminEmailAudience()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+            <option value="custom">Specific email(s)</option>
+            <option value="all_leads">All captured IG leads</option>
+            <option value="all_users">All active ViralOS users</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Brand / Sender Title</label>
+          <input id="admEmailBrand" value="ViralOS Studio" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+      </div>
+
+      <div id="admEmailCustomWrap" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block text-slate-400 font-semibold mb-1">Recipient Email(s)</label>
+          <input id="admEmailTo" type="text" placeholder="user@example.com, second@example.com" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Recipient Name</label>
+          <input id="admEmailName" type="text" placeholder="Creator" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Email Subject</label>
+        <input id="admEmailSubject" type="text" placeholder="Welcome to ViralOS Studio!" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Material / Resource Link (URL)</label>
+          <input id="admEmailLink" type="url" placeholder="https://drive.google.com/... or PDF/Notion link" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Material Title</label>
+          <input id="admEmailMatLabel" type="text" placeholder="Free Creator Pack / PDF Guide" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-slate-400 font-semibold mb-1">Collect Button Label</label>
+          <input id="admEmailCta" type="text" value="Collect Material" oninput="scheduleAdminEmailPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+        <div class="flex items-end">
+          <p class="text-[11px] text-slate-400 leading-relaxed">Users click this button in the email to immediately open &amp; collect your material.</p>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">Email Message</label>
+        <textarea id="admEmailBody" rows="4" oninput="scheduleAdminEmailPreview()" placeholder="Write your message here..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white"></textarea>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="submit" id="admEmailSendBtn" class="btn-pro bg-blue-600 hover:bg-blue-500 text-white transition">Send Full-Page Email</button>
+        <button type="button" onclick="refreshAdminEmailPreview()" class="btn-soft bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Refresh Preview</button>
+      </div>
+    </form>
+
+    <div class="xl:col-span-6 space-y-2">
+      <div class="flex items-center justify-between text-[11px] text-slate-400">
+        <span class="font-semibold text-slate-300">Live Full-Page Email Preview (No Card Layout)</span>
+        <span id="admPreviewBadge" class="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-semibold">Welcome Email</span>
+      </div>
+      <div class="rounded-xl overflow-hidden border border-slate-800 bg-[#0d1117]">
+        <iframe id="admEmailPreviewFrame" title="Full-page email preview" class="w-full h-[460px] border-0 bg-[#0d1117]"></iframe>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- Global Recent Jobs + System Audit Logs -->
 <section class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
   <div class="w-full min-w-0 overflow-hidden rounded-2xl glass border border-slate-800 p-4 sm:p-5 space-y-3">
@@ -405,5 +500,95 @@
     toast('Reset MailSetu to server .env defaults.');
     setTimeout(() => location.reload(), 800);
   }
+
+  let admPreviewTimer = null;
+
+  function selectAdminEmailTemplate(tpl) {
+    document.getElementById('admEmailTpl').value = tpl;
+    const isLink = tpl === 'link_mail';
+    const bW = document.getElementById('tplBtnWelcome');
+    const bL = document.getElementById('tplBtnLink');
+    bW.className = isLink
+      ? 'px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition'
+      : 'px-3 py-1.5 rounded-lg font-semibold bg-blue-600 text-white transition';
+    bL.className = isLink
+      ? 'px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 text-white transition'
+      : 'px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition';
+    document.getElementById('admPreviewBadge').textContent = isLink ? 'Link & Material Mail' : 'Welcome Email';
+    document.getElementById('admPreviewBadge').className = isLink
+      ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold'
+      : 'px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-semibold';
+    const subj = document.getElementById('admEmailSubject');
+    if (!subj.value.trim() || subj.value.startsWith('Welcome to ') || subj.value.startsWith('Your material is ready')) {
+      subj.value = isLink ? 'Your material is ready to collect' : 'Welcome to ViralOS Studio!';
+    }
+    refreshAdminEmailPreview();
+  }
+
+  function toggleAdminEmailAudience() {
+    const mode = document.getElementById('admEmailAudience').value;
+    document.getElementById('admEmailCustomWrap').classList.toggle('hidden', mode !== 'custom');
+  }
+
+  function scheduleAdminEmailPreview() {
+    clearTimeout(admPreviewTimer);
+    admPreviewTimer = setTimeout(refreshAdminEmailPreview, 250);
+  }
+
+  function getAdminEmailPayload() {
+    return {
+      template_type: document.getElementById('admEmailTpl').value,
+      audience: document.getElementById('admEmailAudience').value,
+      recipients: document.getElementById('admEmailTo').value.trim(),
+      recipient_name: document.getElementById('admEmailName').value.trim() || 'Creator',
+      brand_name: document.getElementById('admEmailBrand').value.trim() || 'ViralOS Studio',
+      subject: document.getElementById('admEmailSubject').value.trim(),
+      material_url: document.getElementById('admEmailLink').value.trim(),
+      material_label: document.getElementById('admEmailMatLabel').value.trim(),
+      cta_label: document.getElementById('admEmailCta').value.trim() || 'Collect Material',
+      message: document.getElementById('admEmailBody').value.trim(),
+    };
+  }
+
+  async function refreshAdminEmailPreview() {
+    const frame = document.getElementById('admEmailPreviewFrame');
+    if (!frame) return;
+    const r = await fetch('/admin/api/email/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(getAdminEmailPayload()),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.html) {
+      frame.srcdoc = d.html;
+    }
+  }
+
+  async function sendAdminTemplateEmail(e) {
+    e.preventDefault();
+    const btn = document.getElementById('admEmailSendBtn');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    try {
+      const r = await fetch('/admin/api/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAdminEmailPayload()),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        toast(d.error || 'Could not send email', false);
+        return;
+      }
+      toast(`Sent ${d.sent_count} email(s)${d.failed_count ? ` (${d.failed_count} failed)` : ''}!`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send Full-Page Email';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    refreshAdminEmailPreview();
+  });
 </script>
 {% endblock %}
