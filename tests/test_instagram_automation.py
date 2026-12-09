@@ -703,3 +703,23 @@ def test_attach_pending_next_reels_auto_detects_earliest_post_creation_reel(tmp_
     assert updated["trigger_type"] == "specific_post"
     assert updated["target_media_id"] == "reel_first"
     assert updated["target_media_caption"] == "First GTA 6 Reel!"
+
+
+def test_single_active_instagram_account_per_user(tmp_path):
+    """Connecting a new Instagram account disconnects previously active accounts for the same ViralOS user login."""
+    store = InstagramStore(str(tmp_path / "single_ig.db"))
+    acc1 = store.upsert_account(user_id=1, instagram_id="ig_111", username="first_handle", access_token="tok_1", meta_login="UNIFIED")
+    acc2 = store.upsert_account(user_id=1, instagram_id="ig_222", username="second_handle", access_token="tok_2", meta_login="UNIFIED")
+    # Other user's account must remain untouched
+    other = store.upsert_account(user_id=2, instagram_id="ig_999", username="other_user", access_token="tok_3", meta_login="UNIFIED")
+
+    disconnected = store.disconnect_other_accounts(user_id=1, keep_account_id=acc2["id"])
+    assert disconnected == 1
+
+    active_u1 = store.list_accounts(user_id=1, active_only=True)
+    assert len(active_u1) == 1
+    assert active_u1[0]["instagram_id"] == "ig_222"
+
+    active_u2 = store.list_accounts(user_id=2, active_only=True)
+    assert len(active_u2) == 1
+    assert active_u2[0]["instagram_id"] == "ig_999"

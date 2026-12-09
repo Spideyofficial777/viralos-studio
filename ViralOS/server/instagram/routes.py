@@ -4,6 +4,7 @@ import hashlib
 import io
 import logging
 import os
+import secrets
 import time
 from typing import Callable, Optional
 
@@ -33,6 +34,7 @@ def create_instagram_blueprint(
     worker=None,
 ) -> Blueprint:
     bp = Blueprint("instagram_automation", __name__)
+    pending_selections: dict = {}
 
     # ======================== PART 1: DUAL META OAUTH ========================
     @bp.route("/api/instagram/connect", methods=["GET"])
@@ -92,51 +94,139 @@ def create_instagram_blueprint(
             if not accounts:
                 raise RuntimeError("No Instagram Business or Creator accounts were found on this Meta login.")
 
-            connected_handles = []
-            for acc in accounts:
+            def _finalize_single_account(acc_data: dict) -> str:
                 saved = store.upsert_account(
                     user_id=uid,
-                    instagram_id=acc["instagram_id"],
-                    access_token=acc["access_token"],
-                    meta_login=acc["meta_login"],
-                    username=acc.get("username", ""),
-                    name=acc.get("name", ""),
-                    profile_picture_url=acc.get("profile_picture_url", ""),
+                    instagram_id=acc_data["instagram_id"],
+                    access_token=acc_data["access_token"],
+                    meta_login=acc_data["meta_login"],
+                    username=acc_data.get("username", ""),
+                    name=acc_data.get("name", ""),
+                    profile_picture_url=acc_data.get("profile_picture_url", ""),
                     token_expires_at=exchanged.get("token_expires_at"),
-                    page_id=acc.get("page_id", ""),
-                    page_name=acc.get("page_name", ""),
+                    page_id=acc_data.get("page_id", ""),
+                    page_name=acc_data.get("page_name", ""),
                     webhook_subscribed=False,
                 )
-                # Auto-subscribe webhooks (comments + messages)
+                # Enforce 1 active Instagram account per ViralOS user login
+                store.disconnect_other_accounts(uid, saved["id"])
                 try:
                     client = MetaGraphClient(
-                        instagram_id=acc["instagram_id"],
-                        access_token=acc["access_token"],
-                        meta_login=acc["meta_login"],
+                        instagram_id=acc_data["instagram_id"],
+                        access_token=acc_data["access_token"],
+                        meta_login=acc_data["meta_login"],
                     )
                     client.subscribe_webhooks(["comments", "messages"])
                     store.set_account_webhook_subscribed(saved["id"], True)
                 except Exception as sub_exc:
-                    log.warning("Webhook auto-subscribe failed for IG %s: %s", acc["instagram_id"], sub_exc)
+                    log.warning("Webhook auto-subscribe failed for IG %s: %s", acc_data["instagram_id"], sub_exc)
 
-                # Also sync primary account into existing ViralOS Reel uploader settings for seamless compatibility
-                db.set_setting(uid, "ig_user_id", acc["instagram_id"])
-                db.set_setting(uid, "meta_access_token", acc["access_token"])
+                db.set_setting(uid, "ig_user_id", acc_data["instagram_id"])
+                db.set_setting(uid, "meta_access_token", acc_data["access_token"])
                 db.set_setting(uid, "meta_graph_version", meta_graph_api_version())
-                connected_handles.append(f"@{acc.get('username') or acc['instagram_id']}")
+                return f"@{acc_data.get('username') or acc_data['instagram_id']}"
 
+            if len(accounts) > 1:
+                # Let the user choose ONE Instagram account for this ViralOS login
+                now = time.time()
+                for k in [k for k, v in list(pending_selections.items()) if v["expires_at"] < now]:
+                    pending_selections.pop(k, None)
+                sel_token = secrets.token_urlsafe(24)
+                pending_selections[sel_token] = {
+                    "user_id": uid,
+                    "meta_login": exchanged.get("meta_login") or "UNIFIED",
+                    "token_expires_at": exchanged.get("token_expires_at"),
+                    "accounts": accounts,
+                    "expires_at": now + 600,
+                }
+                return redirect(url_for("instagram_automation.instagram_select_account_page", token=sel_token))
+
+            handle = _finalize_single_account(accounts[0])
             db.log_event(
                 "instagram.oauth_connected",
-                f"Connected {len(connected_handles)} Instagram account(s) via {exchanged['meta_login']}: {', '.join(connected_handles)}",
+                f"Connected Instagram account via {exchanged['meta_login']}: {handle}",
                 user_id=uid,
             )
-            flash(f"Connected Instagram ({exchanged['meta_login']}): {', '.join(connected_handles)}", "success")
+            flash(f"Connected Instagram account {handle}.", "success")
+            return redirect(url_for("instagram_automation.instagram_campaigns_page"))
         except Exception as exc:
             log.warning("Instagram OAuth callback failed: %s", exc)
             db.log_event("instagram.oauth_error", str(exc), level="ERROR", user_id=uid)
             flash(f"Instagram OAuth error: {exc}", "error")
 
         return redirect(url_for("connections_page"))
+
+    @bp.route("/instagram/select-account", methods=["GET", "POST"])
+    @require_login
+    def instagram_select_account_page():
+        uid = g.user["id"]
+        sel_token = (request.values.get("token") or "").strip()
+        entry = pending_selections.get(sel_token)
+        if not entry or entry["user_id"] != uid or entry["expires_at"] < time.time():
+            pending_selections.pop(sel_token, None)
+            flash("Instagram account selection expired. Please connect Instagram again.", "error")
+            return redirect(url_for("connections_page"))
+
+        if request.method == "POST":
+            chosen_ig_id = (request.form.get("instagram_id") or "").strip()
+            chosen = next((a for a in entry["accounts"] if str(a["instagram_id"]) == chosen_ig_id), None)
+            if not chosen:
+                flash("Please select an Instagram account to continue.", "error")
+                return redirect(url_for("instagram_automation.instagram_select_account_page", token=sel_token))
+
+            saved = store.upsert_account(
+                user_id=uid,
+                instagram_id=chosen["instagram_id"],
+                access_token=chosen["access_token"],
+                meta_login=chosen["meta_login"],
+                username=chosen.get("username", ""),
+                name=chosen.get("name", ""),
+                profile_picture_url=chosen.get("profile_picture_url", ""),
+                token_expires_at=entry.get("token_expires_at"),
+                page_id=chosen.get("page_id", ""),
+                page_name=chosen.get("page_name", ""),
+                webhook_subscribed=False,
+            )
+            store.disconnect_other_accounts(uid, saved["id"])
+            try:
+                client = MetaGraphClient(
+                    instagram_id=chosen["instagram_id"],
+                    access_token=chosen["access_token"],
+                    meta_login=chosen["meta_login"],
+                )
+                client.subscribe_webhooks(["comments", "messages"])
+                store.set_account_webhook_subscribed(saved["id"], True)
+            except Exception as sub_exc:
+                log.warning("Webhook auto-subscribe failed for IG %s: %s", chosen["instagram_id"], sub_exc)
+
+            db.set_setting(uid, "ig_user_id", chosen["instagram_id"])
+            db.set_setting(uid, "meta_access_token", chosen["access_token"])
+            db.set_setting(uid, "meta_graph_version", meta_graph_api_version())
+            pending_selections.pop(sel_token, None)
+
+            handle = f"@{chosen.get('username') or chosen['instagram_id']}"
+            db.log_event("instagram.oauth_connected", f"Selected & connected Instagram account: {handle}", user_id=uid)
+            flash(f"Connected Instagram account {handle}.", "success")
+            return redirect(url_for("instagram_automation.instagram_campaigns_page"))
+
+        safe_candidates = [
+            {
+                "instagram_id": a["instagram_id"],
+                "username": a.get("username") or "",
+                "name": a.get("name") or "",
+                "page_name": a.get("page_name") or "",
+                "profile_picture_url": a.get("profile_picture_url") or "",
+                "meta_login": a.get("meta_login") or "UNIFIED",
+            }
+            for a in entry["accounts"]
+        ]
+        return render_template(
+            "instagram/select_account.html",
+            user=g.user,
+            token=sel_token,
+            candidates=safe_candidates,
+            oauth_mode=entry.get("meta_login") or "UNIFIED",
+        )
 
     @bp.route("/api/instagram/accounts", methods=["GET"])
     @require_api_user

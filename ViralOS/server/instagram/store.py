@@ -339,6 +339,15 @@ class InstagramStore:
             )
             return cur.rowcount > 0
 
+    def disconnect_other_accounts(self, user_id: int, keep_account_id: int) -> int:
+        """Enforce 1 active Instagram account per ViralOS user login by deactivating any other accounts."""
+        with self._lock, self._conn() as c:
+            cur = c.execute(
+                "UPDATE ig_accounts SET is_active=0, updated_at=? WHERE user_id=? AND id!=? AND is_active=1",
+                (time.time(), user_id, keep_account_id),
+            )
+            return cur.rowcount
+
     def set_account_webhook_subscribed(self, account_id: int, subscribed: bool):
         with self._lock, self._conn() as c:
             c.execute(

@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Select Instagram Account — ViralOS Studio{% endblock %}
+
+{% block content %}
+<section class="min-h-[calc(100vh-11rem)] w-full flex flex-col justify-center py-6">
+  <div class="w-full max-w-2xl mx-auto space-y-6">
+    <!-- Header -->
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/25">
+          1 account per login
+        </span>
+        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+          Meta OAuth: {{ oauth_mode }}
+        </span>
+      </div>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight" style="color: var(--v-text);">
+        Choose your Instagram account
+      </h1>
+      <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
+        We found {{ candidates|length }} Instagram Business/Creator accounts linked to your Meta login. Each ViralOS login uses one active Instagram account — select the one you want to connect.
+      </p>
+    </div>
+
+    <!-- Account Selector Form -->
+    <form method="POST" action="{{ url_for('instagram_automation.instagram_select_account_page') }}"
+      onsubmit="return onSelectSubmit()" class="v-panel rounded-2xl border p-5 sm:p-6 space-y-5">
+      <input type="hidden" name="token" value="{{ token }}" />
+
+      <div class="space-y-3" id="igCandidateList">
+        {% for acc in candidates %}
+        <label class="ig-pick-card group flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition {{ 'border-blue-500 bg-blue-500/10' if loop.first else '' }}"
+          style="{{ '' if loop.first else 'background: var(--v-inset); border-color: var(--v-border);' }}">
+          <input type="radio" name="instagram_id" value="{{ acc.instagram_id }}"
+            class="sr-only ig-pick-radio" {{ 'checked' if loop.first else '' }}
+            onchange="syncPickCards()" />
+
+          <!-- Avatar -->
+          <div class="w-12 h-12 rounded-full overflow-hidden shrink-0 border flex items-center justify-center font-display font-bold text-base bg-slate-900 text-blue-400"
+            style="border-color: var(--v-border);">
+            {% if acc.profile_picture_url %}
+            <img src="{{ acc.profile_picture_url }}" alt="@{{ acc.username or acc.instagram_id }}"
+              class="w-full h-full object-cover" />
+            {% else %}
+            {{ (acc.username or acc.name or 'IG')[0]|upper }}
+            {% endif %}
+          </div>
+
+          <!-- Account Details -->
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-display text-sm sm:text-base font-bold truncate" style="color: var(--v-text);">
+                @{{ acc.username or acc.instagram_id }}
+              </span>
+              {% if acc.page_name %}
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-medium border truncate max-w-[12rem]"
+                style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
+                Page: {{ acc.page_name }}
+              </span>
+              {% endif %}
+            </div>
+            {% if acc.name %}
+            <p class="text-xs truncate" style="color: var(--v-text-muted);">{{ acc.name }}</p>
+            {% endif %}
+            <p class="text-[11px] font-mono opacity-75 truncate" style="color: var(--v-text-muted);">
+              IG ID: {{ acc.instagram_id }}
+            </p>
+          </div>
+
+          <!-- Radio Indicator -->
+          <span class="ig-pick-dot w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition {{ 'border-blue-500 bg-blue-500' if loop.first else 'border-slate-600' }}">
+            <span class="w-2 h-2 rounded-full bg-white {{ '' if loop.first else 'hidden' }}"></span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+
+      <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t" style="border-color: var(--v-border);">
+        <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs text-center"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+          Cancel
+        </a>
+        <button type="submit" id="confirmIgBtn" class="btn-pro btn-primary text-sm px-6 py-2.5 disabled:opacity-50">
+          Connect Selected Account
+        </button>
+      </div>
+    </form>
+
+    <p class="text-xs text-center" style="color: var(--v-text-muted);">
+      Need to switch later? You can reconnect anytime from <a href="{{ url_for('connections_page') }}" class="text-blue-400 hover:underline font-medium">Connections</a> or the Automation header.
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function syncPickCards() {
+    document.querySelectorAll('.ig-pick-card').forEach(card => {
+      const radio = card.querySelector('.ig-pick-radio');
+      const dot = card.querySelector('.ig-pick-dot');
+      const inner = dot ? dot.querySelector('span') : null;
+      if (radio && radio.checked) {
+        card.classList.add('border-blue-500', 'bg-blue-500/10');
+        card.style.background = '';
+        card.style.borderColor = '';
+        if (dot) {
+          dot.classList.remove('border-slate-600');
+          dot.classList.add('border-blue-500', 'bg-blue-500');
+        }
+        if (inner) inner.classList.remove('hidden');
+      } else {
+        card.classList.remove('border-blue-500', 'bg-blue-500/10');
+        card.style.background = 'var(--v-inset)';
+        card.style.borderColor = 'var(--v-border)';
+        if (dot) {
+          dot.classList.remove('border-blue-500', 'bg-blue-500');
+          dot.classList.add('border-slate-600');
+        }
+        if (inner) inner.classList.add('hidden');
+      }
+    });
+  }
+
+  function onSelectSubmit() {
+    const btn = document.getElementById('confirmIgBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Connecting account...';
+    }
+    return true;
+  }
+</script>
+{% endblock %}
