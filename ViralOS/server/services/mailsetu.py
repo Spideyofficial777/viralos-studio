@@ -146,6 +146,30 @@ class MailSetuClient:
             recipients=[email],
         )
 
+    def send_magic_login_link(self, email: str, name: str, magic_url: str):
+        safe_name = html_lib.escape(name or email.split("@")[0])
+        safe_url = html_lib.escape(magic_url, quote=True)
+        body = (
+            "<div style='margin:22px 0'>"
+            f"<a href='{safe_url}' style='display:inline-block;padding:13px 26px;background:#2563eb;color:#ffffff;"
+            "font-weight:700;font-size:15px;border-radius:10px;text-decoration:none'>Sign in to ViralOS Studio</a>"
+            "</div>"
+            "<p style='font-size:13px;color:#94a3b8;margin:12px 0 0 0'>This secure one-time sign-in link expires in <b>15 minutes</b>. "
+            "If you didn't request it, you can safely ignore this email.</p>"
+        )
+        return self.send(
+            subject="Your ViralOS Studio sign-in link",
+            text_body=f"Hi {name or 'Creator'},\n\nSign in to ViralOS Studio with this one-time link (expires in 15 minutes):\n{magic_url}",
+            html_body=_render_email(
+                badge="Magic Sign-In",
+                title="Sign in to ViralOS Studio",
+                subtitle=f"Hi <b style='color:#e2e8f0'>{safe_name}</b>, click the button below to sign in instantly without a password.",
+                body_html=body,
+                accent="#3b82f6",
+            ),
+            recipients=[email],
+        )
+
     def send_admin_otp(self, admin_email: str, admin_name: str, code: str):
         safe_name = html_lib.escape(admin_name)
         body = (

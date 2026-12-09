@@ -551,6 +551,111 @@ def login_page():
     return render_template("auth/login.html", error=error)
 
 
+_USED_MAGIC_NONCES: Dict[str, float] = {}
+
+
+def _sign_magic_token(email: str) -> str:
+    import base64 as _b64, hmac as _hmac
+    payload = {
+        "email": email.strip().lower(),
+        "exp": int(time.time()) + 900,
+        "nonce": secrets.token_urlsafe(12),
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    b64 = _b64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = _hmac.new(app.secret_key.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def _verify_magic_token(token: str) -> str:
+    import base64 as _b64, hmac as _hmac
+    if not token or "." not in token:
+        raise ValueError("Invalid sign-in link.")
+    b64, sig = token.split(".", 1)
+    expected = _hmac.new(app.secret_key.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not _hmac.compare_digest(sig, expected):
+        raise ValueError("Sign-in link signature is invalid.")
+    pad = "=" * (-len(b64) % 4)
+    payload = json.loads(_b64.urlsafe_b64decode(b64 + pad).decode("utf-8"))
+    now = time.time()
+    if now > float(payload.get("exp") or 0):
+        raise ValueError("This sign-in link has expired. Request a new one.")
+    nonce = str(payload.get("nonce") or "")
+    # Prune expired nonces and block replay
+    for k in [k for k, exp in list(_USED_MAGIC_NONCES.items()) if exp < now]:
+        _USED_MAGIC_NONCES.pop(k, None)
+    if nonce in _USED_MAGIC_NONCES:
+        raise ValueError("This sign-in link has already been used.")
+    _USED_MAGIC_NONCES[nonce] = float(payload["exp"])
+    email = (payload.get("email") or "").strip().lower()
+    if not email or "@" not in email:
+        raise ValueError("Invalid email in sign-in link.")
+    return email
+
+
+@app.route("/api/auth/magic/start", methods=["POST"])
+def api_auth_magic_start():
+    d = request.get_json(silent=True) or {}
+    email = (d.get("email") or "").strip().lower()
+    if not email or "@" not in email or "." not in email.split("@")[-1]:
+        return jsonify({"success": False, "error": "Enter a valid email address."}), 400
+    u = db.get_user_by_email(email)
+    if u and not u["is_active"]:
+        return jsonify({"success": False, "error": "This account has been suspended."}), 403
+    if u and float(u.get("blocked_until") or 0) > time.time():
+        return jsonify({"success": False, "error": "This account is temporarily blocked."}), 403
+
+    token = _sign_magic_token(email)
+    base_url = request.url_root.rstrip("/")
+    magic_url = f"{base_url}{url_for('auth_magic_verify')}?token={token}"
+    display_name = u["name"] if u else email.split("@")[0].replace(".", " ").title()
+    res = get_global_mailsetu().send_magic_login_link(email, display_name, magic_url)
+    log.info("[MAGIC_LOGIN] email=%s url=%s", email, magic_url)
+    if isinstance(res, dict) and res.get("error"):
+        return jsonify({"success": False, "error": f"Could not send email: {res['error']}"}), 502
+    return jsonify({"success": True, "message": "Check your email for your 1-click sign-in link."})
+
+
+@app.route("/auth/magic/verify", methods=["GET"])
+def auth_magic_verify():
+    token = (request.args.get("token") or "").strip()
+    try:
+        email = _verify_magic_token(token)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("login_page"))
+
+    u = db.get_user_by_email(email)
+    if not u:
+        # GramSetu-style instant account creation on first magic link sign-in
+        base_name = email.split("@")[0]
+        clean_uname = "".join(ch for ch in base_name.lower() if ch.isalnum() or ch == "_")[:18] or "creator"
+        uname = clean_uname
+        suffix = 1
+        while db.get_user_by_username(uname):
+            uname = f"{clean_uname[:16]}_{suffix}"
+            suffix += 1
+        u = db.create_user(
+            name=base_name.replace(".", " ").replace("_", " ").title()[:40] or "Creator",
+            email=email,
+            password=secrets.token_urlsafe(24),
+            username=uname,
+        )
+    if not u["is_active"]:
+        flash("This account has been suspended by an administrator.", "error")
+        return redirect(url_for("login_page"))
+    if float(u.get("blocked_until") or 0) > time.time():
+        flash("This account is temporarily blocked.", "error")
+        return redirect(url_for("login_page"))
+    if not u["is_verified"]:
+        db.mark_user_verified(u["id"])
+    session["user_id"] = u["id"]
+    session.pop("admin_otp_verified_at", None)
+    db.log_event("auth.magic_login", f"User signed in via Magic Link ({u['email']})", user_id=u["id"])
+    flash("Signed in to ViralOS Studio.", "success")
+    return redirect(url_for("dashboard"))
+
+
 @app.route("/logout")
 def logout():
     session.clear()

@@ -6,18 +6,22 @@
   <div class="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
     <!-- Left Column: Desktop Context -->
     <div class="hidden lg:flex lg:col-span-6 flex-col space-y-5">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium w-fit border bg-blue-500/10 text-blue-400 border-blue-500/25">
+        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+        Passwordless sign-in available
+      </div>
       <h1 class="font-display text-4xl xl:text-5xl font-bold tracking-tight leading-[1.08]" style="color: var(--v-text);">
         Welcome back to ViralOS Studio.
       </h1>
 
       <p class="text-base leading-relaxed max-w-md" style="color: var(--v-text-muted);">
-        Sign in with your email or <span class="font-medium" style="color: var(--v-text);">@username</span> to manage your Shorts &amp; Reels queue, raw clip fetcher, and Instagram DM campaigns.
+        Sign in instantly with a one-click email link or use your <span class="font-medium" style="color: var(--v-text);">@username</span> and password to manage your Shorts, Reels, and Comment-to-DM funnels.
       </p>
 
       <ul class="space-y-2.5 text-sm pt-2" style="color: var(--v-text-muted);">
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Separate YouTube &amp; Google Drive connections</li>
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Duplicate protection &amp; optional email approval</li>
-        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Comment-to-DM funnels with lead capture</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> One-click magic link sign-in via email</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Dedicated Instagram account per login with auto-detected Reels</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Comment-to-DM funnels, follow gates &amp; lead capture</li>
       </ul>
     </div>
 
@@ -25,40 +29,95 @@
     <div class="lg:col-span-6 v-panel rounded-2xl border p-6 sm:p-8 space-y-5 min-w-0">
       <div class="space-y-1">
         <h2 class="font-display text-2xl font-bold" style="color: var(--v-text);">Sign in</h2>
-        <p class="text-xs" style="color: var(--v-text-muted);">Enter your registered email or @username</p>
+        <p class="text-xs" style="color: var(--v-text-muted);">Choose passwordless magic link or standard password sign-in</p>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+        <button type="button" id="tabMagicBtn" onclick="switchLoginMode('magic')"
+          class="px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white">
+          Email Magic Link
+        </button>
+        <button type="button" id="tabPassBtn" onclick="switchLoginMode('password')"
+          class="px-3 py-2 rounded-lg text-xs font-medium transition" style="color: var(--v-text-muted);">
+          Password
+        </button>
       </div>
 
       <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-300' if error else '' }}">
         {{ error or '' }}
       </div>
 
-      <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label for="loginIdent" class="text-xs font-medium" style="color: var(--v-text-muted);">Email or username</label>
-            <span id="identHint" class="text-[11px] font-medium"></span>
+      <!-- MODE 1: GRAMSETU-STYLE PASSWORDLESS MAGIC LINK -->
+      <div id="panelMagic" class="space-y-4">
+        <form id="magicForm" onsubmit="return onMagicSubmit(event)" class="space-y-4">
+          <div>
+            <label for="magicEmail" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Work or creator email</label>
+            <input id="magicEmail" type="email" required autocomplete="email" placeholder="you@example.com"
+              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
+            <p class="text-[11px] mt-1.5" style="color: var(--v-text-muted);">
+              We'll email you a single-use sign-in link valid for 15 minutes. New accounts are created automatically.
+            </p>
           </div>
-          <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
-            oninput="checkIdentLive()"
-            class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
-        </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label for="loginPass" class="text-xs font-medium" style="color: var(--v-text-muted);">Password</label>
-            <button type="button" onclick="togglePass('loginPass', this)" class="text-xs font-medium text-blue-400 hover:text-blue-300">Show</button>
+          <button type="submit" id="magicBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
+            Continue with Email
+          </button>
+        </form>
+
+        <!-- Sent Confirmation State -->
+        <div id="magicSentBox" class="hidden rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 space-y-3 text-center">
+          <div class="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto font-bold text-lg">
+            &#10003;
           </div>
-          <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
-            class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
+          <div class="space-y-1">
+            <h3 class="font-display text-base font-bold" style="color: var(--v-text);">Check your email</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--v-text-muted);">
+              We sent a sign-in link to <span id="magicSentEmail" class="font-semibold" style="color: var(--v-text);"></span>. Click the link in your inbox to enter ViralOS Studio.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button type="button" onclick="resetMagicForm()" class="btn-soft border text-xs"
+              style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+              Use a different email
+            </button>
+            <button type="button" id="magicResendBtn" onclick="resendMagicLink()" class="text-xs font-semibold text-blue-400 hover:text-blue-300 px-3 py-1.5">
+              Resend link
+            </button>
+          </div>
         </div>
+      </div>
 
-        <button type="submit" id="loginBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
-          Sign in
-        </button>
-      </form>
+      <!-- MODE 2: CLASSIC EMAIL / @USERNAME + PASSWORD -->
+      <div id="panelPassword" class="hidden space-y-4">
+        <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="loginIdent" class="text-xs font-medium" style="color: var(--v-text-muted);">Email or username</label>
+              <span id="identHint" class="text-[11px] font-medium"></span>
+            </div>
+            <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
+              oninput="checkIdentLive()"
+              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="loginPass" class="text-xs font-medium" style="color: var(--v-text-muted);">Password</label>
+              <button type="button" onclick="togglePass('loginPass', this)" class="text-xs font-medium text-blue-400 hover:text-blue-300">Show</button>
+            </div>
+            <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
+              class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
+          </div>
+
+          <button type="submit" id="loginBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
+            Sign in with Password
+          </button>
+        </form>
+      </div>
 
       <p class="text-xs pt-1" style="color: var(--v-text-muted);">
-        New creator? <a href="{{ url_for('register_page') }}" class="text-blue-400 font-semibold hover:underline">Create an account</a>
+        Prefer manual signup? <a href="{{ url_for('register_page') }}" class="text-blue-400 font-semibold hover:underline">Create an account with password</a>
       </p>
     </div>
   </div>
@@ -67,6 +126,94 @@
 
 {% block scripts %}
 <script>
+  let lastMagicEmail = '';
+
+  function showLoginBanner(msg, isError) {
+    const b = document.getElementById('loginBanner');
+    if (!b) return;
+    if (!msg) {
+      b.classList.add('hidden');
+      b.textContent = '';
+      return;
+    }
+    b.className = 'px-4 py-3 rounded-xl text-xs font-medium border ' + (
+      isError
+        ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+    );
+    b.textContent = msg;
+  }
+
+  function switchLoginMode(mode) {
+    const isMagic = mode === 'magic';
+    document.getElementById('panelMagic').classList.toggle('hidden', !isMagic);
+    document.getElementById('panelPassword').classList.toggle('hidden', isMagic);
+
+    const bM = document.getElementById('tabMagicBtn');
+    const bP = document.getElementById('tabPassBtn');
+    if (isMagic) {
+      bM.className = 'px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
+      bM.style.color = '';
+      bP.className = 'px-3 py-2 rounded-lg text-xs font-medium transition';
+      bP.style.color = 'var(--v-text-muted)';
+    } else {
+      bP.className = 'px-3 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
+      bP.style.color = '';
+      bM.className = 'px-3 py-2 rounded-lg text-xs font-medium transition';
+      bM.style.color = 'var(--v-text-muted)';
+    }
+  }
+
+  async function requestMagicLink(email) {
+    showLoginBanner('', false);
+    const btn = document.getElementById('magicBtn');
+    const resendBtn = document.getElementById('magicResendBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending sign-in link...'; }
+    if (resendBtn) { resendBtn.disabled = true; resendBtn.textContent = 'Sending...'; }
+    try {
+      const res = await fetch('/api/auth/magic/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showLoginBanner(data.error || 'Could not send sign-in link. Please try password sign-in.', true);
+        return false;
+      }
+      lastMagicEmail = email;
+      document.getElementById('magicSentEmail').textContent = email;
+      document.getElementById('magicForm').classList.add('hidden');
+      document.getElementById('magicSentBox').classList.remove('hidden');
+      return true;
+    } catch (e) {
+      showLoginBanner('Network error while sending sign-in link. Please try again.', true);
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Continue with Email'; }
+      if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend link'; }
+    }
+  }
+
+  function onMagicSubmit(ev) {
+    ev.preventDefault();
+    const email = (document.getElementById('magicEmail').value || '').trim().toLowerCase();
+    if (!email) return false;
+    requestMagicLink(email);
+    return false;
+  }
+
+  function resendMagicLink() {
+    if (lastMagicEmail) requestMagicLink(lastMagicEmail);
+  }
+
+  function resetMagicForm() {
+    document.getElementById('magicSentBox').classList.add('hidden');
+    document.getElementById('magicForm').classList.remove('hidden');
+    document.getElementById('magicEmail').focus();
+    showLoginBanner('', false);
+  }
+
   function togglePass(id, btn) {
     const el = document.getElementById(id);
     const isPw = el.type === 'password';
@@ -96,5 +243,10 @@
     b.textContent = 'Signing in...';
     return true;
   }
+
+  // If server returned a password-form error, open the Password tab automatically
+  {% if error %}
+  switchLoginMode('password');
+  {% endif %}
 </script>
 {% endblock %}
