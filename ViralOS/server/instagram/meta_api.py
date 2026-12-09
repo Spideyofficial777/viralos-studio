@@ -1,6 +1,7 @@
 """Meta Graph API & Dual Login (Unified Facebook Login for Business + Legacy Instagram Login) client."""
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
@@ -16,16 +17,60 @@ LEGACY_SCOPES = (
     "instagram_business_manage_insights"
 )
 
+RATE_LIMIT_CODES = {4, 17, 368, 613, 80002}
+PERMISSION_CODES = {10, 100, 200}
+
+# GramSetu NON_TEMPLATE_REJECTIONS: code=100 errors that are NOT button-template
+# rejections and must NOT be retried as plain text (which would overwrite the
+# real error or burn the single private reply).
+NON_TEMPLATE_REJECTIONS = (
+    re.compile(r"outside of allowed window", re.IGNORECASE),
+    re.compile(r"invalid for a private reply", re.IGNORECASE),
+    re.compile(r"requested user cannot be found", re.IGNORECASE),
+)
+TEMPLATE_HINT_RE = re.compile(r"template|button", re.IGNORECASE)
+
 
 class MetaAPIError(RuntimeError):
     """Structured Meta Graph API error preserving code and subcode."""
 
-    def __init__(self, message: str, status_code: int = 400, code: Optional[int] = None, subcode: Optional[int] = None, payload: Optional[Dict] = None):
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 400,
+        code: Optional[int] = None,
+        subcode: Optional[int] = None,
+        payload: Optional[Dict] = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.subcode = subcode
         self.payload = payload or {}
+
+
+class TokenExpiredError(MetaAPIError):
+    """Raised when Meta returns OAuth code 190 (expired/revoked token)."""
+
+
+class RateLimitError(MetaAPIError):
+    """Raised when Meta throttles requests (codes 4, 17, 368, 613, 80002)."""
+
+
+class MetaPermissionError(MetaAPIError):
+    """Raised on Meta permission / parameter rejection errors (codes 10, 100, 200)."""
+
+
+def is_template_rejection(exc: MetaAPIError) -> bool:
+    """Return True ONLY when Meta rejected the button template itself (GramSetu logic)."""
+    if exc.code != 100:
+        return False
+    if exc.subcode == 2534001:
+        return False
+    msg = str(exc)
+    if any(pat.search(msg) for pat in NON_TEMPLATE_REJECTIONS):
+        return False
+    return bool(TEMPLATE_HINT_RE.search(msg))
 
 
 def meta_graph_api_version() -> str:
@@ -94,13 +139,23 @@ def _raise_for_meta_response(resp: requests.Response) -> Dict[str, Any]:
     if not resp.ok or (isinstance(data, dict) and "error" in data and isinstance(data["error"], dict)):
         err = data.get("error", {}) if isinstance(data, dict) else {}
         msg = err.get("message") or data.get("error_message") or resp.text[:300]
-        raise MetaAPIError(
-            message=f"Meta API HTTP {resp.status_code}: {msg}",
-            status_code=resp.status_code,
-            code=err.get("code"),
-            subcode=err.get("error_subcode"),
-            payload=data if isinstance(data, dict) else {},
-        )
+        code = err.get("code")
+        subcode = err.get("error_subcode")
+        full_msg = f"Meta API HTTP {resp.status_code}: {msg}"
+        kwargs = {
+            "message": full_msg,
+            "status_code": resp.status_code,
+            "code": code,
+            "subcode": subcode,
+            "payload": data if isinstance(data, dict) else {},
+        }
+        if code == 190:
+            raise TokenExpiredError(**kwargs)
+        if code in RATE_LIMIT_CODES or resp.status_code == 429:
+            raise RateLimitError(**kwargs)
+        if code in PERMISSION_CODES:
+            raise MetaPermissionError(**kwargs)
+        raise MetaAPIError(**kwargs)
     return data if isinstance(data, dict) else {"data": data}
 
 
@@ -164,9 +219,61 @@ def get_assigned_instagram_accounts(
     ver: Optional[str] = None,
     session_http: Optional[requests.Session] = None,
 ) -> List[Dict[str, Any]]:
-    """Fetch assigned Instagram professional accounts via /me/accounts (business_management)."""
+    """Fetch assigned IG accounts via /me/assigned_instagram_accounts (GramSetu Unified Login) with /me/accounts fallback."""
     http = session_http or requests
     version = ver or meta_graph_api_version()
+    found: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    # 1. Primary Unified Login endpoint (GramSetu): /me/assigned_instagram_accounts
+    try:
+        assigned_resp = http.get(
+            f"https://graph.facebook.com/{version}/me/assigned_instagram_accounts",
+            params={
+                "fields": "id,username",
+                "access_token": access_token,
+            },
+            timeout=25,
+        )
+        assigned_data = _raise_for_meta_response(assigned_resp)
+        for item in assigned_data.get("data", []):
+            ig_id = normalize_instagram_id(item)
+            if not ig_id or ig_id in seen_ids:
+                continue
+            seen_ids.add(ig_id)
+            profile = {"username": item.get("username") or "", "name": "", "profile_picture_url": ""}
+            try:
+                p_resp = http.get(
+                    f"https://graph.facebook.com/{version}/{ig_id}",
+                    params={
+                        "fields": "id,username,name,profile_picture_url",
+                        "access_token": access_token,
+                    },
+                    timeout=15,
+                )
+                p_data = _raise_for_meta_response(p_resp)
+                profile["username"] = p_data.get("username") or profile["username"]
+                profile["name"] = p_data.get("name") or ""
+                profile["profile_picture_url"] = p_data.get("profile_picture_url") or ""
+            except Exception as p_exc:
+                log.debug("Could not enrich assigned IG profile %s: %s", ig_id, p_exc)
+            found.append({
+                "instagram_id": ig_id,
+                "username": profile["username"],
+                "name": profile["name"],
+                "profile_picture_url": profile["profile_picture_url"],
+                "page_id": "",
+                "page_name": "",
+                "access_token": access_token,
+                "meta_login": "UNIFIED",
+            })
+    except Exception as exc:
+        log.debug("/me/assigned_instagram_accounts failed, falling back to /me/accounts: %s", exc)
+
+    if found:
+        return found
+
+    # 2. Fallback for classic Page-linked Facebook Login tokens: /me/accounts
     resp = http.get(
         f"https://graph.facebook.com/{version}/me/accounts",
         params={
@@ -177,8 +284,6 @@ def get_assigned_instagram_accounts(
         timeout=25,
     )
     data = _raise_for_meta_response(resp)
-    found: List[Dict[str, Any]] = []
-    seen_ids = set()
     for page in data.get("data", []):
         ig = page.get("instagram_business_account")
         if not isinstance(ig, dict):
@@ -197,6 +302,12 @@ def get_assigned_instagram_accounts(
             "access_token": page.get("access_token") or access_token,
             "meta_login": "UNIFIED",
         })
+
+    if not found:
+        raise MetaAPIError(
+            "No Instagram account is assigned to this login. Add business_management to the Meta login configuration and connect again.",
+            status_code=400,
+        )
     return found
 
 
@@ -274,7 +385,14 @@ def exchange_legacy_code(code: str, redirect_uri: str, session_http: Optional[re
 class MetaGraphClient:
     """Per-account Graph API client routing automatically by meta_login (UNIFIED vs INSTAGRAM)."""
 
-    def __init__(self, instagram_id: str, access_token: str, meta_login: str = "INSTAGRAM", version: Optional[str] = None, session_http: Optional[requests.Session] = None):
+    def __init__(
+        self,
+        instagram_id: str,
+        access_token: str,
+        meta_login: str = "INSTAGRAM",
+        version: Optional[str] = None,
+        session_http: Optional[requests.Session] = None,
+    ):
         self.instagram_id = str(instagram_id)
         self.access_token = access_token
         self.meta_login = (meta_login or "INSTAGRAM").upper()
@@ -282,12 +400,15 @@ class MetaGraphClient:
         self.base_url = graph_base_url(self.meta_login, self.version)
         self.http = session_http or requests
 
+    def _auth_headers(self) -> Dict[str, str]:
+        return {"Authorization": f"Bearer {self.access_token}"}
+
     def subscribe_webhooks(self, fields: Optional[List[str]] = None) -> Dict[str, Any]:
-        sub_fields = fields or ["comments", "messages"]
+        sub_fields = list(fields or ["comments", "messages"])
         resp = self.http.post(
             f"{self.base_url}/{self.instagram_id}/subscribed_apps",
-            params={"access_token": self.access_token},
-            json={"subscribed_fields": ",".join(sub_fields)},
+            headers=self._auth_headers(),
+            json={"subscribed_fields": sub_fields},
             timeout=20,
         )
         return _raise_for_meta_response(resp)
@@ -295,7 +416,7 @@ class MetaGraphClient:
     def reply_to_comment(self, comment_id: str, message: str) -> Dict[str, Any]:
         resp = self.http.post(
             f"{self.base_url}/{comment_id}/replies",
-            params={"access_token": self.access_token},
+            headers=self._auth_headers(),
             json={"message": message[:2200]},
             timeout=20,
         )
@@ -305,7 +426,7 @@ class MetaGraphClient:
         recipient = {"comment_id": comment_id} if comment_id else {"id": str(recipient_id)}
         resp = self.http.post(
             f"{self.base_url}/{self.instagram_id}/messages",
-            params={"access_token": self.access_token},
+            headers=self._auth_headers(),
             json={
                 "recipient": recipient,
                 "message": {"text": text[:1000]},
@@ -322,7 +443,7 @@ class MetaGraphClient:
         comment_id: Optional[str] = None,
         allow_plain_text_fallback: bool = True,
     ) -> Dict[str, Any]:
-        """Send mixed web_url / postback button template (max 3 buttons), with code=100 plain-text fallback."""
+        """Send mixed web_url / postback button template (max 3 buttons), with strict GramSetu template-rejection fallback."""
         recipient = {"comment_id": comment_id} if comment_id else {"id": str(recipient_id)}
         formatted_buttons = []
         for btn in buttons[:3]:
@@ -357,14 +478,15 @@ class MetaGraphClient:
         try:
             resp = self.http.post(
                 f"{self.base_url}/{self.instagram_id}/messages",
-                params={"access_token": self.access_token},
+                headers=self._auth_headers(),
                 json=payload,
                 timeout=20,
             )
             return _raise_for_meta_response(resp)
         except MetaAPIError as exc:
-            # Fallback to plain text with inline links if Meta rejects button template with code == 100
-            if allow_plain_text_fallback and exc.code == 100 and exc.subcode != 2534001:
+            # Strict GramSetu fallback: ONLY fall back to plain text if Meta actually
+            # rejected the template/button format — never on closed window / invalid private reply.
+            if allow_plain_text_fallback and is_template_rejection(exc):
                 link_lines = []
                 for btn in buttons[:3]:
                     if btn.get("url"):
@@ -374,14 +496,12 @@ class MetaGraphClient:
             raise
 
     def check_is_following(self, user_ig_id: str) -> Optional[bool]:
-        """Check Meta's is_user_follow_business field. Returns True, False, or None (unverifiable -> fail-open)."""
+        """Check Meta's is_user_follow_business field. Returns True, False, or None (unverifiable)."""
         try:
             resp = self.http.get(
                 f"{self.base_url}/{user_ig_id}",
-                params={
-                    "fields": "name,username,is_user_follow_business",
-                    "access_token": self.access_token,
-                },
+                headers=self._auth_headers(),
+                params={"fields": "name,username,is_user_follow_business"},
                 timeout=15,
             )
             data = _raise_for_meta_response(resp)
@@ -393,9 +513,26 @@ class MetaGraphClient:
             log.warning("Could not verify is_user_follow_business for %s: %s", user_ig_id, exc)
             return None
 
+    def get_user_username(self, user_ig_id: str) -> Optional[str]:
+        """Resolve an IGSID to their @username for {username} personalization on postbacks."""
+        try:
+            resp = self.http.get(
+                f"{self.base_url}/{user_ig_id}",
+                headers=self._auth_headers(),
+                params={"fields": "username"},
+                timeout=15,
+            )
+            data = _raise_for_meta_response(resp)
+            uname = (data.get("username") or "").strip()
+            return uname or None
+        except Exception as exc:
+            log.debug("Could not resolve username for %s: %s", user_ig_id, exc)
+            return None
+
     def list_recent_media(self, limit: int = 25) -> List[Dict[str, Any]]:
+        node = self.instagram_id if self.meta_login == "UNIFIED" else "me"
         resp = self.http.get(
-            f"{self.base_url}/{self.instagram_id}/media",
+            f"{self.base_url}/{node}/media",
             params={
                 "fields": "id,caption,media_type,media_product_type,permalink,thumbnail_url,timestamp",
                 "limit": limit,
@@ -409,7 +546,8 @@ class MetaGraphClient:
         resp = self.http.get(
             f"{self.base_url}/{media_id}/comments",
             params={
-                "fields": "id,text,timestamp,from{id,username}",
+                "fields": "id,text,timestamp,from{id,username},replies{from}",
+                "order": "reverse_chronological",
                 "limit": limit,
                 "access_token": self.access_token,
             },
