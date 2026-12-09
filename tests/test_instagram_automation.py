@@ -723,3 +723,112 @@ def test_single_active_instagram_account_per_user(tmp_path):
     active_u2 = store.list_accounts(user_id=2, active_only=True)
     assert len(active_u2) == 1
     assert active_u2[0]["instagram_id"] == "ig_999"
+
+
+def test_auto_refresh_expiring_instagram_tokens(tmp_path):
+    """GramSetu-aligned auto-refresh renews only active INSTAGRAM-login tokens expiring within 10 days."""
+    store = InstagramStore(str(tmp_path / "refresh.db"))
+    now = time.time()
+    acc_exp = store.upsert_account(
+        user_id=1, instagram_id="ig_exp", username="expiring_ig",
+        access_token="old_tok_1", meta_login="INSTAGRAM", token_expires_at=now + 3 * 86400,
+    )
+    acc_fresh = store.upsert_account(
+        user_id=1, instagram_id="ig_fresh", username="fresh_ig",
+        access_token="fresh_tok_2", meta_login="INSTAGRAM", token_expires_at=now + 45 * 86400,
+    )
+    acc_uni = store.upsert_account(
+        user_id=2, instagram_id="ig_uni", username="unified_ig",
+        access_token="uni_tok_3", meta_login="UNIFIED", token_expires_at=now + 2 * 86400,
+    )
+
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in")
+    worker = InstagramAutomationWorker(store, funnel)
+
+    called = []
+    def fake_refresher(tok):
+        called.append(tok)
+        return {"access_token": "new_refreshed_tok", "expires_in": 5184000, "token_expires_at": now + 60 * 86400}
+
+    count = worker.refresh_expiring_tokens(days_before_expiry=10, token_refresher=fake_refresher)
+    assert count == 1
+    assert called == ["old_tok_1"]
+
+    refreshed_acc = store.get_account(acc_exp["id"], include_token=True)
+    assert refreshed_acc["access_token"] == "new_refreshed_tok"
+    assert refreshed_acc["token_expires_at"] > now + 50 * 86400
+    assert store.get_account(acc_fresh["id"], include_token=True)["access_token"] == "fresh_tok_2"
+    assert store.get_account(acc_uni["id"], include_token=True)["access_token"] == "uni_tok_3"
+
+
+def test_duplicate_campaign_creates_paused_copy_with_fresh_slugs(ig_env):
+    """GramSetu-aligned campaign duplication creates a paused copy with fresh tracked link slugs."""
+    store, acc = ig_env
+    orig = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "GTA 6 Reel Funnel",
+        "status": "active",
+        "trigger_type": "specific_post",
+        "target_media_id": "media_999",
+        "keywords": ["LINK", "GTA"],
+        "opening_dm_enabled": True,
+        "follow_gate_enabled": True,
+        "follow_gate_visit_label": "Follow Page",
+        "follow_gate_button_label": "Done! Unlock",
+        "reward_dm_text": "Here is your link!",
+        "buttons": [{"label": "Watch Now", "url": "https://example.com/gta6"}],
+    })
+    cloned = store.duplicate_campaign(orig["id"], user_id=1)
+    assert cloned is not None
+    assert cloned["id"] != orig["id"]
+    assert cloned["name"] == "GTA 6 Reel Funnel copy"
+    assert cloned["status"] == "paused"
+    assert cloned["keywords"] == ["LINK", "GTA"]
+    assert cloned["follow_gate_visit_label"] == "Follow Page"
+    assert cloned["follow_gate_button_label"] == "Done! Unlock"
+    assert len(cloned["buttons"]) == 1
+    assert cloned["buttons"][0]["slug"] != orig["buttons"][0]["slug"]
+
+
+def test_delivery_logs_lists_recent_claims(ig_env):
+    """Activity Logs endpoint helper returns recent DM delivery claims joined with campaign names."""
+    store, acc = ig_env
+    fake = FakeMetaClient()
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+    store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Logs Test Funnel",
+        "trigger_type": "any_post",
+        "keyword_mode": "any",
+        "reward_dm_text": "Sent!",
+    })
+    funnel.handle_comment_event(acc, {"comment_id": "c_log_1", "media_id": "m1", "text": "hi", "from_id": "u_log_1", "from_username": "maya"})
+    logs = store.list_delivery_logs(user_id=1, limit=20)
+    assert len(logs) == 1
+    assert logs[0]["campaign_name"] == "Logs Test Funnel"
+    assert logs[0]["recipient_username"] == "maya"
+    assert logs[0]["status"] == "reward_sent"
+
+
+def test_custom_follow_gate_button_labels(ig_env):
+    """Both Follow Gate button labels (Visit Profile + Confirm Follow) are customizable and sent to Meta."""
+    store, acc = ig_env
+    fake = FakeMetaClient(follow_return=False)
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+    store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Custom Follow Buttons",
+        "trigger_type": "any_post",
+        "keyword_mode": "any",
+        "follow_gate_enabled": True,
+        "follow_gate_visit_profile": True,
+        "follow_gate_visit_label": "Follow @spidey",
+        "follow_gate_button_label": "Followed! Send it",
+        "reward_dm_text": "Unlocked!",
+    })
+    res = funnel.handle_comment_event(acc, {"comment_id": "c_fg_custom", "media_id": "m1", "text": "link", "from_id": "u_cust", "from_username": "raj"})
+    assert res["results"][0]["step"] == "follow_gate"
+    assert len(fake.button_dms) == 1
+    btns = fake.button_dms[0]["buttons"]
+    assert btns[0]["title"] == "Follow @spidey"
+    assert btns[1]["title"] == "Followed! Send it"

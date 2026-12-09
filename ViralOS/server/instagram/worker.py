@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from .funnel import FunnelEngine, campaign_matches_comment
-from .meta_api import RateLimitError, TokenExpiredError
+from .meta_api import RateLimitError, TokenExpiredError, refresh_long_lived_token
 from .store import InstagramStore
 
 log = logging.getLogger("viralos.instagram.worker")
@@ -61,6 +61,7 @@ class InstagramAutomationWorker:
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._last_reconcile = 0.0
+        self._last_token_refresh = 0.0
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -83,9 +84,19 @@ class InstagramAutomationWorker:
                 if now - self._last_reconcile >= self.reconcile_interval_sec:
                     self._last_reconcile = now
                     try:
+                        self.attach_pending_next_reels()
+                    except Exception as nexc:
+                        log.warning("Auto-detect next Reel poller error: %s", nexc)
+                    try:
                         self.reconcile_missed_comments()
                     except Exception as rexc:
                         log.warning("Backup comment polling reconciler error: %s", rexc)
+                if now - self._last_token_refresh >= 21600.0:
+                    self._last_token_refresh = now
+                    try:
+                        self.refresh_expiring_tokens()
+                    except Exception as texc:
+                        log.warning("Token refresh check error: %s", texc)
                 self.store.update_heartbeat(
                     worker_name="ig_automation_worker",
                     status="running",
@@ -295,3 +306,26 @@ class InstagramAutomationWorker:
                     acc_enqueued += 1
                     enqueued_total += 1
         return enqueued_total
+
+
+    def refresh_expiring_tokens(self, days_before_expiry: int = 10, token_refresher=None) -> int:
+        """GramSetu-aligned auto-refresh: renew INSTAGRAM login tokens expiring within 10 days."""
+        refresher = token_refresher or refresh_long_lived_token
+        expiring = self.store.list_accounts_expiring_soon(days_before_expiry=days_before_expiry)
+        refreshed_count = 0
+        for acc in expiring:
+            tok = (acc.get("access_token") or "").strip()
+            if not tok:
+                continue
+            try:
+                res = refresher(tok)
+                self.store.update_account_token(
+                    account_id=acc["id"],
+                    access_token=res["access_token"],
+                    token_expires_at=res.get("token_expires_at"),
+                )
+                refreshed_count += 1
+                log.info("Auto-refreshed Instagram token for @%s", acc.get("username") or acc["instagram_id"])
+            except Exception as exc:
+                log.warning("Token refresh failed for @%s: %s", acc.get("username") or acc["instagram_id"], exc)
+        return refreshed_count

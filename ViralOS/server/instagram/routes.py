@@ -477,6 +477,42 @@ def create_instagram_blueprint(
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
+    @bp.route("/api/instagram/campaigns/<int:campaign_id>/duplicate", methods=["POST"])
+    @require_api_user
+    def api_duplicate_instagram_campaign(campaign_id: int):
+        uid = g.api_user["id"]
+        cloned = store.duplicate_campaign(campaign_id, uid)
+        if not cloned:
+            return jsonify({"error": "Campaign not found."}), 404
+        db.log_event("instagram.campaign_duplicated", f"Duplicated IG campaign #{campaign_id} -> '{cloned['name']}'", user_id=uid)
+        return jsonify({"status": "duplicated", "campaign": cloned}), 201
+
+    @bp.route("/api/instagram/logs", methods=["GET"])
+    @require_api_user
+    def api_instagram_logs():
+        uid = g.api_user["id"]
+        campaign_id = request.args.get("campaign_id", type=int)
+        limit = request.args.get("limit", default=60, type=int)
+        logs = store.list_delivery_logs(user_id=uid, campaign_id=campaign_id, limit=limit)
+        return jsonify({"logs": logs})
+
+    @bp.route("/api/instagram/accounts/<int:account_id>/refresh-token", methods=["POST"])
+    @require_api_user
+    def api_refresh_instagram_token(account_id: int):
+        uid = g.api_user["id"]
+        acc = store.get_account(account_id, user_id=uid, include_token=True)
+        if not acc or not acc.get("is_active"):
+            return jsonify({"error": "Instagram account not found."}), 404
+        if acc.get("meta_login") != "INSTAGRAM":
+            return jsonify({"error": "Unified Login system tokens cannot be refreshed via ig_refresh_token; reconnect via OAuth if expired."}), 400
+        try:
+            refreshed = refresh_long_lived_token(acc["access_token"])
+            store.update_account_token(account_id, refreshed["access_token"], refreshed.get("token_expires_at"))
+            db.set_setting(uid, "meta_access_token", refreshed["access_token"])
+            return jsonify({"status": "refreshed", "expires_in": refreshed["expires_in"]})
+        except Exception as exc:
+            return jsonify({"error": str(exc)}), 502
+
     @bp.route("/api/instagram/leads", methods=["GET"])
     @require_api_user
     def api_instagram_leads():

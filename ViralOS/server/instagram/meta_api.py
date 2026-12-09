@@ -554,3 +554,28 @@ class MetaGraphClient:
             timeout=20,
         )
         return _raise_for_meta_response(resp).get("data", [])
+
+
+def refresh_long_lived_token(access_token: str, session_http=None) -> Dict[str, Any]:
+    """Refresh a long-lived Instagram Login token (valid ~60 days) before expiry (GramSetu-aligned).
+    Note: Unified Login system user tokens do not use ig_refresh_token.
+    """
+    http = session_http or requests
+    resp = http.get(
+        "https://graph.instagram.com/refresh_access_token",
+        params={
+            "grant_type": "ig_refresh_token",
+            "access_token": access_token,
+        },
+        timeout=20,
+    )
+    data = _raise_for_meta_response(resp)
+    new_tok = (data.get("access_token") or "").strip()
+    if not new_tok:
+        raise MetaAPIError("Instagram token refresh returned no access_token.")
+    expires_in = int(data.get("expires_in") or 5184000)
+    return {
+        "access_token": new_tok,
+        "expires_in": expires_in,
+        "token_expires_at": time.time() + expires_in,
+    }
