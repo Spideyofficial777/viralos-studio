@@ -225,12 +225,18 @@ class InstagramStore:
                 """
             )
             # Safe additive migrations for existing SQLite databases
+            self._ensure_column(c, "ig_campaigns", "target_media_caption", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_campaigns", "opening_dm_fallback_minutes", "INTEGER NOT NULL DEFAULT 5")
+            self._ensure_column(c, "ig_campaigns", "follow_gate_visit_profile", "INTEGER NOT NULL DEFAULT 1")
+            self._ensure_column(c, "ig_campaigns", "follow_gate_visit_label", "TEXT DEFAULT 'Visit profile'")
+            self._ensure_column(c, "ig_campaigns", "follow_gate_button_label", "TEXT DEFAULT 'I''m following'")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_enabled", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_hours", "INTEGER NOT NULL DEFAULT 4")
             self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_text", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_link_clicks", "recipient_hash", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_delivery_claims", "recipient_username", "TEXT DEFAULT ''")
             self._ensure_column(c, "ig_delivery_claims", "public_reply_sent", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column(c, "ig_delivery_claims", "dm_delivery_unconfirmed", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(c, "ig_delivery_claims", "fallback_scheduled", "INTEGER NOT NULL DEFAULT 0")
 
     def _enc(self, plaintext: str) -> str:
