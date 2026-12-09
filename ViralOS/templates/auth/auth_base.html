@@ -40,7 +40,7 @@
       --v-bg: #11141B;
       --v-surface: #181C25;
       --v-surface-2: #1E2430;
-      --v-inset: #131720;
+      --v-inset: #161B24;
       --v-border: #262E3D;
       --v-border-strong: #364154;
       --v-text: #F2F5FA;
@@ -48,28 +48,26 @@
       --v-text-subtle: #647287;
       --v-accent: #3B82F6;
       --v-accent-hover: #2563EB;
-      --v-accent-soft: rgba(59, 130, 246, 0.14);
+      --v-accent-soft: rgba(59, 130, 246, 0.12);
       --v-accent-border: rgba(59, 130, 246, 0.34);
       --v-live: #10B981;
       --v-danger: #EF4444;
-      --v-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 16px 36px -18px rgba(0, 0, 0, 0.65);
     }
 
     html.light {
       --v-bg: #F4F6F9;
       --v-surface: #FFFFFF;
-      --v-surface-2: #F1F5F9;
-      --v-inset: #F8FAFC;
-      --v-border: #E2E8F0;
-      --v-border-strong: #CBD5E1;
+      --v-surface-2: #E8EDF4;
+      --v-inset: #FFFFFF;
+      --v-border: #D5DCE6;
+      --v-border-strong: #B8C4D4;
       --v-text: #0F172A;
       --v-text-muted: #475569;
       --v-text-subtle: #64748B;
       --v-accent: #2563EB;
       --v-accent-hover: #1D4ED8;
-      --v-accent-soft: rgba(37, 99, 235, 0.10);
+      --v-accent-soft: rgba(37, 99, 235, 0.08);
       --v-accent-border: rgba(37, 99, 235, 0.28);
-      --v-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 32px -16px rgba(15, 23, 42, 0.12);
     }
 
     * { box-sizing: border-box; }
@@ -79,11 +77,14 @@
       min-height: 100%;
       width: 100%;
       overflow-x: hidden;
+      background-color: var(--v-bg);
+      color: var(--v-text);
     }
 
     body {
       background-color: var(--v-bg);
-      color: var(--v-text);
+      background-image: radial-gradient(700px circle at 50% 0%, var(--v-accent-soft), transparent 65%);
+      background-repeat: no-repeat;
       font-family: "Inter", system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
@@ -93,14 +94,8 @@
       letter-spacing: -0.02em;
     }
 
-    .auth-card {
-      background: var(--v-surface);
-      border: 1px solid var(--v-border);
-      box-shadow: var(--v-shadow);
-    }
-
     .auth-input {
-      background: var(--v-inset);
+      background-color: var(--v-inset);
       border: 1px solid var(--v-border);
       color: var(--v-text);
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -119,18 +114,18 @@
       align-items: center;
       justify-content: center;
       gap: 0.5rem;
-      min-height: 44px;
-      padding: 0.65rem 1.25rem;
-      font-size: 0.875rem;
+      min-height: 46px;
+      padding: 0.7rem 1.25rem;
+      font-size: 0.9rem;
       font-weight: 600;
       border-radius: 0.75rem;
-      background: var(--v-accent);
+      background-color: var(--v-accent);
       color: #FFFFFF;
       border: 1px solid transparent;
       transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
       cursor: pointer;
     }
-    .btn-primary:hover:not(:disabled) { background: var(--v-accent-hover); }
+    .btn-primary:hover:not(:disabled) { background-color: var(--v-accent-hover); }
     .btn-primary:active:not(:disabled) { transform: translateY(1px); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -139,12 +134,12 @@
       align-items: center;
       justify-content: center;
       gap: 0.5rem;
-      min-height: 44px;
-      padding: 0.65rem 1.25rem;
-      font-size: 0.875rem;
+      min-height: 46px;
+      padding: 0.7rem 1.25rem;
+      font-size: 0.9rem;
       font-weight: 600;
       border-radius: 0.75rem;
-      background: var(--v-surface-2);
+      background-color: var(--v-surface-2);
       color: var(--v-text);
       border: 1px solid var(--v-border);
       transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
@@ -152,21 +147,15 @@
     }
     .btn-secondary:hover:not(:disabled) {
       border-color: var(--v-border-strong);
-      filter: brightness(1.04);
     }
     .btn-secondary:active:not(:disabled) { transform: translateY(1px); }
     .btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
-
-    .auth-bg-glow {
-      background:
-        radial-gradient(620px circle at 50% 0%, var(--v-accent-soft), transparent 70%);
-    }
   </style>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-screen w-full flex flex-col auth-bg-glow">
-  <!-- Minimal Full-Page Top Controls (No Navbar / No Footer) -->
-  <div class="w-full flex items-center justify-between px-5 sm:px-8 pt-5 sm:pt-7">
+<body class="min-h-screen w-full flex flex-col">
+  <!-- Minimal Top Bar: Back Link & Theme Toggle -->
+  <header class="w-full flex items-center justify-between px-5 sm:px-10 pt-5 sm:pt-7">
     <div>
       {% block top_left %}
       <a href="{{ url_for('home_page') }}" class="inline-flex items-center gap-1.5 text-sm font-medium transition hover:opacity-80" style="color: var(--v-text-muted);">
@@ -179,7 +168,7 @@
     </div>
     <button type="button" onclick="toggleAuthTheme()" aria-label="Toggle theme"
       class="w-9 h-9 rounded-xl border flex items-center justify-center transition hover:opacity-85"
-      style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
+      style="background-color: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
       <svg id="authThemeSun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="4" /><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
       </svg>
@@ -187,14 +176,14 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
       </svg>
     </button>
-  </div>
+  </header>
 
-  <!-- Full-Page Centered Auth Viewport -->
-  <main class="flex-1 w-full flex flex-col items-center justify-center px-4 sm:px-6 py-10">
-    <div class="w-full max-w-[420px]">
+  <!-- Full-Page Canvas (No Card Box) -->
+  <main class="flex-1 w-full flex flex-col items-center justify-center px-6 sm:px-8 pb-16 pt-6">
+    <div class="w-full max-w-[400px]">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-          <div class="mb-4 space-y-2">
+          <div class="mb-5 space-y-2">
             {% for cat, msg in messages %}
               <div class="px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-400' if cat == 'error' else 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' }}">
                 {{ msg }}
