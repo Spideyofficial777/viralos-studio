@@ -39,6 +39,12 @@ class InstagramStore:
         conn.execute("PRAGMA foreign_keys=ON;")
         return conn
 
+    @staticmethod
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str):
+        cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
     def _init_schema(self):
         with self._lock, self._conn() as c:
             c.executescript(
@@ -100,6 +106,9 @@ class InstagramStore:
                     followup_dm_enabled INTEGER NOT NULL DEFAULT 0,
                     followup_dm_delay_minutes INTEGER NOT NULL DEFAULT 0,
                     followup_dm_text TEXT DEFAULT '',
+                    non_clicker_reminder_enabled INTEGER NOT NULL DEFAULT 0,
+                    non_clicker_reminder_hours INTEGER NOT NULL DEFAULT 4,
+                    non_clicker_reminder_text TEXT DEFAULT '',
                     scheduled_start_at TEXT DEFAULT '',
                     scheduled_end_at TEXT DEFAULT '',
                     created_at REAL NOT NULL,
@@ -123,7 +132,8 @@ class InstagramStore:
                     campaign_id INTEGER NOT NULL,
                     clicked_at REAL NOT NULL,
                     ip_hash TEXT DEFAULT '',
-                    user_agent TEXT DEFAULT ''
+                    user_agent TEXT DEFAULT '',
+                    recipient_hash TEXT DEFAULT ''
                 );
 
                 CREATE TABLE IF NOT EXISTS ig_delivery_claims (
@@ -132,8 +142,11 @@ class InstagramStore:
                     account_id INTEGER NOT NULL,
                     comment_id TEXT NOT NULL,
                     recipient_ig_id TEXT NOT NULL,
+                    recipient_username TEXT DEFAULT '',
                     status TEXT NOT NULL DEFAULT 'claimed',
+                    public_reply_sent INTEGER NOT NULL DEFAULT 0,
                     dm_delivery_unconfirmed INTEGER NOT NULL DEFAULT 0,
+                    fallback_scheduled INTEGER NOT NULL DEFAULT 0,
                     error TEXT DEFAULT '',
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
@@ -210,6 +223,14 @@ class InstagramStore:
                 );
                 """
             )
+            # Safe additive migrations for existing SQLite databases
+            self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_enabled", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_hours", "INTEGER NOT NULL DEFAULT 4")
+            self._ensure_column(c, "ig_campaigns", "non_clicker_reminder_text", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_link_clicks", "recipient_hash", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_delivery_claims", "recipient_username", "TEXT DEFAULT ''")
+            self._ensure_column(c, "ig_delivery_claims", "public_reply_sent", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column(c, "ig_delivery_claims", "fallback_scheduled", "INTEGER NOT NULL DEFAULT 0")
 
     def _enc(self, plaintext: str) -> str:
         return encrypt_token(plaintext, key_hex=self.encryption_key_hex, fallback_seed_path=self._fallback_key_path)
@@ -329,7 +350,7 @@ class InstagramStore:
         with self._lock, self._conn() as c:
             c.execute(
                 "UPDATE ig_accounts SET dm_blocked_until=?, dm_block_reason=?, updated_at=? WHERE id=?",
-                (blocked_until, reason, time.time(), account_id),
+                (blocked_until, reason[:400], time.time(), account_id),
             )
 
     # ---------- CAMPAIGNS ----------
@@ -344,6 +365,7 @@ class InstagramStore:
             "dm_trigger_enabled", "public_reply_enabled", "opening_dm_enabled",
             "follow_gate_enabled", "follow_gate_visit_profile", "lead_capture_enabled",
             "lead_capture_send_welcome_email", "followup_dm_enabled",
+            "non_clicker_reminder_enabled",
         ):
             d[bcol] = bool(d.get(bcol))
         d["schedule_badge"] = self.compute_schedule_badge(d)
@@ -378,6 +400,8 @@ class InstagramStore:
         if followup_delay < 0 or followup_delay > 1440:
             raise ValueError("followup_dm_delay_minutes must be between 0 and 1440.")
 
+        non_clicker_hours = max(1, min(20, int(data.get("non_clicker_reminder_hours") or 4)))
+
         raw_buttons = data.get("buttons") or []
         if len(raw_buttons) > 3:
             raise ValueError("At most 3 tracked link buttons are allowed per campaign.")
@@ -399,8 +423,9 @@ class InstagramStore:
                     lead_capture_send_welcome_email, lead_capture_email_subject, lead_capture_email_body, lead_capture_email_attachment_url,
                     reward_dm_text, buttons_json,
                     followup_dm_enabled, followup_dm_delay_minutes, followup_dm_text,
+                    non_clicker_reminder_enabled, non_clicker_reminder_hours, non_clicker_reminder_text,
                     scheduled_start_at, scheduled_end_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     user_id,
@@ -437,6 +462,9 @@ class InstagramStore:
                     1 if data.get("followup_dm_enabled") else 0,
                     followup_delay,
                     (data.get("followup_dm_text") or "").strip(),
+                    1 if data.get("non_clicker_reminder_enabled") else 0,
+                    non_clicker_hours,
+                    (data.get("non_clicker_reminder_text") or "").strip(),
                     start_iso,
                     end_iso,
                     now,
@@ -490,6 +518,7 @@ class InstagramStore:
                 "lead_capture_type", "lead_capture_prompt", "lead_capture_invalid_msg",
                 "lead_capture_email_subject", "lead_capture_email_body", "lead_capture_email_attachment_url",
                 "reward_dm_text", "followup_dm_delay_minutes", "followup_dm_text",
+                "non_clicker_reminder_hours", "non_clicker_reminder_text",
                 "scheduled_start_at", "scheduled_end_at",
             ]
             for k in scalar_keys:
@@ -497,11 +526,14 @@ class InstagramStore:
                     val = data[k]
                     if k in ("opening_dm_button_label", "follow_gate_button_label") and isinstance(val, str):
                         val = val.strip()[:20]
+                    if k == "non_clicker_reminder_hours":
+                        val = max(1, min(20, int(val or 4)))
                     fields[k] = val
             bool_keys = [
                 "dm_trigger_enabled", "public_reply_enabled", "opening_dm_enabled",
                 "follow_gate_enabled", "follow_gate_visit_profile", "lead_capture_enabled",
                 "lead_capture_send_welcome_email", "followup_dm_enabled",
+                "non_clicker_reminder_enabled",
             ]
             for k in bool_keys:
                 if k in data:
@@ -546,7 +578,7 @@ class InstagramStore:
         if account_id is not None:
             q += " AND account_id=?"
             params.append(account_id)
-        q += " ORDER BY updated_at DESC"
+        q += " ORDER BY created_at ASC"
         with self._lock, self._conn() as c:
             rows = c.execute(q, params).fetchall()
             out = []
@@ -584,7 +616,14 @@ class InstagramStore:
             return cur.rowcount
 
     # ---------- TRACKED LINKS ----------
-    def resolve_tracked_link(self, slug: str, record_click: bool = True, ip_hash: str = "", user_agent: str = "") -> Optional[Dict[str, Any]]:
+    def resolve_tracked_link(
+        self,
+        slug: str,
+        record_click: bool = True,
+        ip_hash: str = "",
+        user_agent: str = "",
+        recipient_hash: str = "",
+    ) -> Optional[Dict[str, Any]]:
         with self._lock, self._conn() as c:
             row = c.execute("SELECT * FROM ig_tracked_links WHERE slug=?", (slug,)).fetchone()
             if not row:
@@ -592,23 +631,40 @@ class InstagramStore:
             if record_click:
                 c.execute("UPDATE ig_tracked_links SET clicks = clicks + 1 WHERE slug=?", (slug,))
                 c.execute(
-                    "INSERT INTO ig_link_clicks (slug, campaign_id, clicked_at, ip_hash, user_agent) VALUES (?, ?, ?, ?, ?)",
-                    (slug, row["campaign_id"], time.time(), ip_hash, user_agent[:200]),
+                    "INSERT INTO ig_link_clicks (slug, campaign_id, clicked_at, ip_hash, user_agent, recipient_hash) VALUES (?, ?, ?, ?, ?, ?)",
+                    (slug, row["campaign_id"], time.time(), ip_hash, user_agent[:200], recipient_hash[:32]),
                 )
             return dict(row)
 
+    def has_recipient_clicked(self, campaign_id: int, recipient_hash: str) -> bool:
+        if not recipient_hash:
+            return False
+        with self._lock, self._conn() as c:
+            row = c.execute(
+                "SELECT 1 FROM ig_link_clicks WHERE campaign_id=? AND recipient_hash=? LIMIT 1",
+                (campaign_id, recipient_hash[:32]),
+            ).fetchone()
+            return row is not None
+
     # ---------- ATOMIC IDEMPOTENT CLAIMS ----------
-    def try_claim_delivery(self, campaign_id: int, account_id: int, comment_id: str, recipient_ig_id: str) -> bool:
+    def try_claim_delivery(
+        self,
+        campaign_id: int,
+        account_id: int,
+        comment_id: str,
+        recipient_ig_id: str,
+        recipient_username: str = "",
+    ) -> bool:
         """Atomically claim (campaign_id, comment_id) before sending any DM to prevent duplicates."""
         now = time.time()
         with self._lock, self._conn() as c:
             cur = c.execute(
                 """
                 INSERT OR IGNORE INTO ig_delivery_claims
-                    (campaign_id, account_id, comment_id, recipient_ig_id, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'claimed', ?, ?)
+                    (campaign_id, account_id, comment_id, recipient_ig_id, recipient_username, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'claimed', ?, ?)
                 """,
-                (campaign_id, account_id, str(comment_id), str(recipient_ig_id), now, now),
+                (campaign_id, account_id, str(comment_id), str(recipient_ig_id), recipient_username, now, now),
             )
             return cur.rowcount == 1
 
@@ -636,6 +692,66 @@ class InstagramStore:
                     (status, error[:500], time.time(), campaign_id, str(comment_id)),
                 )
 
+    def mark_public_reply_sent(self, campaign_id: int, comment_id: str):
+        with self._lock, self._conn() as c:
+            c.execute(
+                "UPDATE ig_delivery_claims SET public_reply_sent=1, updated_at=? WHERE campaign_id=? AND comment_id=?",
+                (time.time(), campaign_id, str(comment_id)),
+            )
+
+    def mark_fallback_scheduled(self, campaign_id: int, comment_id: str) -> bool:
+        """Atomically mark fallback_scheduled=1 for an opening_sent claim; returns True only once."""
+        with self._lock, self._conn() as c:
+            cur = c.execute(
+                """
+                UPDATE ig_delivery_claims
+                SET fallback_scheduled=1, updated_at=?
+                WHERE campaign_id=? AND comment_id=? AND status='opening_sent' AND fallback_scheduled=0
+                """,
+                (time.time(), campaign_id, str(comment_id)),
+            )
+            return cur.rowcount == 1
+
+    def has_any_comment_dm_sent(
+        self,
+        account_id: int,
+        comment_id: str,
+        exclude_campaign_id: Optional[int] = None,
+    ) -> bool:
+        """Meta allows strictly ONE private reply per comment across ALL campaigns."""
+        q = """
+            SELECT 1 FROM ig_delivery_claims
+            WHERE account_id=? AND comment_id=?
+              AND (status IN ('opening_sent','follow_gate_sent','lead_prompt_sent','reward_sent') OR dm_delivery_unconfirmed=1)
+        """
+        params: List[Any] = [account_id, str(comment_id)]
+        if exclude_campaign_id is not None:
+            q += " AND campaign_id != ?"
+            params.append(exclude_campaign_id)
+        q += " LIMIT 1"
+        with self._lock, self._conn() as c:
+            return c.execute(q, params).fetchone() is not None
+
+    def get_opening_sent_claims_for_recipient(self, account_id: int, recipient_ig_id: str) -> List[Dict[str, Any]]:
+        """Return opening_sent claims waiting for read-receipt fallback for this recipient."""
+        with self._lock, self._conn() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM ig_delivery_claims
+                WHERE account_id=? AND recipient_ig_id=? AND status='opening_sent' AND fallback_scheduled=0
+                ORDER BY created_at DESC
+                """,
+                (account_id, str(recipient_ig_id)),
+            ).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["dm_delivery_unconfirmed"] = bool(d.get("dm_delivery_unconfirmed"))
+                d["public_reply_sent"] = bool(d.get("public_reply_sent"))
+                d["fallback_scheduled"] = bool(d.get("fallback_scheduled"))
+                out.append(d)
+            return out
+
     def get_delivery_claim(self, campaign_id: int, comment_id: str) -> Optional[Dict[str, Any]]:
         with self._lock, self._conn() as c:
             row = c.execute(
@@ -646,6 +762,8 @@ class InstagramStore:
                 return None
             d = dict(row)
             d["dm_delivery_unconfirmed"] = bool(d.get("dm_delivery_unconfirmed"))
+            d["public_reply_sent"] = bool(d.get("public_reply_sent"))
+            d["fallback_scheduled"] = bool(d.get("fallback_scheduled"))
             return d
 
     # ---------- PENDING & CAPTURED LEADS ----------
@@ -693,6 +811,14 @@ class InstagramStore:
                 "DELETE FROM ig_pending_leads WHERE account_id=? AND recipient_ig_id=?",
                 (account_id, str(recipient_ig_id)),
             )
+
+    def has_captured_lead(self, campaign_id: int, recipient_ig_id: str) -> bool:
+        with self._lock, self._conn() as c:
+            row = c.execute(
+                "SELECT 1 FROM ig_leads WHERE campaign_id=? AND recipient_ig_id=? LIMIT 1",
+                (campaign_id, str(recipient_ig_id)),
+            ).fetchone()
+            return row is not None
 
     def save_lead(
         self,
@@ -780,6 +906,13 @@ class InstagramStore:
         with self._lock, self._conn() as c:
             c.execute("UPDATE ig_dm_queue SET status='done', updated_at=? WHERE id=?", (time.time(), queue_id))
 
+    def fail_queue_job(self, queue_id: int, error: str):
+        with self._lock, self._conn() as c:
+            c.execute(
+                "UPDATE ig_dm_queue SET status='failed', last_error=?, updated_at=? WHERE id=?",
+                (error[:500], time.time(), queue_id),
+            )
+
     def hold_queue_job(self, queue_id: int, run_after: float, reason: str = ""):
         with self._lock, self._conn() as c:
             c.execute(
@@ -825,7 +958,6 @@ class InstagramStore:
         ts = now if now is not None else time.time()
         with self._lock, self._conn() as c:
             c.execute("INSERT INTO ig_rate_events (account_id, event_type, created_at) VALUES (?, ?, ?)", (account_id, event_type, ts))
-            # Prune events older than 2 hours
             c.execute("DELETE FROM ig_rate_events WHERE created_at < ?", (ts - 7200,))
 
     def count_recent_rate_events(self, account_id: int, event_type: str, window_seconds: int = 3600, now: Optional[float] = None) -> int:
