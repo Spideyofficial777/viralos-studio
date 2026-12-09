@@ -163,11 +163,62 @@
       background: var(--v-surface-2);
       color: var(--v-text);
     }
+    .nav-item {
+      position: relative;
+    }
     .nav-item.is-active {
       background: var(--v-accent-soft);
       color: var(--v-accent);
       border-color: var(--v-accent-border);
       font-weight: 600;
+    }
+    .nav-item.is-active::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 22%;
+      bottom: 22%;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--v-accent);
+    }
+
+    /* Tactile Studio Toggle Switch */
+    .v-switch {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--v-border-strong);
+      border: 1px solid var(--v-border-strong);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+    }
+    .v-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .v-switch:checked {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+    }
+    .v-switch.is-live:checked {
+      background: var(--v-live);
+      border-color: var(--v-live);
+    }
+    .v-switch:checked::after {
+      transform: translateX(18px);
     }
     html.dark .nav-item.is-active {
       color: #93C5FD;

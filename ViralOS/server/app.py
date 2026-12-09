@@ -160,6 +160,10 @@ def user_auto_poll(uid: int) -> bool:
     return db.get_setting(uid, "auto_poll_drive", "true" if DEFAULT_AUTO_POLL else "false").lower() == "true"
 
 
+def user_auto_delete_drive(uid: int) -> bool:
+    return db.get_setting(uid, "auto_delete_drive_after_upload", "true").lower() == "true"
+
+
 def user_poll_sec(uid: int) -> int:
     return max(60, int(db.get_setting(uid, "poll_interval_seconds", str(DEFAULT_POLL_SEC)) or DEFAULT_POLL_SEC))
 
@@ -246,6 +250,28 @@ def user_auto_platforms(uid: int, up: CloudUploaders) -> List[str]:
     return plats or ["youtube"]
 
 
+# --- Automatic Google Drive Post-Upload Cleanup ---
+def _auto_delete_drive_after_publish(uid: int, user_up: CloudUploaders, job_id: str, src_ref: str, yt_title: str) -> None:
+    if not src_ref or not user_auto_delete_drive(uid):
+        return
+    folder_id = user_drive_folder(uid)
+    if not folder_id or not user_up.drive_ready:
+        return
+    try:
+        res = user_up.delete_drive_clip_pair(src_ref, allowed_folder_id=folder_id)
+        removed = res.get("deleted") or []
+        errs = res.get("errors") or []
+        if removed:
+            names = ", ".join(f"{it['name']} ({it['action']})" for it in removed)
+            db.log_event("drive.auto_deleted", f"Auto-deleted after upload ({yt_title}): {names}", user_id=uid)
+        if errs:
+            err_txt = "; ".join(f"{it.get('name')}: {it.get('error')}" for it in errs)
+            db.log_event("drive.auto_delete_warn", f"Partial Drive cleanup for {yt_title}: {err_txt}", level="WARNING", user_id=uid)
+    except Exception as exc:
+        log.warning("Auto-delete Drive clip failed (job=%s, ref=%s): %s", job_id, src_ref, exc)
+        db.log_event("drive.auto_delete_warn", f"Could not auto-delete Drive clip for {yt_title}: {exc}", level="WARNING", user_id=uid)
+
+
 # --- Core Background Upload Worker ---
 def execute_job(job_id: str):
     with _active_jobs_lock:
@@ -319,6 +345,8 @@ def _execute_job_inner(job_id: str):
                 log.warning("next_reel attach error: %s", aexc)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
+        if src_type == "drive" and src_ref:
+            _auto_delete_drive_after_publish(uid, user_up, job_id, src_ref, yt_title)
         get_user_mailsetu(uid).notify_upload_success(job_id, yt_title, yt_url, ig_id, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     except Exception as exc:
         err_msg = str(exc)
@@ -353,13 +381,33 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
     for f in files:
         by_stem.setdefault(Path(f["name"]).stem, {})[Path(f["name"]).suffix.lower()] = f
 
+    auto_delete_on = user_auto_delete_drive(uid)
+    done_refs = set()
+    if auto_delete_on:
+        done_refs = {
+            j.get("source_ref")
+            for j in db.list_jobs(user_id=uid, limit=500)
+            if j.get("status") == "done" and j.get("source_type") == "drive" and j.get("source_ref")
+        }
+
     queued = []
+    swept = []
     for stem, group in by_stem.items():
         mp4 = group.get(".mp4")
         if not mp4:
             continue
         source_key = f"drive:{mp4['id']}"
         if db.is_source_processed(uid, source_key):
+            if auto_delete_on and mp4["id"] in done_refs:
+                for ext in (".mp4", ".json"):
+                    fobj = group.get(ext)
+                    if fobj:
+                        try:
+                            act = user_up.delete_drive_file(fobj["id"], allowed_folder_id=folder_id)
+                            if act != "already_deleted":
+                                swept.append(fobj["name"])
+                        except Exception as exc:
+                            log.warning("Drive sweep delete warning (%s): %s", fobj.get("name"), exc)
             continue
         meta = {}
         if ".json" in group:
@@ -401,6 +449,8 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
                     owner["email"], owner["name"], yt_title, f"{get_global_base_url()}/dashboard?tab=jobs"
                 )
         queued.append(job_id)
+    if swept:
+        db.log_event("drive.auto_deleted", f"Auto-cleaned {len(swept)} already-uploaded Drive file(s): {', '.join(swept[:6])}", user_id=uid)
     if queued:
         db.log_event("drive.synced", f"Queued {len(queued)} clip(s) from Drive folder {folder_id}", user_id=uid)
     return queued
@@ -773,6 +823,7 @@ def dashboard():
         "drive": bool(user_drive_folder(uid) and user_up.drive_ready),
         "mailsetu": get_user_mailsetu(uid).configured,
         "auto_poll": user_auto_poll(uid),
+        "auto_delete_drive": user_auto_delete_drive(uid),
         "poll_mins": max(1, user_poll_sec(uid) // 60),
         "drive_folder_id": user_drive_folder(uid),
         "max_retries": user_max_retries(uid),
@@ -1567,12 +1618,14 @@ def api_settings():
         return jsonify({
             "drive_folder_id": user_drive_folder(uid),
             "auto_poll_drive": user_auto_poll(uid),
+        "auto_delete_drive_after_upload": user_auto_delete_drive(uid),
+            "auto_delete_drive_after_upload": user_auto_delete_drive(uid),
             "poll_interval_seconds": user_poll_sec(uid),
             "max_retries": user_max_retries(uid),
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
+    for k in ("drive_folder_id", "auto_poll_drive", "auto_delete_drive_after_upload", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)

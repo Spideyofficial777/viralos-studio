@@ -7,7 +7,7 @@
   <section class="v-panel rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--v-text);">Settings &amp; Schedule</h1>
-      <p class="text-xs sm:text-sm mt-1" style="color: var(--v-text-muted);">Monitor connected platforms and switch between Automatic Posting and Email Approval live.</p>
+      <p class="text-xs sm:text-sm mt-1" style="color: var(--v-text-muted);">Control posting permissions, Google Drive auto-sync, and automatic post-upload cleanup.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2 shrink-0">
       <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
@@ -18,7 +18,14 @@
 
   <!-- Live Status Strip -->
   <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
-    <h2 class="font-display text-sm font-semibold" style="color: var(--v-text);">Live System Status</h2>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <h2 class="font-display text-sm font-semibold" style="color: var(--v-text);">Live System Status</h2>
+      <button type="button" id="cleanupDriveNowBtn" onclick="cleanupDriveNow()" class="btn-soft border text-xs self-start sm:self-auto"
+        style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        <span>Clean up uploaded Drive clips</span>
+      </button>
+    </div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs tabular-nums">
       <div class="v-inset p-3.5 rounded-xl space-y-1">
         <p class="text-[11px]" style="color: var(--v-text-muted);">YouTube Shorts</p>
@@ -41,16 +48,16 @@
         <p id="stPoll" class="font-semibold text-white">Checking...</p>
       </div>
       <div class="v-inset p-3.5 rounded-xl space-y-1">
+        <p class="text-[11px]" style="color: var(--v-text-muted);">Drive auto-delete</p>
+        <p id="stAutoDel" class="font-semibold text-emerald-400">Checking...</p>
+      </div>
+      <div class="v-inset p-3.5 rounded-xl space-y-1">
         <p class="text-[11px]" style="color: var(--v-text-muted);">Daily schedule</p>
         <p id="stSched" class="font-semibold text-white">Checking...</p>
       </div>
       <div class="v-inset p-3.5 rounded-xl space-y-1">
         <p class="text-[11px]" style="color: var(--v-text-muted);">Daily clip goal</p>
         <p id="stGoal" class="font-semibold text-emerald-400">Checking...</p>
-      </div>
-      <div class="v-inset p-3.5 rounded-xl space-y-1">
-        <p class="text-[11px]" style="color: var(--v-text-muted);">Duplicate lock</p>
-        <p class="font-semibold text-emerald-400">Active</p>
       </div>
     </div>
   </section>
@@ -59,7 +66,7 @@
   <form onsubmit="saveAllSettings(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
       <div class="border-b pb-3" style="border-color: var(--v-border);">
-        <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">1. Posting Permission Mode</h2>
+        <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Posting Permission Mode</h2>
         <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Choose automatic publishing or manual email approval per batch.</p>
       </div>
 
@@ -76,24 +83,30 @@
           <input type="radio" name="postMode" id="modeApproval" value="approval" class="mt-0.5 accent-amber-500 w-4 h-4 shrink-0" />
           <div>
             <p class="font-semibold text-amber-400">Require approval before posting</p>
-            <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">ViralOS emails you when clips are ready so you can review and tap Approve &amp; Post.</p>
+            <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">ViralOS emails you when clips are ready so you can review and approve them.</p>
           </div>
         </label>
       </div>
 
-      <div class="v-inset p-3.5 rounded-xl space-y-2 text-xs">
+      <div class="v-inset p-3.5 rounded-xl space-y-2.5 text-xs">
         <p class="font-medium" style="color: var(--v-text);">Default platforms</p>
-        <div class="flex items-center gap-6">
-          <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-200"><input id="setAutoYt" type="checkbox" class="accent-rose-500 w-4 h-4" /> YouTube Shorts</label>
-          <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-200"><input id="setAutoIg" type="checkbox" class="accent-blue-500 w-4 h-4" /> Instagram Reels</label>
+        <div class="flex flex-wrap items-center gap-6">
+          <label class="inline-flex items-center gap-2.5 cursor-pointer font-medium text-slate-200">
+            <input id="setAutoYt" type="checkbox" class="v-switch" />
+            <span>YouTube Shorts</span>
+          </label>
+          <label class="inline-flex items-center gap-2.5 cursor-pointer font-medium text-slate-200">
+            <input id="setAutoIg" type="checkbox" class="v-switch" />
+            <span>Instagram Reels</span>
+          </label>
         </div>
       </div>
     </section>
 
     <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
       <div class="border-b pb-3" style="border-color: var(--v-border);">
-        <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">2. Daily Schedule &amp; Automation</h2>
-        <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Control Drive auto-sync, upload spacing, daily target, and retries.</p>
+        <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Drive Sync &amp; Cleanup Automation</h2>
+        <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Control Drive auto-sync, automatic post-upload deletion, spacing, and retries.</p>
       </div>
 
       <div class="space-y-2.5 text-xs">
@@ -102,7 +115,15 @@
             <p class="font-semibold text-white">Auto-sync Google Drive</p>
             <p class="text-[11px]" style="color: var(--v-text-muted);">Check your Drive folder automatically for new clips</p>
           </div>
-          <input id="setAutoPoll" type="checkbox" class="accent-emerald-500 w-5 h-5 shrink-0" />
+          <input id="setAutoPoll" type="checkbox" class="v-switch is-live" />
+        </label>
+
+        <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
+          <div>
+            <p class="font-semibold text-white">Auto-delete uploaded Drive clips</p>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Remove the .mp4 and .json from your Drive folder as soon as publishing finishes</p>
+          </div>
+          <input id="setAutoDeleteDrive" type="checkbox" class="v-switch is-live" />
         </label>
 
         <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
@@ -110,7 +131,7 @@
             <p class="font-semibold text-white">Auto-schedule spacing</p>
             <p class="text-[11px]" style="color: var(--v-text-muted);">Space queued clips apart automatically</p>
           </div>
-          <input id="setAutoSched" type="checkbox" class="accent-blue-500 w-5 h-5 shrink-0" />
+          <input id="setAutoSched" type="checkbox" class="v-switch" />
         </label>
       </div>
 
@@ -181,6 +202,28 @@
     toast('API Secret copied.');
   }
 
+  async function cleanupDriveNow() {
+    const btn = document.getElementById('cleanupDriveNowBtn');
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Cleaning Drive...';
+    try {
+      const r = await fetch('/api/drive/cleanup-done', { method: 'POST', headers: hdrs() });
+      const d = await r.json();
+      if (!r.ok) return toast(d.error || 'Drive cleanup failed.', false);
+      if (d.deleted_count > 0) {
+        toast(`Removed ${d.deleted_count} uploaded file(s) from Google Drive.`);
+      } else {
+        toast('Google Drive is already clean — no uploaded files left.');
+      }
+    } catch (e) {
+      toast('Network error while cleaning Drive.', false);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    }
+  }
+
   async function loadSettingsPage() {
     const r = await fetch('/api/credentials', { headers: hdrs() });
     if (!r.ok) return;
@@ -192,11 +235,13 @@
       el.className = 'font-semibold ' + (ok ? 'text-emerald-400' : 'text-amber-400');
     };
 
+    const autoDel = c.auto_delete_drive_after_upload !== false;
     setTxt('stYt', c.youtube_ready ? 'Connected' : 'Not connected', c.youtube_ready);
     setTxt('stDrive', c.drive_ready ? 'Connected' : 'Not connected', c.drive_ready);
     setTxt('stIg', c.instagram_ready ? 'Connected' : 'Not connected', c.instagram_ready);
     setTxt('stMode', c.require_approval_before_post ? 'Approval required' : 'Auto-post on', !c.require_approval_before_post);
     setTxt('stPoll', c.auto_poll_drive ? `On (${Math.round((c.poll_interval_seconds||600)/60)}m)` : 'Off (manual)', c.auto_poll_drive);
+    setTxt('stAutoDel', autoDel ? 'On (after live)' : 'Off (keep files)', autoDel);
     setTxt('stSched', c.auto_schedule_enabled ? `Spaced (${c.schedule_gap_minutes}m)` : 'Instant', c.auto_schedule_enabled);
     document.getElementById('stGoal').textContent = `${c.daily_goal || 6} clips / day`;
 
@@ -205,6 +250,7 @@
     document.getElementById('setAutoYt').checked = c.auto_youtube !== false;
     document.getElementById('setAutoIg').checked = Boolean(c.auto_instagram);
     document.getElementById('setAutoPoll').checked = Boolean(c.auto_poll_drive);
+    document.getElementById('setAutoDeleteDrive').checked = autoDel;
     document.getElementById('setAutoSched').checked = Boolean(c.auto_schedule_enabled);
     document.getElementById('setGap').value = c.schedule_gap_minutes || 120;
     document.getElementById('setPoll').value = c.poll_interval_seconds || 600;
@@ -226,6 +272,7 @@
           auto_youtube: document.getElementById('setAutoYt').checked,
           auto_instagram: document.getElementById('setAutoIg').checked,
           auto_poll_drive: document.getElementById('setAutoPoll').checked,
+          auto_delete_drive_after_upload: document.getElementById('setAutoDeleteDrive').checked,
           auto_schedule_enabled: document.getElementById('setAutoSched').checked,
           schedule_gap_minutes: Number(document.getElementById('setGap').value),
           poll_interval_seconds: Number(document.getElementById('setPoll').value),
@@ -234,7 +281,7 @@
           default_privacy: document.getElementById('setPrivacy').value,
         })
       });
-      if (!r.ok) return toast('Failed to save settings', false);
+      if (!r.ok) return toast('Failed to save settings.', false);
       toast('Settings saved.');
       await loadSettingsPage();
     } finally {

@@ -8,6 +8,7 @@ import requests
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 import io
 import json as _json
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload, MediaIoBaseUpload
@@ -125,7 +126,9 @@ class CloudUploaders:
     def list_drive_files(self, folder_id: str) -> List[Dict]:
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
         q = f"'{folder_id}' in parents and trashed = false"
-        return drive.files().list(q=q, fields="files(id, name, mimeType)", pageSize=50).execute().get("files", [])
+        return drive.files().list(
+            q=q, fields="files(id, name, mimeType)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
+        ).execute().get("files", [])
 
     def download_from_drive(self, file_id: str, dest: Path) -> Path:
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
@@ -155,14 +158,22 @@ class CloudUploaders:
         media = MediaIoBaseUpload(io.BytesIO(raw_bytes), mimetype="application/json", resumable=False)
         return drive.files().create(body=meta, media_body=media, fields="id,name", supportsAllDrives=True).execute()
 
-    def delete_drive_file(self, file_id: str, allowed_folder_id: str) -> bool:
-        """Permanently delete a file ONLY if it is directly inside allowed_folder_id."""
+    def delete_drive_file(self, file_id: str, allowed_folder_id: str, drive_service=None) -> str:
+        """Delete a file ONLY if it is directly inside allowed_folder_id; falls back to trashing on 403."""
         if not allowed_folder_id:
             raise PermissionError("Refused to delete: Drive folder ID is not configured.")
-        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
-        meta = drive.files().get(
-            fileId=file_id, fields="id,name,parents,mimeType", supportsAllDrives=True
-        ).execute()
+        drive = drive_service or build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        try:
+            meta = drive.files().get(
+                fileId=file_id, fields="id,name,parents,mimeType,trashed", supportsAllDrives=True
+            ).execute()
+        except HttpError as exc:
+            status = getattr(exc, "status_code", None) or getattr(getattr(exc, "resp", None), "status", None)
+            if status == 404:
+                return "already_deleted"
+            raise
+        if meta.get("trashed"):
+            return "already_deleted"
         parents = meta.get("parents") or []
         if allowed_folder_id not in parents:
             raise PermissionError(
@@ -170,8 +181,62 @@ class CloudUploaders:
             )
         if meta.get("mimeType") == "application/vnd.google-apps.folder":
             raise PermissionError("Safety block: refusing to delete a folder.")
-        drive.files().delete(fileId=file_id, supportsAllDrives=True).execute()
-        return True
+        try:
+            drive.files().delete(fileId=file_id, supportsAllDrives=True).execute()
+            return "deleted"
+        except HttpError as exc:
+            status = getattr(exc, "status_code", None) or getattr(getattr(exc, "resp", None), "status", None)
+            if status == 404:
+                return "already_deleted"
+            if status == 403:
+                drive.files().update(fileId=file_id, body={"trashed": True}, supportsAllDrives=True).execute()
+                return "trashed"
+            raise
+
+    def delete_drive_clip_pair(self, mp4_file_id: str, allowed_folder_id: str) -> Dict:
+        """Delete an uploaded MP4 and its matching .json sidecar inside allowed_folder_id."""
+        if not allowed_folder_id:
+            raise PermissionError("Refused to delete: Drive folder ID is not configured.")
+        drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        deleted: List[Dict] = []
+        errors: List[Dict] = []
+
+        mp4_name = ""
+        try:
+            meta = drive.files().get(
+                fileId=mp4_file_id, fields="id,name,parents,mimeType,trashed", supportsAllDrives=True
+            ).execute()
+            mp4_name = meta.get("name") or ""
+        except HttpError as exc:
+            status = getattr(exc, "status_code", None) or getattr(getattr(exc, "resp", None), "status", None)
+            if status == 404:
+                return {"deleted": [], "errors": [], "already_gone": True}
+            raise
+
+        targets = [{"id": mp4_file_id, "name": mp4_name or mp4_file_id}]
+        if mp4_name:
+            stem = Path(mp4_name).stem
+            json_name = f"{stem}.json"
+            try:
+                q = f"'{allowed_folder_id}' in parents and trashed = false"
+                siblings = drive.files().list(
+                    q=q, fields="files(id,name)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
+                ).execute().get("files", [])
+                for f in siblings:
+                    if f.get("id") != mp4_file_id and (f.get("name") or "").lower() == json_name.lower():
+                        targets.append({"id": f["id"], "name": f["name"]})
+            except Exception as exc:
+                errors.append({"id": "", "name": json_name, "error": str(exc)})
+
+        for item in targets:
+            try:
+                action = self.delete_drive_file(item["id"], allowed_folder_id=allowed_folder_id, drive_service=drive)
+                if action != "already_deleted":
+                    deleted.append({"id": item["id"], "name": item["name"], "action": action})
+            except Exception as exc:
+                errors.append({"id": item["id"], "name": item["name"], "error": str(exc)})
+
+        return {"deleted": deleted, "errors": errors, "already_gone": False}
 
     def download_from_url(self, url: str, dest: Path) -> Path:
         with requests.get(url, stream=True, timeout=300) as resp:

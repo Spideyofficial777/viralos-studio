@@ -3,40 +3,67 @@
 
 {% block content %}
 <div class="w-full min-w-0 space-y-6">
-  <section class="v-panel rounded-2xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div>
-      <h1 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--v-text);">Captured Leads</h1>
-      <p class="text-xs sm:text-sm mt-1" style="color: var(--v-text-muted);">Emails and phone numbers captured via Comment-to-DM funnels, ready for CSV export.</p>
+  <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--v-text);">Captured Leads</h1>
+        <p class="text-xs sm:text-sm mt-1" style="color: var(--v-text-muted);">Emails and phone numbers captured via Comment-to-DM funnels, ready to search or export.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button onclick="exportCsv()" class="btn-pro btn-primary text-xs">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export CSV</span>
+        </button>
+        <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">DM Campaigns</a>
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-      <select id="leadCampaignFilter" onchange="loadLeads()" class="px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white">
+
+    <div class="grid grid-cols-3 gap-3 text-xs tabular-nums">
+      <div class="v-inset p-3.5 rounded-xl">
+        <p class="text-[11px]" style="color: var(--v-text-muted);">Total leads</p>
+        <p id="leadStatTotal" class="font-display text-xl sm:text-2xl font-bold mt-1" style="color: var(--v-text);">0</p>
+      </div>
+      <div class="v-inset p-3.5 rounded-xl">
+        <p class="text-[11px]" style="color: var(--v-text-muted);">Emails</p>
+        <p id="leadStatEmails" class="font-display text-xl sm:text-2xl font-bold text-blue-400 mt-1">0</p>
+      </div>
+      <div class="v-inset p-3.5 rounded-xl">
+        <p class="text-[11px]" style="color: var(--v-text-muted);">Phone numbers</p>
+        <p id="leadStatPhones" class="font-display text-xl sm:text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="v-panel rounded-2xl border p-4 sm:p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <input id="leadSearch" type="search" oninput="renderLeads()" placeholder="Search username, email, phone, or campaign..."
+        class="w-full sm:w-72 px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+      <select id="leadCampaignFilter" onchange="loadLeads()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500">
         <option value="">All campaigns</option>
         {% for c in campaigns %}
         <option value="{{ c.id }}">{{ c.name }}</option>
         {% endfor %}
       </select>
-      <button onclick="exportCsv()" class="btn-pro bg-emerald-600 hover:bg-emerald-500 text-white text-xs">Export CSV</button>
-      <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="btn-soft border text-xs"
-        style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Campaigns</a>
     </div>
-  </section>
 
-  <section class="v-panel rounded-2xl border p-4 sm:p-5 overflow-x-auto">
-    <table class="w-full text-left text-xs">
-      <thead class="border-b" style="border-color: var(--v-border); color: var(--v-text-muted);">
-        <tr>
-          <th class="py-3 px-3 font-medium">Campaign</th>
-          <th class="py-3 px-3 font-medium">Instagram user</th>
-          <th class="py-3 px-3 font-medium">Email</th>
-          <th class="py-3 px-3 font-medium">Phone</th>
-          <th class="py-3 px-3 font-medium">Welcome email</th>
-          <th class="py-3 px-3 font-medium">Captured</th>
-        </tr>
-      </thead>
-      <tbody id="leadsBody" class="divide-y divide-slate-800/70 text-slate-200 tabular-nums">
-        <tr><td colspan="6" class="py-6 text-center text-slate-500">Loading leads...</td></tr>
-      </tbody>
-    </table>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="border-b" style="border-color: var(--v-border); color: var(--v-text-muted);">
+          <tr>
+            <th class="py-3 px-3 font-medium">Campaign</th>
+            <th class="py-3 px-3 font-medium">Instagram user</th>
+            <th class="py-3 px-3 font-medium">Email</th>
+            <th class="py-3 px-3 font-medium">Phone</th>
+            <th class="py-3 px-3 font-medium">Welcome email</th>
+            <th class="py-3 px-3 font-medium">Captured</th>
+          </tr>
+        </thead>
+        <tbody id="leadsBody" class="divide-y divide-slate-800/70 text-slate-200 tabular-nums">
+          <tr><td colspan="6" class="py-8 text-center text-slate-500">Loading leads...</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </div>
 {% endblock %}
@@ -44,6 +71,11 @@
 {% block scripts %}
 <script>
   const USER_API_SECRET = {{ user.api_secret|tojson }};
+  let allLeads = [];
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
 
   async function loadLeads() {
     const cid = document.getElementById('leadCampaignFilter').value;
@@ -51,18 +83,33 @@
     const r = await fetch(url, { headers: { 'X-API-Secret': USER_API_SECRET } });
     if (!r.ok) return;
     const d = await r.json();
+    allLeads = d.leads || [];
+    document.getElementById('leadStatTotal').textContent = allLeads.length;
+    document.getElementById('leadStatEmails').textContent = allLeads.filter(l => (l.email || '').trim()).length;
+    document.getElementById('leadStatPhones').textContent = allLeads.filter(l => (l.phone || '').trim()).length;
+    renderLeads();
+  }
+
+  function renderLeads() {
+    const q = (document.getElementById('leadSearch').value || '').trim().toLowerCase();
+    const list = allLeads.filter(l => {
+      if (!q) return true;
+      return `${l.campaign_name || ''} ${l.recipient_username || ''} ${l.recipient_ig_id || ''} ${l.email || ''} ${l.phone || ''}`.toLowerCase().includes(q);
+    });
     const tbody = document.getElementById('leadsBody');
-    if (!d.leads.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500">No leads captured yet.</td></tr>';
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-500">
+        ${allLeads.length ? 'No leads match your search.' : 'No leads captured yet. Turn on Lead Capture inside a DM Campaign to collect emails and phone numbers.'}
+      </td></tr>`;
       return;
     }
-    tbody.innerHTML = d.leads.map(l => `
+    tbody.innerHTML = list.map(l => `
       <tr class="hover:bg-slate-900/50 transition">
-        <td class="py-3 px-3 font-medium text-white">${l.campaign_name || ('#' + l.campaign_id)}</td>
-        <td class="py-3 px-3 text-blue-400 font-medium">${l.recipient_username ? '@' + l.recipient_username : l.recipient_ig_id}</td>
-        <td class="py-3 px-3">${l.email || '—'}</td>
-        <td class="py-3 px-3">${l.phone || '—'}</td>
-        <td class="py-3 px-3">${l.welcome_email_sent ? '<span class="text-emerald-400 font-semibold">Sent</span>' : '<span class="text-slate-500">—</span>'}</td>
+        <td class="py-3 px-3 font-medium text-white">${esc(l.campaign_name || ('#' + l.campaign_id))}</td>
+        <td class="py-3 px-3 text-blue-400 font-medium">${esc(l.recipient_username ? '@' + l.recipient_username : l.recipient_ig_id)}</td>
+        <td class="py-3 px-3">${esc(l.email || '—')}</td>
+        <td class="py-3 px-3">${esc(l.phone || '—')}</td>
+        <td class="py-3 px-3">${l.welcome_email_sent ? '<span class="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/15 text-emerald-400 font-medium">Sent</span>' : '<span class="text-slate-500">—</span>'}</td>
         <td class="py-3 px-3 text-slate-400">${new Date(l.created_at * 1000).toLocaleString()}</td>
       </tr>
     `).join('');

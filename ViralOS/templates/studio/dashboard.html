@@ -1,323 +1,348 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- Clean Greeting + Quick Stats Strip -->
-<section class="rounded-2xl v-panel border border-slate-800/80 p-4 sm:p-6 space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div>
-      <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
-      <p class="text-xs text-slate-400 mt-0.5">Schedule YouTube Shorts &amp; Instagram Reels independently or together in one clean studio.</p>
-    </div>
-    <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.youtube else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.youtube else 'bg-amber-400' }}"></span>
-        YouTube
-      </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.drive else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.drive else 'bg-amber-400' }}"></span>
-        Drive
-      </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition {{ 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' if status.instagram else 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20' }}">
-        <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.instagram else 'bg-amber-400' }}"></span>
-        Instagram
-      </a>
-      <a href="{{ url_for('connections_page') }}"
-        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700 transition">
-        ⚙ Integrations
-      </a>
-    </div>
-  </div>
-
-  <!-- Simple 3-Stat Bar -->
-  <div class="grid grid-cols-3 gap-2.5 sm:gap-4 pt-1">
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-      <div class="flex items-center justify-between gap-1">
-        <span class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Goal</span>
-        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-blue-400 whitespace-nowrap">0 / {{ status.daily_goal }}</span>
-      </div>
-      <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5">
-        <div id="goalBar" class="h-full w-0 bg-blue-500 rounded-full transition-all duration-500"></div>
-      </div>
-    </div>
-
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-      <p class="text-[11px] text-slate-400 font-medium">Published</p>
-      <div class="flex items-baseline gap-2 mt-1">
-        <span id="statDone" class="text-xl sm:text-2xl font-extrabold text-emerald-400">0</span>
-        <span id="statRate" class="text-[10px] text-slate-500 hidden sm:inline">100%</span>
-      </div>
-    </div>
-
-    <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-      <p class="text-[11px] text-slate-400 font-medium">In Queue</p>
-      <p id="statActive" class="text-xl sm:text-2xl font-extrabold text-sky-400 mt-1">0</p>
-    </div>
-  </div>
-</section>
-
-{% if not status.youtube or not status.drive or not status.instagram %}
-<!-- Quick Setup Checklist Banner -->
-<section class="v-panel rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-  <div class="space-y-1">
-    <p class="font-display text-sm font-bold" style="color: var(--v-text);">Finish setting up your studio</p>
-    <p class="text-xs" style="color: var(--v-text-muted);">Connect your accounts once to unlock 1-click Shorts &amp; Reels scheduling and Comment-to-DM automation.</p>
-  </div>
-  <div class="flex flex-wrap items-center gap-2 shrink-0">
-    {% if not status.youtube %}
-    <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
-      style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
-      + Connect YouTube
-    </a>
-    {% endif %}
-    {% if not status.drive %}
-    <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
-      style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
-      + Connect Drive
-    </a>
-    {% endif %}
-    {% if not status.instagram %}
-    <a href="/api/instagram/connect" class="btn-pro btn-primary text-xs">
-      + Connect Instagram
-    </a>
-    {% endif %}
-  </div>
-</section>
-{% endif %}
-
-<!-- Clean 3-Tab Navigation -->
-<nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
-  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-sm">Upload &amp; Schedule</button>
-  <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
-  <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
-</nav>
-
-<!-- TAB 1: UPLOAD & SEPARATE YT / IG SCHEDULER -->
-<section id="tab-publish" class="tab-pane max-w-4xl space-y-5">
-  <div class="rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-xl shadow-black/20">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="w-full min-w-0 space-y-6">
+  <!-- Studio Broadcast Header + Telemetry Strip -->
+  <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
       <div>
-        <h2 class="text-base font-bold text-white">New Short / Reel</h2>
-        <p class="text-xs text-slate-400">Pick a video, customize captions, and schedule YouTube &amp; Instagram separately</p>
+        <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight" style="color: var(--v-text);">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
+        <p class="text-xs sm:text-sm mt-0.5" style="color: var(--v-text-muted);">Publish YouTube Shorts and Instagram Reels independently or together with automatic Drive cleanup.</p>
       </div>
-      <div class="inline-flex self-start sm:self-auto rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs">
-        <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">MP4 File</button>
-        <button type="button" id="modeApi" onclick="switchInput('api')" class="px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold">Drive / URL</button>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+        <a href="{{ url_for('connections_page') }}"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition {{ 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' if status.youtube else 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/15' }}">
+          <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.youtube else 'bg-amber-400' }}"></span>
+          <span>YouTube</span>
+        </a>
+        <a href="{{ url_for('connections_page') }}"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition {{ 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' if status.drive else 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/15' }}">
+          <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.drive else 'bg-amber-400' }}"></span>
+          <span>Drive</span>
+        </a>
+        <a href="{{ url_for('connections_page') }}"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition {{ 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' if status.instagram else 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/15' }}">
+          <span class="w-1.5 h-1.5 rounded-full {{ 'bg-emerald-400' if status.instagram else 'bg-amber-400' }}"></span>
+          <span>Instagram</span>
+        </a>
+        <a href="{{ url_for('settings_page') }}"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition {{ 'bg-blue-500/10 text-blue-400 border-blue-500/25' if status.auto_delete_drive else 'border-slate-700 text-slate-400' }}"
+          title="Configure automatic Google Drive cleanup in Settings">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          <span>Auto-clean {{ 'On' if status.auto_delete_drive else 'Off' }}</span>
+        </a>
       </div>
     </div>
 
-    <div class="space-y-4">
-      <!-- Video Source: File -->
-      <div id="wrapFile">
-        <label for="videoFile" id="dropZone"
-          class="flex flex-col items-center justify-center w-full py-7 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-blue-500/70 bg-slate-950/60 cursor-pointer transition text-center">
-          <span class="text-xs sm:text-sm font-bold text-blue-400">Tap to select 9:16 MP4 video</span>
-          <span id="fileMeta" class="text-[11px] text-slate-500 mt-1">Up to 512 MB · MP4 with AAC audio</span>
-          <input id="videoFile" type="file" accept="video/mp4" class="hidden" onchange="onFilePicked(this)" />
-        </label>
-      </div>
-
-      <!-- Video Source: Drive / URL + Live Drive Picker -->
-      <div id="wrapApi" class="hidden space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="text-xs font-semibold text-slate-400">Google Drive File ID</label>
-              <button type="button" onclick="openDriveBrowser()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300">📂 Browse Drive Clips</button>
-            </div>
-            <input id="driveFileId" type="text" placeholder="1AbCdEf... or click Browse Drive"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-400 mb-1.5">Or Direct MP4 URL</label>
-            <input id="videoUrl" type="url" placeholder="https://.../clip.mp4"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
-          </div>
+    <!-- 4-Metric Telemetry Strip -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 tabular-nums">
+      <div class="v-inset p-3.5 sm:p-4 rounded-xl">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium" style="color: var(--v-text-muted);">Daily goal</span>
+          <span id="statToday" class="text-xs font-bold text-blue-400">0 / {{ status.daily_goal }}</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-3">
+          <div id="goalBar" class="h-full w-0 bg-blue-500 rounded-full transition-all duration-500"></div>
         </div>
       </div>
 
-      <!-- Template Picker -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Caption Template (Optional)</label>
-        <select id="tplPicker" onchange="applyTemplate()" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-blue-500">
-          <option value="">— Write custom or choose saved template —</option>
-        </select>
-      </div>
-
-      <!-- Title -->
-      <div>
-        <div class="flex items-center justify-between mb-1.5">
-          <label class="text-xs font-semibold text-slate-400">Title (YouTube Shorts)</label>
-          <span id="ytCount" class="text-[11px] text-slate-500">0 / 100</span>
+      <div class="v-inset p-3.5 sm:p-4 rounded-xl">
+        <p class="text-xs font-medium" style="color: var(--v-text-muted);">Published</p>
+        <div class="flex items-baseline gap-2 mt-1">
+          <span id="statDone" class="font-display text-xl sm:text-2xl font-bold text-emerald-400">0</span>
+          <span id="statRate" class="text-[11px]" style="color: var(--v-text-subtle);">100% ok</span>
         </div>
-        <input id="ytTitle" type="text" required maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 Moment! 🔥 #shorts"
-          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
       </div>
 
-      <!-- Captions + 1-Tap Hashtag Chips -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div class="v-inset p-3.5 sm:p-4 rounded-xl">
+        <p class="text-xs font-medium" style="color: var(--v-text-muted);">In queue</p>
+        <p id="statActive" class="font-display text-xl sm:text-2xl font-bold text-sky-400 mt-1">0</p>
+      </div>
+
+      <div class="v-inset p-3.5 sm:p-4 rounded-xl">
+        <p class="text-xs font-medium" style="color: var(--v-text-muted);">Drive cleanup</p>
+        <div class="flex items-center justify-between gap-2 mt-1.5">
+          <span class="text-sm font-semibold {{ 'text-emerald-400' if status.auto_delete_drive else 'text-slate-400' }}">
+            {{ 'Auto-delete' if status.auto_delete_drive else 'Manual' }}
+          </span>
+          <a href="{{ url_for('settings_page') }}" class="text-[11px] font-medium text-blue-400 hover:underline">Edit</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {% if not status.youtube or not status.drive or not status.instagram %}
+  <!-- Setup Checklist Banner -->
+  <section class="v-panel rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div class="space-y-1">
+      <p class="font-display text-sm font-bold" style="color: var(--v-text);">Finish connecting your studio</p>
+      <p class="text-xs" style="color: var(--v-text-muted);">Connect your accounts once to unlock 1-click Shorts &amp; Reels scheduling and automatic Drive cleanup.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      {% if not status.youtube %}
+      <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
+        style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        Connect YouTube
+      </a>
+      {% endif %}
+      {% if not status.drive %}
+      <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
+        style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        Connect Drive
+      </a>
+      {% endif %}
+      {% if not status.instagram %}
+      <a href="/api/instagram/connect" class="btn-pro btn-primary text-xs">
+        Connect Instagram
+      </a>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- Segmented Studio Tabs -->
+  <nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 rounded-xl border w-full sm:w-fit"
+    style="background: var(--v-surface); border-color: var(--v-border);">
+    <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-lg bg-blue-600 text-white transition">Upload &amp; Schedule</button>
+    <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-medium rounded-lg text-slate-400 hover:text-white transition">Queue &amp; History</button>
+    <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-medium rounded-lg text-slate-400 hover:text-white transition">Templates &amp; API</button>
+  </nav>
+
+  <!-- TAB 1: UPLOAD & SEPARATE YT / IG SCHEDULER -->
+  <section id="tab-publish" class="tab-pane max-w-4xl space-y-5">
+    <div class="v-panel rounded-2xl border p-5 sm:p-7 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <label class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube Description</label>
-          <textarea id="ytDesc" rows="3" placeholder="Short description &amp; hashtags..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
+          <h2 class="font-display text-base font-bold" style="color: var(--v-text);">New Short or Reel</h2>
+          <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Choose a local MP4 or Drive clip, customize captions, and schedule YouTube and Instagram independently.</p>
         </div>
+        <div class="inline-flex self-start sm:self-auto rounded-lg p-1 border text-xs" style="background: var(--v-inset); border-color: var(--v-border);">
+          <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3.5 py-1.5 rounded-md bg-blue-600 text-white font-semibold transition">MP4 File</button>
+          <button type="button" id="modeApi" onclick="switchInput('api')" class="px-3.5 py-1.5 rounded-md text-slate-400 font-medium transition">Drive / URL</button>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <!-- Video Source: File -->
+        <div id="wrapFile">
+          <label for="videoFile" id="dropZone"
+            class="flex flex-col items-center justify-center w-full py-8 px-4 rounded-xl border-2 border-dashed border-slate-700/80 hover:border-blue-500/70 bg-slate-950/60 cursor-pointer transition text-center gap-1.5">
+            <svg class="w-7 h-7 text-blue-400 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="text-sm font-semibold text-white">Drop a 9:16 MP4 here or tap to browse</span>
+            <span id="fileMeta" class="text-xs" style="color: var(--v-text-subtle);">Up to 512 MB · H.264 MP4 with AAC audio</span>
+            <input id="videoFile" type="file" accept="video/mp4" class="hidden" onchange="onFilePicked(this)" />
+          </label>
+        </div>
+
+        <!-- Video Source: Drive / URL + Live Drive Picker -->
+        <div id="wrapApi" class="hidden space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="driveFileId" class="text-xs font-medium" style="color: var(--v-text-muted);">Google Drive File ID</label>
+                <button type="button" onclick="openDriveBrowser()" class="text-xs font-semibold text-blue-400 hover:underline">Browse Drive</button>
+              </div>
+              <input id="driveFileId" type="text" placeholder="1AbCdEf... or browse Drive"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="videoUrl" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Or direct MP4 URL</label>
+              <input id="videoUrl" type="url" placeholder="https://.../clip.mp4"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Template Picker -->
+        <div>
+          <label for="tplPicker" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Caption template (optional)</label>
+          <select id="tplPicker" onchange="applyTemplate()" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-blue-500">
+            <option value="">Write custom or choose a saved template</option>
+          </select>
+        </div>
+
+        <!-- Title -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="text-xs font-semibold text-slate-400">Instagram Reels Caption</label>
-            <span id="igCount" class="text-[11px] text-slate-500">0 / 2200</span>
+            <label for="ytTitle" class="text-xs font-medium" style="color: var(--v-text-muted);">Title (YouTube Shorts)</label>
+            <span id="ytCount" class="text-[11px] tabular-nums" style="color: var(--v-text-subtle);">0 / 100</span>
           </div>
-          <textarea id="igCaption" rows="3" maxlength="2200" oninput="updateCounts()" placeholder="Hook + hashtags for Reels..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
+          <input id="ytTitle" type="text" required maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 Moment #shorts"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
         </div>
-      </div>
 
-      <!-- 1-Tap Viral Hashtag Chips -->
-      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span class="text-slate-500 font-semibold mr-1">Quick Tags:</span>
-        <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-blue-400 border border-slate-800 transition">+ #shorts #gta6</button>
-        <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-fuchsia-300 border border-slate-800 transition">+ #reels #indiangaming</button>
-        <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 transition">+ #funny #viral</button>
-      </div>
-
-      <!-- SEPARATE MANUAL SCHEDULE CONTROLS FOR YOUTUBE & INSTAGRAM -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-        <!-- YouTube Manual Schedule Card -->
-        <div class="p-4 rounded-2xl bg-slate-950/80 border border-rose-500/25 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-rose-500/20 text-rose-300 font-extrabold text-[10px] flex items-center justify-center">YT</span>
-              <span class="text-xs font-bold text-white">YouTube Shorts Schedule</span>
+        <!-- Captions -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="ytDesc" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">YouTube description</label>
+            <textarea id="ytDesc" rows="3" placeholder="Short description and hashtags..."
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="igCaption" class="text-xs font-medium" style="color: var(--v-text-muted);">Instagram Reels caption</label>
+              <span id="igCount" class="text-[11px] tabular-nums" style="color: var(--v-text-subtle);">0 / 2200</span>
             </div>
-            <select id="privacy" class="px-2.5 py-1 text-[11px] rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
-              <option value="public">Public</option>
-              <option value="unlisted">Unlisted</option>
-              <option value="private">Private</option>
-            </select>
+            <textarea id="igCaption" rows="3" maxlength="2200" oninput="updateCounts()" placeholder="Hook and hashtags for Reels..."
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
           </div>
-
-          <input id="ytSchedTime" type="datetime-local" title="Leave blank to upload YouTube immediately"
-            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
-
-          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-            <button type="button" onclick="setPreset('ytSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
-          </div>
-
-          <button type="button" onclick="submitPlatform('youtube')"
-            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-rose-600 to-red-600 text-white">
-            Schedule / Publish YouTube Only
-          </button>
         </div>
 
-        <!-- Instagram Manual Schedule Card -->
-        <div class="p-4 rounded-2xl bg-slate-950/80 border border-fuchsia-500/25 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-fuchsia-500/20 text-fuchsia-300 font-extrabold text-[10px] flex items-center justify-center">IG</span>
-              <span class="text-xs font-bold text-white">Instagram Reels Schedule</span>
+        <!-- Quick Hashtags -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="font-medium mr-1" style="color: var(--v-text-subtle);">Quick tags:</span>
+          <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/80 hover:border-blue-500/40 text-slate-300 transition">+ #shorts #gta6</button>
+          <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/80 hover:border-blue-500/40 text-slate-300 transition">+ #reels #indiangaming</button>
+          <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/80 hover:border-blue-500/40 text-slate-300 transition">+ #funny #viral</button>
+        </div>
+
+        <!-- SEPARATE MANUAL SCHEDULE CONTROLS FOR YOUTUBE & INSTAGRAM -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <!-- YouTube Schedule Card -->
+          <div class="v-inset p-4 rounded-xl space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-400 font-bold text-[10px] flex items-center justify-center">YT</span>
+                <span class="text-xs font-semibold text-white">YouTube Shorts</span>
+              </div>
+              <select id="privacy" class="px-2.5 py-1 text-xs rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+                <option value="public">Public</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Private</option>
+              </select>
             </div>
-            <span class="text-[10px] font-semibold text-fuchsia-300/80">Reels + Feed</span>
+
+            <input id="ytSchedTime" type="datetime-local" title="Leave blank to upload immediately"
+              class="w-full px-3 py-2 text-sm rounded-lg bg-slate-900 border border-slate-700 text-slate-200" />
+
+            <div class="flex flex-wrap gap-1.5 text-[11px] font-medium">
+              <button type="button" onclick="setPreset('ytSchedTime', 'now')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
+              <button type="button" onclick="setPreset('ytSchedTime', '1h')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">+1 hr</button>
+              <button type="button" onclick="setPreset('ytSchedTime', '7pm')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
+              <button type="button" onclick="setPreset('ytSchedTime', '9am')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            </div>
+
+            <button type="button" onclick="submitPlatform('youtube')"
+              class="btn-soft w-full border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200">
+              Publish YouTube only
+            </button>
           </div>
 
-          <input id="igSchedTime" type="datetime-local" title="Leave blank to upload Instagram immediately"
-            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-slate-200" />
+          <!-- Instagram Schedule Card -->
+          <div class="v-inset p-4 rounded-xl space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 font-bold text-[10px] flex items-center justify-center">IG</span>
+                <span class="text-xs font-semibold text-white">Instagram Reels</span>
+              </div>
+              <span class="text-[11px]" style="color: var(--v-text-subtle);">Reels + Feed</span>
+            </div>
 
-          <div class="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-            <button type="button" onclick="setPreset('igSchedTime', 'now')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
-            <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">+1 Hr</button>
-            <button type="button" onclick="setPreset('igSchedTime', '7pm')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
-            <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            <input id="igSchedTime" type="datetime-local" title="Leave blank to upload immediately"
+              class="w-full px-3 py-2 text-sm rounded-lg bg-slate-900 border border-slate-700 text-slate-200" />
+
+            <div class="flex flex-wrap gap-1.5 text-[11px] font-medium">
+              <button type="button" onclick="setPreset('igSchedTime', 'now')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Now</button>
+              <button type="button" onclick="setPreset('igSchedTime', '1h')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">+1 hr</button>
+              <button type="button" onclick="setPreset('igSchedTime', '7pm')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300">7 PM</button>
+              <button type="button" onclick="setPreset('igSchedTime', '9am')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300">Tmrw 9 AM</button>
+            </div>
+
+            <button type="button" onclick="submitPlatform('instagram')"
+              class="btn-soft w-full border border-blue-500/35 bg-blue-500/15 hover:bg-blue-500/25 text-blue-200">
+              Publish Instagram only
+            </button>
           </div>
-
-          <button type="button" onclick="submitPlatform('instagram')"
-            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-blue-600 hover:bg-blue-500 text-white">
-            Schedule / Publish Instagram Only
-          </button>
         </div>
-      </div>
 
-      <!-- Publish / Schedule Both Button -->
-      <button type="button" onclick="submitPlatform('both')"
-        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-blue-600 hover:bg-blue-500 text-white">
-        Schedule / Publish Both (YouTube + Instagram)
+        <!-- Primary Action -->
+        <button type="button" onclick="submitPlatform('both')"
+          class="btn-pro btn-primary w-full py-3.5 text-sm font-semibold">
+          Publish to YouTube and Instagram
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Utilities Strip -->
+    <div class="flex flex-wrap items-center gap-2">
+      <button onclick="syncDrive()" class="btn-soft border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span>Sync Drive now</span>
       </button>
+      <button onclick="openDriveBrowser()" class="btn-soft border" style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+        <svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span>Browse Drive</span>
+      </button>
+      <button onclick="cleanupDoneDrive(this)" class="btn-soft border" style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        <span>Clean up uploaded</span>
+      </button>
+      <button onclick="sendDigest()" class="btn-soft border" style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">Email daily digest</button>
+      <button onclick="testEmail()" class="btn-soft border" style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">Test MailSetu</button>
     </div>
-  </div>
+  </section>
 
-  <!-- Slim Quick Utilities Strip -->
-  <div class="flex flex-wrap items-center gap-2.5">
-    <button onclick="syncDrive()" class="btn-soft bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition">Sync Google Drive Now</button>
-    <button onclick="openDriveBrowser()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">📂 Browse Drive Folder</button>
-    <button onclick="sendDigest()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Email Daily Digest</button>
-    <button onclick="testEmail()" class="btn-soft bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition">Test MailSetu</button>
-  </div>
-</section>
-
-<!-- TAB 2: QUEUE & HISTORY -->
-<section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-6 space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto min-w-0">
-      <h2 class="text-base font-bold text-white shrink-0">Upload Queue &amp; History</h2>
-      <input id="jobSearch" oninput="filterJobsUI()" placeholder="Search clips..."
-        class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
-    </div>
-    <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
-      <button onclick="loadJobs('all')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
-      <button onclick="loadJobs('pending_approval')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold">Needs Approval</button>
-      <button onclick="loadJobs('scheduled')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium">Scheduled</button>
-      <button onclick="loadJobs('running')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-medium">Running</button>
-      <button onclick="loadJobs('done')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
-      <button onclick="loadJobs('failed')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
-      <button onclick="retryAllFailed()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry Failed</button>
-      <button onclick="refreshAll()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 font-semibold">↻ Refresh</button>
-    </div>
-  </div>
-  <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-    <div class="col-span-full py-10 text-center text-slate-500">Loading your clips...</div>
-  </div>
-</section>
-
-<!-- TAB 3: TEMPLATES & COLLAPSIBLE DEVELOPER API -->
-<section id="tab-templates" class="tab-pane hidden space-y-5">
-  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
-    <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-2xl v-panel border border-slate-800/90 p-5 space-y-3 h-fit">
-      <h2 class="text-sm font-bold text-white">New Caption Template</h2>
-      <input id="tName" required placeholder="Template Name (e.g. GTA 6 Funny)" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
-      <input id="tCreator" placeholder="Creator Name" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
-      <input id="tPrefix" placeholder="YouTube Title Prefix" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
-      <textarea id="tDesc" rows="2" placeholder="Default YouTube Description" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
-      <textarea id="tIg" rows="2" placeholder="Default Instagram Caption" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
-      <input id="tTags" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
-      <button type="submit" class="w-full py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-500 hover:brightness-110 text-white">Save Template</button>
-    </form>
-
-    <div class="lg:col-span-3 rounded-2xl v-panel border border-slate-800/90 p-5 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h2 class="text-sm font-bold text-white">Saved Templates</h2>
-        <input id="tplSearch" oninput="renderTemplates()" placeholder="Search templates..."
-          class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+  <!-- TAB 2: QUEUE & HISTORY -->
+  <section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto min-w-0">
+        <h2 class="font-display text-base font-bold shrink-0" style="color: var(--v-text);">Upload Queue &amp; History</h2>
+        <input id="jobSearch" type="search" oninput="filterJobsUI()" placeholder="Search clips..."
+          class="w-full sm:w-52 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
       </div>
-      <div id="templatesList" class="grid grid-cols-1 gap-3 text-xs"></div>
+      <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
+        <button data-status="all" onclick="loadJobs('all')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold">All</button>
+        <button data-status="pending_approval" onclick="loadJobs('pending_approval')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-amber-300 font-medium">Needs approval</button>
+        <button data-status="scheduled" onclick="loadJobs('scheduled')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 font-medium">Scheduled</button>
+        <button data-status="running" onclick="loadJobs('running')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 font-medium">Uploading</button>
+        <button data-status="done" onclick="loadJobs('done')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 font-medium">Live</button>
+        <button data-status="failed" onclick="loadJobs('failed')" class="job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-rose-300 font-medium">Failed</button>
+        <button onclick="retryAllFailed()" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-medium">Retry failed</button>
+        <button onclick="refreshAll()" class="shrink-0 px-3.5 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 font-medium">Refresh</button>
+      </div>
     </div>
-  </div>
+    <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <div class="col-span-full py-10 text-center text-slate-500">Loading your clips...</div>
+    </div>
+  </section>
 
-  <details class="rounded-2xl v-panel border border-slate-800/90 p-5 group">
-    <summary class="cursor-pointer list-none flex items-center justify-between text-sm font-bold text-white">
-      <span>Developer API &amp; Activity Logs</span>
-      <span class="text-xs font-semibold text-blue-400 group-open:hidden">Show ▾</span>
-      <span class="text-xs font-semibold text-slate-400 hidden group-open:inline">Hide ▴</span>
-    </summary>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4 pt-4 border-t border-slate-800/80">
-      <div class="space-y-3 min-w-0">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-xs font-bold text-slate-200">Your Secret API Trigger (cURL)</h3>
-          <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white shrink-0">Copy cURL</button>
+  <!-- TAB 3: TEMPLATES & DEVELOPER API -->
+  <section id="tab-templates" class="tab-pane hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+      <form onsubmit="addTemplate(event)" class="lg:col-span-2 v-panel rounded-2xl border p-5 space-y-3 h-fit">
+        <h2 class="font-display text-sm font-bold" style="color: var(--v-text);">New Caption Template</h2>
+        <input id="tName" required placeholder="Template name (e.g. GTA 6 Funny)" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+        <input id="tCreator" placeholder="Creator name" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+        <input id="tPrefix" placeholder="YouTube title prefix" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+        <textarea id="tDesc" rows="2" placeholder="Default YouTube description" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
+        <textarea id="tIg" rows="2" placeholder="Default Instagram caption" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
+        <input id="tTags" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+        <button type="submit" class="btn-pro btn-primary w-full text-xs">Save template</button>
+      </form>
+
+      <div class="lg:col-span-3 v-panel rounded-2xl border p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 class="font-display text-sm font-bold" style="color: var(--v-text);">Saved Templates</h2>
+          <input id="tplSearch" type="search" oninput="renderTemplates()" placeholder="Search templates..."
+            class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
         </div>
-        <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-blue-400 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
+        <div id="templatesList" class="grid grid-cols-1 gap-3 text-xs"></div>
+      </div>
+    </div>
+
+    <details class="v-panel rounded-2xl border p-5 group">
+      <summary class="cursor-pointer list-none flex items-center justify-between text-sm font-semibold" style="color: var(--v-text);">
+        <span>Developer API &amp; Activity Logs</span>
+        <span class="text-xs font-medium text-blue-400 group-open:hidden">Show</span>
+        <span class="text-xs font-medium text-slate-400 hidden group-open:inline">Hide</span>
+      </summary>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4 pt-4 border-t" style="border-color: var(--v-border);">
+        <div class="space-y-3 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-slate-200">API Trigger (cURL)</h3>
+            <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white shrink-0">Copy cURL</button>
+          </div>
+          <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-blue-400 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
   -H "Content-Type: application/json" \
   -H "X-API-Secret: {{ user.api_secret }}" \
   -d '{
@@ -326,27 +351,31 @@
     "ig_caption": "Watch till the end! #reels",
     "platforms": ["youtube", "instagram"]
   }'</pre>
-      </div>
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold text-slate-200">Recent Activity Logs</h3>
-          <button onclick="loadLogs()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button>
         </div>
-        <div id="logsList" class="space-y-1.5 max-h-60 overflow-y-auto font-mono text-[11px]"></div>
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-slate-200">Recent Activity Logs</h3>
+            <button onclick="loadLogs()" class="px-3 py-1 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Refresh</button>
+          </div>
+          <div id="logsList" class="space-y-1.5 max-h-60 overflow-y-auto font-mono text-[11px]"></div>
+        </div>
       </div>
-    </div>
-  </details>
-</section>
+    </details>
+  </section>
+</div>
 
 <!-- LIVE GOOGLE DRIVE CLIP BROWSER MODAL -->
-<div id="driveModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-  <div class="w-full max-w-lg rounded-3xl bg-slate-950 border border-slate-800 p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
-    <div class="flex items-center justify-between gap-2">
+<div id="driveModal" onclick="if(event.target===this) closeDriveBrowser()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-xl rounded-2xl v-panel border p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+    <div class="flex items-center justify-between gap-3 pb-3 border-b" style="border-color: var(--v-border);">
       <div>
-        <h3 class="text-sm font-bold text-white">Select Clip from Google Drive</h3>
-        <p class="text-[11px] text-slate-400">Auto-fills File ID, title &amp; caption from matching JSON</p>
+        <h3 class="font-display text-base font-bold" style="color: var(--v-text);">Google Drive Clips</h3>
+        <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Auto-fills File ID, title, and caption from matching JSON. Uploaded clips auto-delete when enabled.</p>
       </div>
-      <button onclick="closeDriveBrowser()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="cleanupDoneDrive(this, true)" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300">Clean uploaded</button>
+        <button type="button" onclick="closeDriveBrowser()" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
+      </div>
     </div>
     <div id="driveFilesList" class="space-y-2 overflow-y-auto text-xs flex-1 pr-1">
       <p class="text-center py-8 text-slate-500">Loading Drive folder...</p>
@@ -355,16 +384,16 @@
 </div>
 
 <!-- RESCHEDULE JOB MODAL -->
-<div id="reschedModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-  <div class="w-full max-w-sm rounded-3xl bg-slate-950 border border-slate-800 p-5 space-y-4 shadow-2xl">
+<div id="reschedModal" onclick="if(event.target===this) closeResched()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="w-full max-w-sm rounded-2xl v-panel border p-5 space-y-4 shadow-2xl">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-bold text-white">Reschedule Clip</h3>
-      <button onclick="closeResched()" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
+      <h3 class="font-display text-base font-bold" style="color: var(--v-text);">Reschedule Clip</h3>
+      <button type="button" onclick="closeResched()" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold">✕</button>
     </div>
-    <input id="reschedInput" type="datetime-local" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900 border border-slate-700 text-white" />
+    <input id="reschedInput" type="datetime-local" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-900 border border-slate-700 text-white" />
     <div class="flex justify-end gap-2">
-      <button onclick="closeResched()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300">Cancel</button>
-      <button onclick="confirmResched()" class="px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white">Save New Time</button>
+      <button type="button" onclick="closeResched()" class="btn-soft bg-slate-800 text-slate-300">Cancel</button>
+      <button type="button" onclick="confirmResched()" class="btn-pro btn-primary text-xs">Save time</button>
     </div>
   </div>
 </div>
@@ -374,24 +403,61 @@
 <script>
   let inputMode = 'file';
   let cachedTemplates = [];
+  let cachedJobs = [];
+  let currentJobFilter = 'all';
   let reschedJobId = null;
   const USER_API_SECRET = {{ user.api_secret|tojson }};
   function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeDriveBrowser();
+      closeResched();
+    }
+  });
+
+  // Drag & drop polish on dropZone
+  (function initDropZone() {
+    const dz = document.getElementById('dropZone');
+    const inp = document.getElementById('videoFile');
+    if (!dz || !inp) return;
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dz.classList.add('border-blue-500', 'bg-blue-500/10');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dz.classList.remove('border-blue-500', 'bg-blue-500/10');
+    }));
+    dz.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (!f) return;
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      inp.files = dt.files;
+      onFilePicked(inp);
+    });
+  })();
+
   setTimeout(() => { refreshAll(); if (new URLSearchParams(location.search).get('tab') === 'jobs') openTab('jobs'); }, 100);
   setInterval(() => { if (!document.getElementById('tab-jobs').classList.contains('hidden')) refreshAll(); }, 10000);
 
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
     t.textContent = msg;
-    t.className = 'fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-sm px-4 py-3 rounded-2xl text-xs font-semibold shadow-2xl border backdrop-blur z-50 ' +
-      (ok ? 'bg-emerald-950/90 border-emerald-700 text-emerald-200' : 'bg-rose-950/90 border-rose-700 text-rose-200');
+    t.className = 'fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-4 py-3 rounded-xl text-xs font-medium shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-950/95 border-emerald-700 text-emerald-200' : 'bg-rose-950/95 border-rose-700 text-rose-200');
     t.classList.remove('hidden');
     setTimeout(() => t.classList.add('hidden'), 4500);
   }
 
   function onFilePicked(input) {
     const f = input.files[0];
-    document.getElementById('fileMeta').textContent = f ? `${f.name} (${(f.size / (1024*1024)).toFixed(1)} MB)` : 'Up to 512 MB · MP4 with AAC audio';
+    document.getElementById('fileMeta').textContent = f ? `${f.name} (${(f.size / (1024*1024)).toFixed(1)} MB)` : 'Up to 512 MB · H.264 MP4 with AAC audio';
   }
 
   function updateCounts() {
@@ -405,7 +471,7 @@
     if (!d.value.includes(tags)) d.value = (d.value.trim() + ' ' + tags).trim();
     if (!ig.value.includes(tags)) ig.value = (ig.value.trim() + ' ' + tags).trim();
     updateCounts();
-    toast('Added hashtags!');
+    toast('Added hashtags.');
   }
 
   function toLocalInputValue(date) {
@@ -415,7 +481,7 @@
 
   function setPreset(elId, preset) {
     const el = document.getElementById(elId);
-    if (preset === 'now') { el.value = ''; toast('Set to upload immediately'); return; }
+    if (preset === 'now') { el.value = ''; toast('Set to publish immediately.'); return; }
     const d = new Date();
     if (preset === '1h') d.setHours(d.getHours() + 1);
     else if (preset === '7pm') { d.setHours(19, 0, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); }
@@ -426,9 +492,9 @@
   function openTab(name) {
     document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
     document.getElementById('tab-' + name).classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
-    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-sm';
-    if (name === 'jobs') loadJobs('all');
+    document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-medium rounded-lg text-slate-400 hover:text-white transition');
+    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-lg bg-blue-600 text-white transition';
+    if (name === 'jobs') loadJobs(currentJobFilter);
     if (name === 'templates') loadLogs();
   }
 
@@ -436,8 +502,8 @@
     inputMode = m;
     document.getElementById('wrapFile').classList.toggle('hidden', m !== 'file');
     document.getElementById('wrapApi').classList.toggle('hidden', m !== 'api');
-    document.getElementById('modeFile').className = m === 'file' ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
-    document.getElementById('modeApi').className = m === 'api' ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
+    document.getElementById('modeFile').className = m === 'file' ? 'px-3.5 py-1.5 rounded-md bg-blue-600 text-white font-semibold transition' : 'px-3.5 py-1.5 rounded-md text-slate-400 font-medium transition';
+    document.getElementById('modeApi').className = m === 'api' ? 'px-3.5 py-1.5 rounded-md bg-blue-600 text-white font-semibold transition' : 'px-3.5 py-1.5 rounded-md text-slate-400 font-medium transition';
   }
 
   async function openDriveBrowser() {
@@ -447,27 +513,60 @@
     const r = await fetch('/api/drive/files', { headers: hdrs() });
     const d = await r.json();
     if (!r.ok) {
-      box.innerHTML = `<p class="text-center py-6 text-rose-400">${d.error || 'Could not load Drive files'}</p>`;
+      box.innerHTML = `<p class="text-center py-6 text-rose-400">${esc(d.error || 'Could not load Drive files')}</p>`;
       return;
     }
     if (!d.files.length) {
-      box.innerHTML = '<p class="text-center py-8 text-slate-500">No MP4 clips found in your Drive folder.</p>';
+      box.innerHTML = '<p class="text-center py-8 text-slate-500">Your Drive folder is clean — no pending MP4 clips.</p>';
       return;
     }
     box.innerHTML = d.files.map(f => `
-      <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3">
+      <div class="v-inset p-3 rounded-xl flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="font-bold text-white truncate">${f.name}</p>
-          <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${f.already_uploaded ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-300'}">${f.already_uploaded ? 'Already Synced' : 'New Clip'}</span>
+          <p class="font-semibold text-white truncate">${esc(f.name)}</p>
+          <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${f.already_uploaded ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-400'}">${f.already_uploaded ? 'Already synced' : 'New clip'}</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick='pickDriveClip(${JSON.stringify(f)})' class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Fill</button>
-          <button onclick='instantPostDriveClip(${JSON.stringify(f)}, this)' class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">⚡ Post YT</button>
+          <button onclick='pickDriveClip(${JSON.stringify(f)})' class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">Fill</button>
+          <button onclick='instantPostDriveClip(${JSON.stringify(f)}, this)' class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold">Post YT</button>
+          <button onclick="deleteDriveFileNow('${esc(f.id)}', '${esc(f.name)}', this)" title="Delete from Drive" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-medium">Del</button>
         </div>
       </div>`).join('');
   }
 
   function closeDriveBrowser() { document.getElementById('driveModal').classList.add('hidden'); }
+
+  async function deleteDriveFileNow(fileId, fileName, btn) {
+    if (!confirm(`Remove "${fileName}" from Google Drive?`)) return;
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
+    const r = await fetch(`/api/drive/files/${encodeURIComponent(fileId)}`, { method: 'DELETE', headers: hdrs() });
+    const d = await r.json();
+    if (!r.ok) {
+      toast(d.error || 'Could not delete Drive file.', false);
+      if (btn) { btn.disabled = false; btn.textContent = 'Del'; }
+      return;
+    }
+    toast(`Removed ${fileName} from Drive.`);
+    openDriveBrowser();
+  }
+
+  async function cleanupDoneDrive(btn, reloadModal = false) {
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Cleaning...'; }
+    try {
+      const r = await fetch('/api/drive/cleanup-done', { method: 'POST', headers: hdrs() });
+      const d = await r.json();
+      if (!r.ok) return toast(d.error || 'Drive cleanup failed.', false);
+      if (d.deleted_count > 0) {
+        toast(`Removed ${d.deleted_count} uploaded file(s) from Drive.`);
+      } else {
+        toast('Drive is already clean — no uploaded files left.');
+      }
+      if (reloadModal) openDriveBrowser();
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+  }
 
   async function pickDriveClip(f) {
     switchInput('api');
@@ -524,7 +623,7 @@
       });
     }
     const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Upload failed', false); return null; }
+    if (!r.ok) { toast(d.error || 'Upload failed.', false); return null; }
     return d;
   }
 
@@ -540,18 +639,18 @@
       const igSched = document.getElementById('igSchedTime').value;
       if (mode === 'youtube') {
         const d = await dispatchSingle(['youtube'], ytSched);
-        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube clip ${d.status}!`); refreshAll(); }
+        if (d) { toast(d.status === 'pending_approval' ? 'Queued for approval (email sent).' : `YouTube clip ${d.status}.`); refreshAll(); }
       } else if (mode === 'instagram') {
         const d = await dispatchSingle(['instagram'], igSched);
-        if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `Instagram clip ${d.status}!`); refreshAll(); }
+        if (d) { toast(d.status === 'pending_approval' ? 'Queued for approval (email sent).' : `Instagram clip ${d.status}.`); refreshAll(); }
       } else {
         if (ytSched === igSched) {
           const d = await dispatchSingle(['youtube', 'instagram'], ytSched);
-          if (d) { toast(d.status === 'pending_approval' ? 'Queued for your approval (email sent)!' : `YouTube + Instagram ${d.status}!`); refreshAll(); }
+          if (d) { toast(d.status === 'pending_approval' ? 'Queued for approval (email sent).' : `YouTube + Instagram ${d.status}.`); refreshAll(); }
         } else {
           const d1 = await dispatchSingle(['youtube'], ytSched);
           const d2 = await dispatchSingle(['instagram'], igSched);
-          if (d1 && d2) { toast('Scheduled YouTube & Instagram separately!'); refreshAll(); }
+          if (d1 && d2) { toast('Scheduled YouTube and Instagram separately.'); refreshAll(); }
         }
       }
     } finally {
@@ -564,17 +663,17 @@
     const plats = [];
     if (document.getElementById(`app-yt-${id}`)?.checked) plats.push('youtube');
     if (document.getElementById(`app-ig-${id}`)?.checked) plats.push('instagram');
-    if (!plats.length) return toast('Check at least YouTube or Instagram first.', false);
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
-    toast(`Approved! Posting to ${plats.join(' + ')}...`);
+    if (!plats.length) return toast('Select YouTube or Instagram first.', false);
+    if (btn) { btn.disabled = true; btn.textContent = 'Publishing...'; }
+    toast(`Approved — publishing to ${plats.join(' + ')}...`);
     try {
       const r = await fetch(`/api/jobs/${id}/approve`, {
         method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ platforms: plats })
       });
       const d = await r.json();
-      if (!r.ok) toast(d.error || 'Upload failed after approval', false);
-      else toast('Approved clip published live!');
+      if (!r.ok) toast(d.error || 'Upload failed after approval.', false);
+      else toast('Approved clip published live.');
     } finally {
       refreshAll();
     }
@@ -583,7 +682,7 @@
   async function refreshAll() {
     const ok = await loadStats();
     if (ok) {
-      await Promise.all([loadJobs('all'), loadTemplates(), loadLogs()]);
+      await Promise.all([loadJobs(currentJobFilter), loadTemplates(), loadLogs()]);
     }
   }
 
@@ -606,8 +705,8 @@
     const d = await r.json();
     cachedTemplates = d.templates || [];
     const picker = document.getElementById('tplPicker');
-    picker.innerHTML = '<option value="">— Write custom or choose saved template —</option>' +
-      cachedTemplates.map(t => `<option value="${t.id}">${t.name} (${t.creator})</option>`).join('');
+    picker.innerHTML = '<option value="">Write custom or choose a saved template</option>' +
+      cachedTemplates.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.creator)})</option>`).join('');
     renderTemplates();
   }
 
@@ -615,20 +714,20 @@
     const q = (document.getElementById('tplSearch')?.value || '').toLowerCase();
     const list = cachedTemplates.filter(t => !q || `${t.name} ${t.creator} ${t.hashtags}`.toLowerCase().includes(q));
     document.getElementById('templatesList').innerHTML = list.length ? list.map(t => `
-      <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 hover:border-violet-500/40 transition flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div class="v-inset p-4 rounded-xl hover:border-blue-500/40 transition flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div class="space-y-1 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-white">${t.name}</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-blue-400 border border-violet-500/25">${t.creator}</span>
+            <span class="font-semibold text-white">${esc(t.name)}</span>
+            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/25">${esc(t.creator)}</span>
           </div>
-          <p class="text-slate-400 break-words">${t.ig_caption}</p>
-          <p class="text-fuchsia-300/80 font-medium break-words">${t.hashtags}</p>
+          <p class="text-slate-400 break-words">${esc(t.ig_caption)}</p>
+          <p class="text-blue-300/80 font-medium break-words">${esc(t.hashtags)}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold">Use</button>
-          <button onclick="delTemplate(${t.id})" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold">Delete</button>
+          <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold">Use</button>
+          <button onclick="delTemplate(${t.id})" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium">Delete</button>
         </div>
-      </div>`).join('') : '<p class="text-center py-8 text-slate-500">No templates yet.</p>';
+      </div>`).join('') : '<p class="text-center py-8 text-slate-500">No saved templates yet.</p>';
   }
 
   function useTemplateNow(id) {
@@ -661,8 +760,8 @@
         hashtags: document.getElementById('tTags').value,
       })
     });
-    if (!r.ok) return toast('Failed to save template', false);
-    toast('Template saved!');
+    if (!r.ok) return toast('Failed to save template.', false);
+    toast('Template saved.');
     e.target.reset();
     loadTemplates();
   }
@@ -672,9 +771,18 @@
     loadTemplates();
   }
 
-  let cachedJobs = [];
+  function setActiveJobFilterBtn(status) {
+    document.querySelectorAll('.job-filter-btn').forEach(btn => {
+      const isAct = btn.dataset.status === status;
+      btn.className = isAct
+        ? 'job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold'
+        : 'job-filter-btn shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white font-medium';
+    });
+  }
 
   async function loadJobs(status = 'all') {
+    currentJobFilter = status;
+    setActiveJobFilterBtn(status);
     const r = await fetch(`/api/jobs?status=${status}`, { headers: hdrs() });
     if (!r.ok) return;
     const d = await r.json();
@@ -687,68 +795,76 @@
     const list = cachedJobs.filter(j => !q || (j.title || '').toLowerCase().includes(q));
     const grid = document.getElementById('jobsGrid');
     if (!list.length) {
-      grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-500">No clips found.</div>';
+      grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-500">No clips in this view.</div>';
       return;
     }
     const badge = {
       done: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
       running: 'bg-sky-500/15 text-sky-300 border-sky-500/30 animate-pulse',
-      pending_approval: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
+      pending_approval: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
       scheduled: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
       failed: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    };
+    const labelMap = {
+      done: 'Live',
+      running: 'Uploading',
+      pending_approval: 'Needs approval',
+      scheduled: 'Scheduled',
+      queued: 'Queued',
+      failed: 'Failed',
     };
     const baseUrl = {{ status.public_base_url|tojson }};
     grid.innerHTML = list.map(j => {
       let plats = [];
       try { plats = JSON.parse(j.platforms_json || '[]'); } catch (e) {}
       const platTags = plats.map(p => p === 'youtube'
-        ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold">YT</span>'
-        : '<span class="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 text-[9px] font-bold">IG</span>').join('');
+        ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[10px] font-semibold">YT</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 text-[10px] font-semibold">IG</span>').join('');
       const schedTxt = (j.status === 'scheduled' && j.scheduled_for)
-        ? ` · ⏱ ${new Date(j.scheduled_for * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}` : '';
+        ? ` · ${new Date(j.scheduled_for * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}` : '';
       const shareTarget = j.youtube_url || `${baseUrl}/s/${j.job_id}`;
       const safeTitle = (j.title || '').replace(/'/g, "\\'");
       return `
-      <div class="w-full min-w-0 overflow-hidden p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+      <div class="v-inset w-full min-w-0 overflow-hidden p-3.5 rounded-xl space-y-2.5">
         <div class="flex items-center gap-3">
-          ${j.thumbnail ? `<img src="${j.thumbnail}" class="w-12 h-20 object-cover rounded-xl border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">9:16</div>`}
+          ${j.thumbnail ? `<img src="${esc(j.thumbnail)}" class="w-12 h-20 object-cover rounded-lg border border-slate-700 shrink-0" />` : `<div class="w-12 h-20 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] font-semibold text-slate-500 shrink-0">9:16</div>`}
           <div class="flex-1 min-w-0 space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <p class="font-bold text-white truncate">${j.title}</p>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${j.status}</span>
+              <p class="font-semibold text-white truncate">${esc(j.title)}</p>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${badge[j.status] || 'bg-slate-800 text-slate-300 border-slate-700'}">${labelMap[j.status] || esc(j.status)}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
               ${platTags}
-              <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}${schedTxt}</span>
+              <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${esc(j.source_type)}${esc(schedTxt)}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2 pt-0.5">
-              ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-blue-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
-              ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel ✓</span>` : ''}
-              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-all text-[11px] leading-snug">${j.error}</span>` : ''}
+            <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
+              ${j.youtube_url ? `<a href="${esc(j.youtube_url)}" target="_blank" class="text-blue-400 font-semibold hover:underline">YouTube Short</a>` : ''}
+              ${j.instagram_id ? `<span class="text-emerald-400 font-semibold">IG Reel live</span>` : ''}
+              ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-all text-[11px] leading-snug">${esc(j.error)}</span>` : ''}
             </div>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/70 text-[11px]">
           ${j.status === 'done' ? `
-            <button onclick="shareClip('${safeTitle}', '${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 border border-violet-500/30 font-bold">↗ Share</button>
-            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-semibold">WhatsApp</a>
-            <button onclick="copyClipLink('${shareTarget}')" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">Copy Link</button>
-            <a href="/s/${j.job_id}" target="_blank" class="px-3.5 py-2 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold">Card ↗</a>
-            ${!j.instagram_id ? `<button onclick="crosspostIG('${j.job_id}', this)" class="px-3.5 py-2 text-xs rounded-xl bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/30 font-bold">+ Post IG</button>` : ''}
+            <button onclick="shareClip('${safeTitle}', '${esc(shareTarget)}')" class="px-3 py-1.5 text-xs rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 font-semibold">Share</button>
+            <a href="https://wa.me/?text=${encodeURIComponent((j.title || '') + '\n' + shareTarget)}" target="_blank" class="px-3 py-1.5 text-xs rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-medium">WhatsApp</a>
+            <button onclick="copyClipLink('${esc(shareTarget)}')" class="px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">Copy link</button>
+            <a href="/s/${esc(j.job_id)}" target="_blank" class="px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">Card</a>
+            ${!j.instagram_id ? `<button onclick="crosspostIG('${esc(j.job_id)}', this)" class="px-3 py-1.5 text-xs rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold">Post IG</button>` : ''}
           ` : j.status === 'pending_approval' ? `
             <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
-              <input id="app-yt-${j.job_id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
+              <input id="app-yt-${esc(j.job_id)}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
             </label>
             <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
-              <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-blue-500 w-3.5 h-3.5" /> IG
+              <input id="app-ig-${esc(j.job_id)}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-blue-500 w-3.5 h-3.5" /> IG
             </label>
-            <button onclick="approveJob('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
+            <button onclick="approveJob('${esc(j.job_id)}', this)" class="px-3.5 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">Approve &amp; Post</button>
           ` : `
-            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
-            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-blue-400 font-semibold">Reschedule</button>` : ''}
+            ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-medium">Uploading...</span>` : `<button onclick="postJobNow('${esc(j.job_id)}', this)" class="px-3.5 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">Post now</button>`}
+            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${esc(j.job_id)}')" class="px-2.5 py-1.5 rounded-lg bg-blue-500/15 text-blue-300 font-medium">Reschedule</button>` : ''}
           `}
-          <button onclick="deleteJob('${j.job_id}')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
+          <button onclick="deleteJob('${esc(j.job_id)}')" class="px-2.5 py-1.5 text-xs rounded-lg text-slate-400 hover:text-rose-400 ml-auto">Remove</button>
         </div>
       </div>`;
     }).join('');
@@ -763,16 +879,16 @@
 
   async function copyClipLink(url) {
     await navigator.clipboard.writeText(url);
-    toast('Clip link copied!');
+    toast('Clip link copied.');
   }
 
   async function crosspostIG(id, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting IG...'; }
-    toast('Cross-posting clip to Instagram Reels...');
+    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+    toast('Publishing clip to Instagram Reels...');
     const r = await fetch(`/api/jobs/${id}/crosspost-ig`, { method: 'POST', headers: hdrs() });
     const d = await r.json();
-    if (!r.ok) { toast(d.error || 'Instagram cross-post failed', false); }
-    else { toast(`Posted to Instagram Reels! ID: ${d.instagram_id}`); }
+    if (!r.ok) { toast(d.error || 'Instagram publish failed.', false); }
+    else { toast(`Published to Instagram Reels (${d.instagram_id}).`); }
     refreshAll();
   }
 
@@ -786,33 +902,33 @@
   async function confirmResched() {
     if (!reschedJobId) return;
     const val = document.getElementById('reschedInput').value;
-    if (!val) return toast('Pick a date & time.', false);
+    if (!val) return toast('Pick a date and time.', false);
     const r = await fetch(`/api/jobs/${reschedJobId}/reschedule`, {
       method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ scheduled_for_iso: new Date(val).toISOString() })
     });
-    if (!r.ok) return toast('Could not reschedule', false);
+    if (!r.ok) return toast('Could not reschedule clip.', false);
     closeResched();
-    toast('Clip rescheduled!');
+    toast('Clip rescheduled.');
     refreshAll();
   }
 
   async function runJobNow(id) {
     await fetch(`/api/jobs/${id}/run-now`, { method: 'POST', headers: hdrs() });
-    toast('Starting upload right now!');
+    toast('Upload started.');
     refreshAll();
   }
 
   async function postJobNow(id, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
-    toast('Uploading clip right now — please wait ~15s...');
+    if (btn) { btn.disabled = true; btn.textContent = 'Publishing...'; }
+    toast('Uploading clip now — please wait ~15s...');
     try {
       const r = await fetch(`/api/jobs/${id}/post-now`, { method: 'POST', headers: hdrs() });
       const d = await r.json();
       if (!r.ok) {
-        toast(d.error || 'Upload failed', false);
+        toast(d.error || 'Upload failed.', false);
       } else {
-        toast(d.youtube_url ? `Live on YouTube! ${d.youtube_url}` : 'Clip published!');
+        toast(d.youtube_url ? `Published to YouTube: ${d.youtube_url}` : 'Clip published.');
       }
     } catch (err) {
       toast('Network timeout while uploading — check Queue status.', false);
@@ -835,7 +951,7 @@
         }
       } catch (e) {}
     }
-    toast(`Posting "${title.slice(0, 32)}..." to YouTube now...`);
+    toast(`Publishing "${title.slice(0, 32)}..." to YouTube...`);
     const tr = await fetch('/api/trigger', {
       method: 'POST', headers: { ...hdrs(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -849,25 +965,25 @@
     if (tr.ok && td.job_id) {
       await postJobNow(td.job_id, null);
     } else {
-      toast(td.error || 'Could not start instant post', false);
+      toast(td.error || 'Could not start instant publish.', false);
     }
   }
 
   async function retryJob(id) {
     await fetch(`/api/jobs/${id}/retry`, { method: 'POST', headers: hdrs() });
-    toast('Job requeued!');
+    toast('Job requeued.');
     refreshAll();
   }
 
   async function retryAllFailed() {
     const r = await fetch('/api/jobs/retry-failed', { method: 'POST', headers: hdrs() });
     const d = await r.json();
-    toast(d.requeued ? `Retrying ${d.requeued} failed clip(s)!` : 'No failed clips to retry.');
+    toast(d.requeued ? `Retrying ${d.requeued} failed clip(s).` : 'No failed clips to retry.');
     refreshAll();
   }
 
   async function deleteJob(id) {
-    if (!confirm('Delete this clip from your queue history?')) return;
+    if (!confirm('Remove this clip from queue history?')) return;
     await fetch(`/api/jobs/${id}`, { method: 'DELETE', headers: hdrs() });
     refreshAll();
   }
@@ -875,23 +991,23 @@
   async function syncDrive() {
     const r = await fetch('/api/sync-drive', { method: 'POST', headers: hdrs() });
     const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Drive sync error', false);
-    toast(`Synced Drive! Queued ${d.queued_jobs.length} clip(s).`);
+    if (!r.ok) return toast(d.error || 'Drive sync error.', false);
+    toast(`Synced Drive — queued ${d.queued_jobs.length} clip(s).`);
     refreshAll();
   }
 
   async function testEmail() {
     const r = await fetch('/api/test-email', { method: 'POST', headers: hdrs() });
     const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Email error', false);
-    toast('Test email sent via MailSetu!');
+    if (!r.ok) return toast(d.error || 'Email error.', false);
+    toast('Test email sent via MailSetu.');
   }
 
   async function sendDigest() {
     const r = await fetch('/api/digest', { method: 'POST', headers: hdrs() });
     const d = await r.json();
-    if (!r.ok) return toast(d.error || 'Digest error', false);
-    toast('Daily report sent via MailSetu!');
+    if (!r.ok) return toast(d.error || 'Digest error.', false);
+    toast('Daily report sent via MailSetu.');
   }
 
   async function loadLogs() {
@@ -900,15 +1016,15 @@
     const d = await r.json();
     document.getElementById('logsList').innerHTML = (d.logs || []).map(l => `
       <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 break-words">
-        <span class="${l.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'} font-bold">[${l.level}]</span>
-        <span class="text-blue-400 font-semibold">${l.event}</span>
-        <span class="text-slate-400"> — ${l.detail}</span>
+        <span class="${l.level === 'ERROR' ? 'text-rose-400' : (l.level === 'WARNING' ? 'text-amber-400' : 'text-emerald-400')} font-bold">[${esc(l.level)}]</span>
+        <span class="text-blue-400 font-semibold">${esc(l.event)}</span>
+        <span class="text-slate-400"> — ${esc(l.detail)}</span>
       </div>`).join('') || '<p class="text-slate-500 py-4 text-center">No logs yet.</p>';
   }
 
   function copyCurl() {
     navigator.clipboard.writeText(document.getElementById('curlBox').textContent);
-    toast('Copied cURL snippet!');
+    toast('Copied cURL snippet.');
   }
 </script>
 {% endblock %}
