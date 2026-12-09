@@ -153,8 +153,51 @@ class InstagramAutomationWorker:
             self.store.retry_or_fail_queue_job(qid, error=str(exc))
             return {"status": "retry_or_failed", "error": str(exc)}
 
+    def attach_pending_next_reels(self) -> int:
+        """GramSetu-aligned auto-detection: bind active 'next_reel' campaigns to the earliest Reel published after campaign creation."""
+        accounts = self.store.list_accounts(active_only=True, include_token=True)
+        bound_total = 0
+
+        for acc in accounts:
+            campaigns = self.store.list_campaigns(user_id=acc["user_id"], account_id=acc["id"])
+            pending = [
+                c for c in campaigns
+                if c.get("trigger_type") == "next_reel" and c.get("status") == "active"
+            ]
+            if not pending:
+                continue
+
+            client = self.funnel.client_factory(acc)
+            try:
+                media_items = client.list_recent_media(limit=25)
+            except Exception as exc:
+                log.debug("attach_pending_next_reels list_recent_media failed for account %s: %s", acc["id"], exc)
+                continue
+
+            reels = []
+            for m in media_items:
+                if (m.get("media_product_type") or "").upper() != "REELS":
+                    continue
+                ts = _parse_comment_timestamp(m.get("timestamp"))
+                if ts is None:
+                    continue
+                reels.append((ts, m))
+            reels.sort(key=lambda pair: pair[0])
+
+            for camp in pending:
+                created_at = float(camp.get("created_at") or 0.0)
+                match = next((m for ts, m in reels if ts > created_at), None)
+                if not match or not match.get("id"):
+                    continue
+                if self.store.bind_next_reel_campaign(camp["id"], str(match["id"]), match.get("caption") or ""):
+                    bound_total += 1
+                    log.info("Auto-attached campaign #%s to new Reel %s", camp["id"], match["id"])
+
+        return bound_total
+
     def reconcile_missed_comments(self) -> int:
         """GramSetu-aligned backup comment polling: 72h lookback, keyword filter, owner-reply check, oldest-first, capped."""
+        self.attach_pending_next_reels()
         accounts = self.store.list_accounts(active_only=True, include_token=True)
         since_ts = time.time() - (_comment_poll_lookback_hours() * 3600)
         max_per_sweep = _comment_poll_max_per_sweep()

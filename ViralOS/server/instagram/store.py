@@ -615,6 +615,19 @@ class InstagramStore:
             cur = c.execute(q, params)
             return cur.rowcount
 
+    def bind_next_reel_campaign(self, campaign_id: int, media_id: str, caption: str = "") -> bool:
+        """Bind a single pending 'next_reel' campaign to a specific auto-detected Reel."""
+        if not media_id:
+            return False
+        with self._lock, self._conn() as c:
+            cur = c.execute(
+                """UPDATE ig_campaigns
+                   SET trigger_type='specific_post', target_media_id=?, target_media_caption=?, updated_at=?
+                   WHERE id=? AND trigger_type='next_reel'""",
+                (str(media_id), (caption or "")[:300], time.time(), campaign_id),
+            )
+            return cur.rowcount > 0
+
     # ---------- TRACKED LINKS ----------
     def resolve_tracked_link(
         self,

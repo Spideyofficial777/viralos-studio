@@ -534,7 +534,7 @@ class MetaGraphClient:
         resp = self.http.get(
             f"{self.base_url}/{node}/media",
             params={
-                "fields": "id,caption,media_type,media_product_type,permalink,thumbnail_url,timestamp",
+                "fields": "id,caption,media_type,media_product_type,media_url,thumbnail_url,timestamp,permalink,like_count,comments_count",
                 "limit": limit,
                 "access_token": self.access_token,
             },

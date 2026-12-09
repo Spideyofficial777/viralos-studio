@@ -654,3 +654,52 @@ def test_reconciler_owner_reply_lookback_and_non_clicker_reminder(ig_env):
         "campaign_id": camp["id"], "recipient_ig_id": "u4", "recipient_username": "u4"
     })
     assert r_skip["status"] == "skipped" and r_skip["reason"] == "already_clicked"
+
+
+def test_attach_pending_next_reels_auto_detects_earliest_post_creation_reel(tmp_path):
+    """GramSetu-aligned auto-detection: binds next_reel campaigns to the earliest Reel published after creation, ignoring older reels and non-reel posts."""
+    from datetime import datetime, timezone
+
+    store = InstagramStore(str(tmp_path / "next_reel.db"))
+    acc = store.upsert_account(
+        user_id=1,
+        instagram_id="ig_acc_1",
+        username="spidey_ig",
+        access_token="tok_123",
+        meta_login="UNIFIED",
+    )
+    camp = store.create_campaign(
+        user_id=1,
+        data={
+            "account_id": acc["id"],
+            "name": "Next Reel Auto",
+            "trigger_type": "next_reel",
+            "keyword_mode": "any",
+            "reward_dm_text": "Here is your link!",
+        },
+    )
+    created_at = float(camp["created_at"])
+    iso = lambda ts: datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+    class FakeMediaClient:
+        def list_recent_media(self, limit=25):
+            return [
+                # Newer Reel (should NOT win over earlier post-creation Reel)
+                {"id": "reel_later", "media_product_type": "REELS", "caption": "Later reel", "timestamp": iso(created_at + 120)},
+                # Photo posted right after creation (must be ignored because not REELS)
+                {"id": "photo_after", "media_product_type": "FEED", "caption": "Just a photo", "timestamp": iso(created_at + 10)},
+                # Earliest Reel after creation (MUST win!)
+                {"id": "reel_first", "media_product_type": "REELS", "caption": "First GTA 6 Reel!", "timestamp": iso(created_at + 45)},
+                # Older Reel before creation (must be ignored)
+                {"id": "reel_old", "media_product_type": "REELS", "caption": "Old reel", "timestamp": iso(created_at - 300)},
+            ]
+
+    funnel = FunnelEngine(store, lambda: "https://viralos.test", client_factory=lambda a: FakeMediaClient())
+    worker = InstagramAutomationWorker(store, funnel)
+    bound = worker.attach_pending_next_reels()
+    assert bound == 1
+
+    updated = store.get_campaign(camp["id"], user_id=1)
+    assert updated["trigger_type"] == "specific_post"
+    assert updated["target_media_id"] == "reel_first"
+    assert updated["target_media_caption"] == "First GTA 6 Reel!"

@@ -183,7 +183,27 @@ def create_instagram_blueprint(
             return jsonify({"error": "Instagram account not found."}), 404
         try:
             client = MetaGraphClient(acc["instagram_id"], acc["access_token"], acc["meta_login"])
-            return jsonify({"media": client.list_recent_media(limit=25)})
+            reels_only = (request.args.get("reels_only") or "").lower() in ("1", "true", "yes")
+            limit = min(50, max(1, int(request.args.get("limit") or 25)))
+            raw_items = client.list_recent_media(limit=limit)
+            items = []
+            for m in raw_items:
+                is_reel = (m.get("media_product_type") or "").upper() == "REELS"
+                if reels_only and not is_reel:
+                    continue
+                items.append({
+                    "id": str(m.get("id") or ""),
+                    "caption": (m.get("caption") or "").strip(),
+                    "media_type": m.get("media_type") or "",
+                    "media_product_type": m.get("media_product_type") or "",
+                    "is_reel": is_reel,
+                    "thumbnail": m.get("thumbnail_url") or m.get("media_url") or "",
+                    "permalink": m.get("permalink") or "",
+                    "timestamp": m.get("timestamp") or "",
+                    "like_count": m.get("like_count"),
+                    "comments_count": m.get("comments_count"),
+                })
+            return jsonify({"media": items})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 502
 
