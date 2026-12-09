@@ -4,10 +4,10 @@
 {% block content %}
 <div class="w-full min-w-0 space-y-5 sm:space-y-8 pb-6">
   <!-- Clean Page Header -->
-  <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/20">
+  <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/80 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl shadow-black/20">
     <div class="space-y-1.5">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-violet-500/15 text-violet-300 border border-violet-500/30">Real-Time Setup</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 border border-blue-500/30">Real-Time Setup</span>
         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">Persistent Storage ✓</span>
       </div>
       <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Connected Accounts &amp; Schedule</h1>
@@ -17,14 +17,14 @@
     </div>
     <a href="{{ url_for('dashboard') }}"
       class="text-center px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700 transition shrink-0">
-      ← Back to Studio
+      Back to Studio
     </a>
   </section>
 
   <!-- ROW 1: SEPARATE YOUTUBE ACCOUNT + SEPARATE GOOGLE DRIVE ACCOUNT -->
   <div class="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
     <!-- 1. YOUTUBE SHORTS (GOOGLE ACCOUNT #1) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
+    <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
       <div class="min-w-0 space-y-5">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-start gap-3 min-w-0">
@@ -50,32 +50,32 @@
         <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-1.5 text-[11px]">
           <div class="flex items-center justify-between gap-2">
             <span class="text-slate-400 font-semibold">YouTube Redirect URI</span>
-            <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-violet-300 font-semibold transition shrink-0">Copy</button>
+            <button type="button" onclick="copyText('ytRedirectUri', 'Copied YouTube Redirect URI!')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 font-semibold transition shrink-0">Copy</button>
           </div>
-          <code id="ytRedirectUri" class="block text-violet-300 break-all font-mono text-[11px] leading-relaxed">{{ status.yt_redirect_uri }}</code>
+          <code id="ytRedirectUri" class="block text-blue-400 break-all font-mono text-[11px] leading-relaxed">{{ status.yt_redirect_uri }}</code>
         </div>
 
         <form id="ytForm" onsubmit="saveYouTubeCreds(event)" class="space-y-4 text-xs">
           <div>
             <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client ID</label>
             <input id="credYtClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com"
-              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
           </div>
 
           <div>
             <label class="block text-slate-300 font-semibold mb-1.5">Google OAuth Client Secret <span id="ytSecHint" class="text-emerald-400 font-normal ml-1"></span></label>
             <input id="credYtClientSecret" type="password" placeholder="GOCSPX-... (leave blank to keep saved)"
-              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+              class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
           </div>
 
           <details class="rounded-2xl bg-slate-950/60 border border-slate-800/80 px-4 py-3">
             <summary class="cursor-pointer text-[11px] font-semibold text-slate-400">Advanced: Paste Refresh Token Manually <span id="ytRefHint" class="text-emerald-400 font-normal ml-1"></span></summary>
             <input id="credYtRefresh" type="password" placeholder="1//0g... (auto-saved after Google Sign-In)"
-              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+              class="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
           </details>
 
           <div class="flex flex-wrap items-center gap-2.5 pt-2">
-            <button type="submit" class="btn-pro bg-violet-600 hover:bg-violet-500 hover:bg-violet-500 text-white transition">Save YT</button>
+            <button type="submit" class="btn-pro bg-blue-600 hover:bg-blue-500 text-white transition">Save YT</button>
             <button type="button" onclick="connectGoogleOAuth('youtube')" class="btn-pro bg-white hover:bg-slate-100 text-slate-900 shadow transition">
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg>
               Sign in YouTube
@@ -88,7 +88,7 @@
     </section>
 
     <!-- 2. GOOGLE DRIVE (SEPARATE GOOGLE ACCOUNT #2) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
+    <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-lg shadow-black/20">
       <div class="min-w-0 space-y-5">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-start gap-3 min-w-0">
@@ -162,7 +162,7 @@
   <!-- ROW 2: INSTAGRAM REELS + AUTO-SCHEDULE & UPLOAD SETTINGS -->
   <div class="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
     <!-- 3. INSTAGRAM REELS (META GRAPH API) -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+    <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-start gap-3 min-w-0">
           <div class="w-10 h-10 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-400 flex items-center justify-center font-extrabold text-xs shrink-0">IG</div>
@@ -207,17 +207,17 @@
         <div>
           <label class="block text-slate-300 font-semibold mb-1.5">Instagram Business / Creator User ID</label>
           <input id="credIgUserId" type="text" placeholder="17841400..."
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
         </div>
         <div>
           <label class="block text-slate-300 font-semibold mb-1.5">Meta Long-Lived Access Token <span id="igTokHint" class="text-emerald-400 font-normal ml-1"></span></label>
           <input id="credMetaToken" type="password" placeholder="EAA... (leave blank to keep saved)"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
         </div>
         <div>
           <label class="block text-slate-300 font-semibold mb-1.5">Meta Graph API Version</label>
           <input id="credMetaVersion" type="text" value="v21.0" placeholder="v21.0"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-500 transition" />
+            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-950/90 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 pt-2">
@@ -230,10 +230,10 @@
     </section>
 
     <!-- 4. AUTO-SCHEDULE & UPLOAD SETTINGS -->
-    <section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
+    <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-lg shadow-black/20">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-start gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center font-extrabold text-xs shrink-0">⏱</div>
+          <div class="w-10 h-10 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-blue-400 flex items-center justify-center font-extrabold text-xs shrink-0">⏱</div>
           <div class="min-w-0">
             <h2 class="text-base font-bold text-white">Auto-Schedule &amp; Uploads</h2>
             <p class="text-xs text-slate-400 mt-0.5">Turn background Drive sync and upload scheduling ON or OFF</p>
@@ -257,15 +257,15 @@
               <p class="font-bold text-white">Auto-Schedule Uploads</p>
               <p class="text-[11px] text-slate-400 mt-0.5">ON = space clips automatically · OFF = upload immediately</p>
             </div>
-            <input id="sysAutoSched" type="checkbox" class="accent-violet-500 w-5 h-5 shrink-0" />
+            <input id="sysAutoSched" type="checkbox" class="accent-blue-500 w-5 h-5 shrink-0" />
           </label>
         </div>
 
         <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/90 flex flex-wrap items-center justify-between gap-3">
           <span class="text-slate-300 font-semibold">Auto-Upload Platforms</span>
           <div class="flex items-center gap-5">
-            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" checked class="accent-violet-500 w-4 h-4" /> YouTube</label>
-            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" class="accent-fuchsia-500 w-4 h-4" /> Instagram</label>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoYt" type="checkbox" checked class="accent-blue-500 w-4 h-4" /> YouTube</label>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-200"><input id="sysAutoIg" type="checkbox" class="accent-blue-500 w-4 h-4" /> Instagram</label>
           </div>
         </div>
 
@@ -297,7 +297,7 @@
         </div>
 
         <div class="pt-1">
-          <button type="submit" class="btn-pro w-full sm:w-auto bg-violet-600 hover:bg-violet-500 text-white transition">Save Schedule Settings</button>
+          <button type="submit" class="btn-pro w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white transition">Save Schedule Settings</button>
         </div>
       </form>
     </section>

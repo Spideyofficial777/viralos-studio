@@ -3,272 +3,449 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <title>{% block title %}ViralOS Studio · Pro v3{% endblock %}</title>
+  <title>{% block title %}ViralOS Studio{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('viralos_theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    if (window.tailwind) { tailwind.config = {
-      darkMode: 'class',
-      theme: { extend: { fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] } } }
-    }; }
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
+              display: ['"Space Grotesk"', '"Inter"', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+            }
+          }
+        }
+      };
+    }
   </script>
   <style>
-    html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior-x: none; }
+    :root {
+      --v-bg: #11141B;
+      --v-surface: #181C25;
+      --v-surface-2: #1E2430;
+      --v-inset: #131720;
+      --v-border: #262E3D;
+      --v-border-strong: #364154;
+      --v-text: #F2F5FA;
+      --v-text-muted: #93A0B4;
+      --v-text-subtle: #647287;
+      --v-accent: #3B82F6;
+      --v-accent-hover: #2563EB;
+      --v-accent-soft: rgba(59, 130, 246, 0.14);
+      --v-accent-border: rgba(59, 130, 246, 0.34);
+      --v-live: #10B981;
+      --v-warn: #F59E0B;
+      --v-danger: #EF4444;
+      --v-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 12px 28px -16px rgba(0, 0, 0, 0.55);
+    }
+
+    html.light {
+      --v-bg: #F4F6F9;
+      --v-surface: #FFFFFF;
+      --v-surface-2: #F1F5F9;
+      --v-inset: #F8FAFC;
+      --v-border: #E2E8F0;
+      --v-border-strong: #CBD5E1;
+      --v-text: #0F172A;
+      --v-text-muted: #475569;
+      --v-text-subtle: #64748B;
+      --v-accent: #2563EB;
+      --v-accent-hover: #1D4ED8;
+      --v-accent-soft: rgba(37, 99, 235, 0.10);
+      --v-accent-border: rgba(37, 99, 235, 0.28);
+      --v-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 24px -14px rgba(15, 23, 42, 0.10);
+    }
+
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      overscroll-behavior-x: none;
+    }
     * { box-sizing: border-box; }
     img, video, pre, code { max-width: 100%; }
+
     body {
-      background-color: #060913;
-      background-image:
-        radial-gradient(ellipse 80% 50% at 15% -5%, rgba(139, 92, 246, 0.22), transparent 55%),
-        radial-gradient(ellipse 70% 45% at 88% 5%, rgba(236, 72, 153, 0.16), transparent 52%),
-        radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 28px 28px;
+      background-color: var(--v-bg);
+      color: var(--v-text);
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
     }
-    .glass {
-      background: rgba(13, 19, 36, 0.82);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px -18px rgba(0, 0, 0, 0.65);
+
+    h1, h2, h3, .font-display {
+      font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+      letter-spacing: -0.02em;
     }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Architectural Matte Surface (replaces blurry neon glass) */
+    .glass, .v-panel {
+      background: var(--v-surface);
+      border-color: var(--v-border);
+      box-shadow: var(--v-shadow);
+    }
+
+    .v-inset {
+      background: var(--v-inset);
+      border: 1px solid var(--v-border);
+    }
+
+    /* Tactile Studio Buttons */
     .btn-pro {
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-      min-height: 46px; padding: 0.7rem 1.35rem; font-size: 0.875rem; font-weight: 700;
-      border-radius: 0.9rem; transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -10px rgba(124, 58, 237, 0.55);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 42px;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
     }
-    .btn-pro:hover { filter: brightness(1.08); transform: translateY(-1px); }
-    .btn-pro:active { transform: scale(0.98); }
+    .btn-pro:hover { filter: brightness(1.06); }
+    .btn-pro:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--v-accent);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover {
+      background: var(--v-accent-hover);
+      filter: none;
+    }
+
     .btn-soft {
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
-      min-height: 44px; padding: 0.65rem 1.15rem; font-size: 0.825rem; font-weight: 600;
-      border-radius: 0.85rem; transition: all 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      min-height: 40px;
+      padding: 0.55rem 1rem;
+      font-size: 0.825rem;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
+
+    /* Sidebar nav link */
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: 0.65rem;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--v-text-muted);
+      border: 1px solid transparent;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .nav-item:hover {
+      background: var(--v-surface-2);
+      color: var(--v-text);
+    }
+    .nav-item.is-active {
+      background: var(--v-accent-soft);
+      color: var(--v-accent);
+      border-color: var(--v-accent-border);
+      font-weight: 600;
+    }
+    html.dark .nav-item.is-active {
+      color: #93C5FD;
+    }
+
+    /* Unified Form Inputs */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--v-accent);
+      outline-offset: 2px;
+    }
+
+    /* Harmonize legacy dark utility classes cleanly when Light Mode is active */
+    html.light body { background-color: var(--v-bg) !important; color: var(--v-text) !important; }
+    html.light .text-white { color: #0F172A !important; }
+    html.light .bg-gradient-to-r.text-white,
+    html.light .bg-blue-600.text-white,
+    html.light .bg-emerald-600.text-white,
+    html.light .bg-rose-600.text-white,
+    html.light .bg-violet-600.text-white,
+    html.light .btn-primary { color: #FFFFFF !important; }
+    html.light .text-slate-100, html.light .text-slate-200 { color: #1E293B !important; }
+    html.light .text-slate-300 { color: #334155 !important; }
+    html.light .text-slate-400 { color: #475569 !important; }
+    html.light .text-slate-500 { color: #64748B !important; }
+    html.light .bg-slate-950,
+    html.light .bg-slate-950\/95,
+    html.light .bg-slate-950\/90,
+    html.light .bg-slate-950\/80,
+    html.light .bg-slate-950\/75,
+    html.light .bg-slate-950\/70,
+    html.light .bg-slate-950\/60 { background-color: #F8FAFC !important; }
+    html.light .bg-slate-900,
+    html.light .bg-slate-900\/90,
+    html.light .bg-slate-900\/80,
+    html.light .bg-slate-900\/70 { background-color: #F1F5F9 !important; }
+    html.light .bg-slate-800,
+    html.light .bg-slate-800\/90 { background-color: #E2E8F0 !important; }
+    html.light .border-slate-800,
+    html.light .border-slate-800\/90,
+    html.light .border-slate-800\/80,
+    html.light .border-slate-700,
+    html.light .border-slate-700\/80 { border-color: #E2E8F0 !important; }
+    html.light .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]) { border-color: #E2E8F0 !important; }
+    html.light .text-violet-300, html.light .text-violet-200 { color: #2563EB !important; }
+    html.light .text-fuchsia-300, html.light .text-fuchsia-200 { color: #9333EA !important; }
+    html.light .text-emerald-300, html.light .text-emerald-400 { color: #059669 !important; }
+    html.light .text-amber-300, html.light .text-amber-200 { color: #B45309 !important; }
+    html.light .text-cyan-300, html.light .text-sky-300, html.light .text-sky-400 { color: #0284C7 !important; }
+    html.light .text-rose-300, html.light .text-rose-400 { color: #DC2626 !important; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--v-border-strong); border-radius: 999px; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden antialiased selection:bg-violet-500/30">
+<body class="min-h-screen overflow-x-hidden antialiased selection:bg-blue-500/25">
   {% set is_verified_user = g.user and g.user.is_verified %}
   {% set is_admin_user = is_verified_user and g.user.role == 'admin' %}
   {% set ep = request.endpoint or '' %}
+  {% set use_sidebar = is_verified_user and ep not in ('home_page', 'login_page', 'register_page', 'verify_email_page', 'share_clip_page') %}
 
-  <!-- Premium Sticky Navbar -->
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 glass">
-    <div class="max-w-6xl mx-auto px-4 h-[72px] flex items-center justify-between gap-3">
-      <!-- Brand -->
-      <a href="{{ url_for('home_page') }}" class="flex items-center gap-3 min-w-0 shrink-0 group">
-        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-extrabold text-sm text-white shadow-lg shadow-violet-500/30 ring-1 ring-white/20 group-hover:scale-105 transition shrink-0">
-          VO
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">ViralOS Studio</span>
-            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-violet-500/20 text-violet-200 border border-violet-400/30 shrink-0">Pro</span>
+  {% macro brand_mark() %}
+  <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="3.5" stroke="currentColor" stroke-width="2"/>
+      <path d="M10 9.25L15.2 12L10 14.75V9.25Z" fill="currentColor"/>
+    </svg>
+  </span>
+  {% endmacro %}
+
+  {% if use_sidebar %}
+  <!-- AUTHENTICATED STUDIO APP SHELL (Desktop Sidebar + Mobile Header + Bottom Dock) -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Left Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 z-40 border-r"
+      style="background: var(--v-surface); border-color: var(--v-border);">
+      <!-- Brand Header -->
+      <div class="h-16 px-5 flex items-center justify-between border-b shrink-0" style="border-color: var(--v-border);">
+        <a href="{{ url_for('dashboard') }}" class="flex items-center gap-2.5 min-w-0">
+          {{ brand_mark() }}
+          <div class="min-w-0">
+            <div class="font-display font-bold text-[15px] leading-tight truncate" style="color: var(--v-text);">ViralOS Studio</div>
+            <div class="text-[11px] truncate" style="color: var(--v-text-subtle);">Broadcast &amp; Automation</div>
           </div>
-          <p class="text-[11px] text-slate-400 truncate hidden sm:block">Shorts &amp; Reels Autopilot</p>
-        </div>
-      </a>
-
-      <!-- Desktop Navigation Links -->
-      <nav aria-label="Main Navigation" class="hidden lg:flex items-center gap-1.5">
-        <a href="{{ url_for('home_page') }}"
-          class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-slate-800/90 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-          Home
         </a>
+      </div>
 
-        {% if is_verified_user %}
-          <a href="{{ url_for('dashboard') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            Studio
+      <!-- Sidebar Navigation -->
+      <nav aria-label="Studio Navigation" class="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        <div class="space-y-1">
+          <p class="px-3 text-[11px] font-medium" style="color: var(--v-text-subtle);">Publishing</p>
+          <a href="{{ url_for('dashboard') }}" class="nav-item {{ 'is-active' if ep == 'dashboard' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            <span>Studio Queue</span>
           </a>
+          <a href="{{ url_for('fetcher.fetcher_page') }}" class="nav-item {{ 'is-active' if ep == 'fetcher.fetcher_page' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+            <span>Raw Clip Fetcher</span>
+          </a>
+        </div>
 
-          <a href="{{ url_for('connections_page') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            Integrations
+        <div class="space-y-1">
+          <p class="px-3 text-[11px] font-medium" style="color: var(--v-text-subtle);">Instagram Growth</p>
+          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_campaigns_page' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span>DM Campaigns</span>
           </a>
-          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep and 'instagram_' in ep else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            IG Automation
+          <a href="{{ url_for('instagram_automation.instagram_leads_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_leads_page' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Captured Leads</span>
           </a>
+        </div>
 
-          <a href="{{ url_for('fetcher.fetcher_page') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-cyan-600/25 text-cyan-200 border border-cyan-500/40' if ep == 'fetcher.fetcher_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            Raw Fetcher
+        <div class="space-y-1">
+          <p class="px-3 text-[11px] font-medium" style="color: var(--v-text-subtle);">Workspace</p>
+          <a href="{{ url_for('connections_page') }}" class="nav-item {{ 'is-active' if ep == 'connections_page' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>Integrations</span>
           </a>
-
-          <a href="{{ url_for('settings_page') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:text-white hover:bg-slate-800/60' }}">
-            Settings
+          <a href="{{ url_for('settings_page') }}" class="nav-item {{ 'is-active' if ep == 'settings_page' else '' }}">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings &amp; Schedule</span>
           </a>
-
+          <a href="{{ url_for('home_page') }}" class="nav-item">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Public Home</span>
+          </a>
           {% if is_admin_user %}
-          <a href="{{ url_for('admin_otp_page') }}"
-            class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold rounded-xl transition shadow-lg shadow-rose-500/25 {{ 'bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white ring-1 ring-white/25' if ep in ('admin_otp_page', 'admin_dashboard') else 'bg-gradient-to-r from-amber-500/90 via-rose-500/90 to-fuchsia-600/90 hover:brightness-110 text-white' }}">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Admin
+          <a href="{{ url_for('admin_otp_page') }}" class="nav-item {{ 'is-active' if ep in ('admin_otp_page', 'admin_dashboard') else '' }}">
+            <svg class="w-4 h-4 shrink-0 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Admin Console</span>
           </a>
           {% endif %}
-        {% elif g.user %}
-          <a href="{{ url_for('verify_email_page') }}"
-            class="px-4 py-2.5 text-sm font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
-            Verify Email
-          </a>
-        {% endif %}
+        </div>
       </nav>
 
-      <!-- Desktop Right Auth / Profile Controls -->
-      <div class="hidden lg:flex items-center gap-2.5 shrink-0">
-        {% if g.user %}
-          <div class="pl-2 pr-3.5 py-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs flex items-center gap-2.5 max-w-[220px]">
-            <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-              {{ g.user.name[0]|upper }}
-            </div>
-            <span class="font-bold text-white truncate">{{ g.user.name }}</span>
-            {% if is_admin_user %}
-              <span class="px-1.5 py-0.5 text-[9px] font-extrabold uppercase rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">Admin</span>
-            {% endif %}
-          </div>
-          <a href="{{ url_for('logout') }}"
-            class="px-4 py-2.5 text-xs font-bold rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
-            Logout
-          </a>
-        {% else %}
-          <a href="{{ url_for('login_page') }}"
-            class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700 transition">
-            Login
-          </a>
-          <a href="{{ url_for('register_page') }}"
-            class="px-5 py-2.5 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white shadow-lg shadow-violet-600/30 transition">
-            Get Started
-          </a>
-        {% endif %}
-      </div>
-
-      <!-- Mobile Quick Action + Larger Hamburger Button -->
-      <div class="flex lg:hidden items-center gap-2 shrink-0">
-        {% if is_verified_user and ep != 'dashboard' %}
-          <a href="{{ url_for('dashboard') }}"
-            class="px-3.5 py-2 text-xs font-bold rounded-xl bg-violet-600/25 text-violet-200 border border-violet-500/40">
-            Studio
-          </a>
-        {% elif not g.user %}
-          <a href="{{ url_for('login_page') }}"
-            class="px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-800 text-slate-100 border border-slate-700">
-            Login
-          </a>
-        {% endif %}
-
-        <button id="mobileMenuBtn" type="button" onclick="toggleMobileMenu()" aria-label="Toggle Menu" aria-expanded="false"
-          class="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500">
-          <svg id="iconOpen" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-          </svg>
-          <svg id="iconClose" class="w-6 h-6 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
+      <!-- Sidebar Footer: Theme + User -->
+      <div class="p-3 border-t space-y-2.5 shrink-0" style="border-color: var(--v-border);">
+        <button type="button" onclick="toggleTheme()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium border transition"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+          <span class="inline-flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 theme-icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg class="w-3.5 h-3.5 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span class="theme-label">Dark Studio</span>
+          </span>
+          <span class="text-[11px]" style="color: var(--v-text-subtle);">Switch</span>
         </button>
-      </div>
-    </div>
 
-    <!-- Mobile Collapsible Navigation Drawer -->
-    <div id="mobileNav" class="hidden lg:hidden border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-xl px-4 py-4 space-y-3 shadow-2xl">
-      {% if g.user %}
-        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+        <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30 font-display font-bold text-xs flex items-center justify-center shrink-0">
               {{ g.user.name[0]|upper }}
             </div>
             <div class="min-w-0">
-              <p class="text-sm font-bold text-white truncate">{{ g.user.name }}</p>
-              <p class="text-xs text-slate-400 truncate">{{ g.user.email }}</p>
+              <p class="text-xs font-semibold truncate" style="color: var(--v-text);">{{ g.user.name }}</p>
+              <p class="text-[11px] truncate" style="color: var(--v-text-subtle);">{{ 'Admin' if is_admin_user else 'Creator' }}</p>
             </div>
           </div>
-          {% if is_admin_user %}
-            <span class="px-2.5 py-1 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 shrink-0">Admin</span>
-          {% else %}
-            <span class="px-2.5 py-1 text-[10px] font-bold uppercase rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">Creator</span>
-          {% endif %}
+          <a href="{{ url_for('logout') }}" title="Sign out" class="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 transition shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </a>
         </div>
-      {% endif %}
+      </div>
+    </aside>
 
-      <div class="flex flex-col gap-2">
-        <a href="{{ url_for('home_page') }}"
-          class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-slate-800 text-white border border-slate-700' if ep == 'home_page' else 'text-slate-300 hover:bg-slate-900' }}">
-          Home
-        </a>
+    <!-- Main Content Column -->
+    <div class="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <!-- Mobile Compact Top Bar -->
+      <header class="lg:hidden sticky top-0 z-40 border-b" style="background: var(--v-surface); border-color: var(--v-border);">
+        <div class="px-4 h-14 flex items-center justify-between gap-3">
+          <a href="{{ url_for('dashboard') }}" class="flex items-center gap-2.5 min-w-0">
+            {{ brand_mark() }}
+            <span class="font-display font-bold text-base truncate" style="color: var(--v-text);">ViralOS</span>
+          </a>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="toggleTheme()" aria-label="Toggle theme"
+              class="w-9 h-9 flex items-center justify-center rounded-lg border"
+              style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+              <svg class="w-4 h-4 theme-icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+              <svg class="w-4 h-4 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button id="mobileMenuBtn" type="button" onclick="toggleMobileMenu()" aria-label="Toggle Menu" aria-expanded="false"
+              class="w-9 h-9 flex items-center justify-center rounded-lg border"
+              style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+              <svg id="iconOpen" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+              <svg id="iconClose" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Slide-Down Drawer -->
+        <div id="mobileNav" class="hidden border-t px-4 py-3 space-y-2 shadow-xl" style="background: var(--v-surface); border-color: var(--v-border);">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--v-border);">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate" style="color: var(--v-text);">{{ g.user.name }}</p>
+              <p class="text-xs truncate" style="color: var(--v-text-subtle);">{{ g.user.email }}</p>
+            </div>
+            <a href="{{ url_for('logout') }}" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-500/30 text-rose-400">Sign out</a>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 pt-1">
+            <a href="{{ url_for('dashboard') }}" class="nav-item {{ 'is-active' if ep == 'dashboard' else '' }}">Studio Queue</a>
+            <a href="{{ url_for('fetcher.fetcher_page') }}" class="nav-item {{ 'is-active' if ep == 'fetcher.fetcher_page' else '' }}">Raw Fetcher</a>
+            <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_campaigns_page' else '' }}">DM Campaigns</a>
+            <a href="{{ url_for('instagram_automation.instagram_leads_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_leads_page' else '' }}">Captured Leads</a>
+            <a href="{{ url_for('connections_page') }}" class="nav-item {{ 'is-active' if ep == 'connections_page' else '' }}">Integrations</a>
+            <a href="{{ url_for('settings_page') }}" class="nav-item {{ 'is-active' if ep == 'settings_page' else '' }}">Settings</a>
+            <a href="{{ url_for('home_page') }}" class="nav-item">Public Home</a>
+            {% if is_admin_user %}
+            <a href="{{ url_for('admin_otp_page') }}" class="nav-item {{ 'is-active' if ep in ('admin_otp_page', 'admin_dashboard') else '' }}">Admin Console</a>
+            {% endif %}
+          </div>
+        </div>
+      </header>
+
+      <main class="w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 lg:pb-10 space-y-6 overflow-x-hidden">
+        {% set _rendered_in_sidebar = true %}
+  {% else %}
+  <!-- PUBLIC / AUTH TOP NAVBAR SHELL -->
+  <header class="sticky top-0 z-40 border-b" style="background: var(--v-surface); border-color: var(--v-border);">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="{{ url_for('home_page') }}" class="flex items-center gap-2.5 min-w-0 shrink-0">
+        {{ brand_mark() }}
+        <div class="min-w-0">
+          <div class="font-display font-bold text-base leading-tight truncate" style="color: var(--v-text);">ViralOS Studio</div>
+        </div>
+      </a>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button type="button" onclick="toggleTheme()" aria-label="Toggle theme"
+          class="w-9 h-9 flex items-center justify-center rounded-lg border transition"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+          <svg class="w-4 h-4 theme-icon-sun hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg class="w-4 h-4 theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
 
         {% if is_verified_user %}
-          <a href="{{ url_for('dashboard') }}"
-            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-violet-600/25 text-violet-200 border border-violet-500/40' if ep == 'dashboard' else 'text-slate-300 hover:bg-slate-900' }}">
-            Studio Dashboard
-          </a>
-
-          <a href="{{ url_for('connections_page') }}"
-            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep == 'connections_page' else 'text-slate-300 hover:bg-slate-900' }}">
-            Integrations (YT · Drive · IG)
-          </a>
-          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}"
-            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/40' if ep and 'instagram_' in ep else 'text-slate-300 hover:bg-slate-900' }}">
-            IG Automation
-          </a>
-
-          <a href="{{ url_for('fetcher.fetcher_page') }}"
-            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-cyan-600/25 text-cyan-200 border border-cyan-500/40' if ep == 'fetcher.fetcher_page' else 'text-slate-300 hover:bg-slate-900' }}">
-            Raw Clip Fetcher (Auto 1080p)
-          </a>
-
-          <a href="{{ url_for('settings_page') }}"
-            class="px-4 py-3 text-sm font-semibold rounded-xl transition {{ 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/40' if ep == 'settings_page' else 'text-slate-300 hover:bg-slate-900' }}">
-            My Settings &amp; Schedule
-          </a>
-
-          {% if is_admin_user %}
-          <a href="{{ url_for('admin_otp_page') }}"
-            class="flex items-center justify-between px-4 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-fuchsia-600 text-white shadow-lg shadow-rose-500/20">
-            <span class="inline-flex items-center gap-2">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Admin Dashboard
-            </span>
-            <span class="text-xs opacity-90">OTP</span>
-          </a>
-          {% endif %}
+          <a href="{{ url_for('dashboard') }}" class="btn-pro btn-primary text-xs sm:text-sm">Open Studio</a>
+          <a href="{{ url_for('logout') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
         {% elif g.user %}
-          <a href="{{ url_for('verify_email_page') }}"
-            class="px-4 py-3 text-sm font-bold rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
-            Verify Email
-          </a>
-        {% endif %}
-      </div>
-
-      <div class="pt-2 border-t border-slate-800/80 flex items-center gap-2.5">
-        {% if g.user %}
-          <a href="{{ url_for('logout') }}"
-            class="w-full text-center px-4 py-3 text-sm font-bold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700">
-            Logout
-          </a>
+          <a href="{{ url_for('verify_email_page') }}" class="btn-soft bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs sm:text-sm">Verify Email</a>
+          <a href="{{ url_for('logout') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign out</a>
         {% else %}
-          <a href="{{ url_for('login_page') }}"
-            class="flex-1 text-center px-4 py-3 text-sm font-bold rounded-xl bg-slate-900 text-slate-100 border border-slate-700">
-            Login
-          </a>
-          <a href="{{ url_for('register_page') }}"
-            class="flex-1 text-center px-4 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white">
-            Get Started
-          </a>
+          <a href="{{ url_for('login_page') }}" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Sign in</a>
+          <a href="{{ url_for('register_page') }}" class="btn-pro btn-primary text-xs sm:text-sm">Get started</a>
         {% endif %}
       </div>
     </div>
   </header>
 
-  <main class="w-full max-w-6xl mx-auto px-3.5 sm:px-5 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
+  <main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8 overflow-x-hidden">
+  {% endif %}
+
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        <div class="space-y-2.5">
+        <div class="space-y-2">
           {% for cat, msg in messages %}
-            <div class="px-5 py-3.5 rounded-2xl text-sm font-semibold border {{ 'bg-emerald-950/85 border-emerald-700 text-emerald-200' if cat == 'success' else 'bg-rose-950/85 border-rose-700 text-rose-200' }}">
-              {{ msg }}
+            <div class="px-4 py-3 rounded-xl text-sm font-medium border flex items-center gap-2.5 {{ 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' if cat == 'success' else 'bg-rose-500/10 border-rose-500/30 text-rose-300' }}">
+              <span class="w-2 h-2 rounded-full shrink-0 {{ 'bg-emerald-400' if cat == 'success' else 'bg-rose-400' }}"></span>
+              <span>{{ msg }}</span>
             </div>
           {% endfor %}
         </div>
@@ -278,9 +455,56 @@
     {% block content %}{% endblock %}
   </main>
 
-  <div id="toast" class="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 hidden sm:max-w-sm px-5 py-3.5 rounded-2xl text-sm font-semibold shadow-2xl border backdrop-blur z-50"></div>
+  {% if use_sidebar %}
+      <!-- Mobile Bottom Navigation Dock -->
+      <nav aria-label="Mobile Quick Navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        style="background: var(--v-surface); border-color: var(--v-border);">
+        <div class="grid grid-cols-5 gap-1 text-[10px] font-medium">
+          <a href="{{ url_for('dashboard') }}" class="flex flex-col items-center justify-center py-1 rounded-lg {{ 'text-blue-400 font-semibold' if ep == 'dashboard' else 'text-slate-400' }}">
+            <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            <span>Studio</span>
+          </a>
+          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="flex flex-col items-center justify-center py-1 rounded-lg {{ 'text-blue-400 font-semibold' if ep and 'instagram_' in ep else 'text-slate-400' }}">
+            <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span>IG Auto</span>
+          </a>
+          <a href="{{ url_for('fetcher.fetcher_page') }}" class="flex flex-col items-center justify-center py-1 rounded-lg {{ 'text-blue-400 font-semibold' if ep == 'fetcher.fetcher_page' else 'text-slate-400' }}">
+            <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+            <span>Fetcher</span>
+          </a>
+          <a href="{{ url_for('connections_page') }}" class="flex flex-col items-center justify-center py-1 rounded-lg {{ 'text-blue-400 font-semibold' if ep == 'connections_page' else 'text-slate-400' }}">
+            <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <span>Connect</span>
+          </a>
+          <a href="{{ url_for('settings_page') }}" class="flex flex-col items-center justify-center py-1 rounded-lg {{ 'text-blue-400 font-semibold' if ep == 'settings_page' else 'text-slate-400' }}">
+            <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </a>
+        </div>
+      </nav>
+    </div>
+  </div>
+  {% endif %}
+
+  <div id="toast" class="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 hidden sm:max-w-sm px-4 py-3 rounded-xl text-sm font-medium shadow-2xl border backdrop-blur z-50"></div>
 
   <script>
+    function syncThemeUI() {
+      const isLight = document.documentElement.classList.contains('light');
+      document.querySelectorAll('.theme-icon-sun').forEach(el => el.classList.toggle('hidden', !isLight));
+      document.querySelectorAll('.theme-icon-moon').forEach(el => el.classList.toggle('hidden', isLight));
+      document.querySelectorAll('.theme-label').forEach(el => { el.textContent = isLight ? 'Light Studio' : 'Dark Studio'; });
+    }
+    function toggleTheme() {
+      const root = document.documentElement;
+      const toLight = !root.classList.contains('light');
+      root.classList.toggle('light', toLight);
+      root.classList.toggle('dark', !toLight);
+      try { localStorage.setItem('viralos_theme', toLight ? 'light' : 'dark'); } catch (e) {}
+      syncThemeUI();
+    }
+    syncThemeUI();
+
     function toggleMobileMenu() {
       const nav = document.getElementById('mobileNav');
       const btn = document.getElementById('mobileMenuBtn');

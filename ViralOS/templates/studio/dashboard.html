@@ -2,7 +2,7 @@
 
 {% block content %}
 <!-- Clean Greeting + Quick Stats Strip -->
-<section class="rounded-3xl glass border border-slate-800/80 p-4 sm:p-6 space-y-4">
+<section class="rounded-2xl v-panel border border-slate-800/80 p-4 sm:p-6 space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">Hi {{ user.name.split()[0] }}, ready to publish?</h1>
@@ -36,10 +36,10 @@
     <div class="p-3 sm:p-4 rounded-2xl bg-slate-950/70 border border-slate-800/80">
       <div class="flex items-center justify-between gap-1">
         <span class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Goal</span>
-        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-violet-300 whitespace-nowrap">0 / {{ status.daily_goal }}</span>
+        <span id="statToday" class="text-xs sm:text-sm font-extrabold text-blue-400 whitespace-nowrap">0 / {{ status.daily_goal }}</span>
       </div>
       <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-2.5">
-        <div id="goalBar" class="h-full w-0 bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-all duration-500"></div>
+        <div id="goalBar" class="h-full w-0 bg-blue-500 rounded-full transition-all duration-500"></div>
       </div>
     </div>
 
@@ -60,21 +60,21 @@
 
 <!-- Clean 3-Tab Navigation -->
 <nav aria-label="Studio Tabs" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800 w-full sm:w-fit">
-  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25">Upload &amp; Schedule</button>
+  <button onclick="openTab('publish')" id="nav-publish" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-sm">Upload &amp; Schedule</button>
   <button onclick="openTab('jobs')" id="nav-jobs" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Queue &amp; History</button>
   <button onclick="openTab('templates')" id="nav-templates" class="tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800">Templates &amp; API</button>
 </nav>
 
 <!-- TAB 1: UPLOAD & SEPARATE YT / IG SCHEDULER -->
 <section id="tab-publish" class="tab-pane max-w-4xl space-y-5">
-  <div class="rounded-3xl glass border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-xl shadow-black/20">
+  <div class="rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-7 space-y-5 shadow-xl shadow-black/20">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-base font-bold text-white">New Short / Reel</h2>
         <p class="text-xs text-slate-400">Pick a video, customize captions, and schedule YouTube &amp; Instagram separately</p>
       </div>
       <div class="inline-flex self-start sm:self-auto rounded-xl bg-slate-950 p-1 border border-slate-800 text-xs">
-        <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold">MP4 File</button>
+        <button type="button" id="modeFile" onclick="switchInput('file')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">MP4 File</button>
         <button type="button" id="modeApi" onclick="switchInput('api')" class="px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold">Drive / URL</button>
       </div>
     </div>
@@ -83,8 +83,8 @@
       <!-- Video Source: File -->
       <div id="wrapFile">
         <label for="videoFile" id="dropZone"
-          class="flex flex-col items-center justify-center w-full py-7 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-violet-500/70 bg-slate-950/60 cursor-pointer transition text-center">
-          <span class="text-xs sm:text-sm font-bold text-violet-300">Tap to select 9:16 MP4 video</span>
+          class="flex flex-col items-center justify-center w-full py-7 px-4 rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-blue-500/70 bg-slate-950/60 cursor-pointer transition text-center">
+          <span class="text-xs sm:text-sm font-bold text-blue-400">Tap to select 9:16 MP4 video</span>
           <span id="fileMeta" class="text-[11px] text-slate-500 mt-1">Up to 512 MB · MP4 with AAC audio</span>
           <input id="videoFile" type="file" accept="video/mp4" class="hidden" onchange="onFilePicked(this)" />
         </label>
@@ -99,12 +99,12 @@
               <button type="button" onclick="openDriveBrowser()" class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300">📂 Browse Drive Clips</button>
             </div>
             <input id="driveFileId" type="text" placeholder="1AbCdEf... or click Browse Drive"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-400 mb-1.5">Or Direct MP4 URL</label>
             <input id="videoUrl" type="url" placeholder="https://.../clip.mp4"
-              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+              class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
           </div>
         </div>
       </div>
@@ -112,7 +112,7 @@
       <!-- Template Picker -->
       <div>
         <label class="block text-xs font-semibold text-slate-400 mb-1.5">Caption Template (Optional)</label>
-        <select id="tplPicker" onchange="applyTemplate()" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-violet-500">
+        <select id="tplPicker" onchange="applyTemplate()" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-blue-500">
           <option value="">— Write custom or choose saved template —</option>
         </select>
       </div>
@@ -124,7 +124,7 @@
           <span id="ytCount" class="text-[11px] text-slate-500">0 / 100</span>
         </div>
         <input id="ytTitle" type="text" required maxlength="100" oninput="updateCounts()" placeholder="Epic GTA 6 Moment! 🔥 #shorts"
-          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500" />
+          class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500" />
       </div>
 
       <!-- Captions + 1-Tap Hashtag Chips -->
@@ -132,7 +132,7 @@
         <div>
           <label class="block text-xs font-semibold text-slate-400 mb-1.5">YouTube Description</label>
           <textarea id="ytDesc" rows="3" placeholder="Short description &amp; hashtags..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
         </div>
         <div>
           <div class="flex items-center justify-between mb-1.5">
@@ -140,14 +140,14 @@
             <span id="igCount" class="text-[11px] text-slate-500">0 / 2200</span>
           </div>
           <textarea id="igCaption" rows="3" maxlength="2200" oninput="updateCounts()" placeholder="Hook + hashtags for Reels..."
-            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-violet-500"></textarea>
+            class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"></textarea>
         </div>
       </div>
 
       <!-- 1-Tap Viral Hashtag Chips -->
       <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
         <span class="text-slate-500 font-semibold mr-1">Quick Tags:</span>
-        <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-violet-300 border border-slate-800 transition">+ #shorts #gta6</button>
+        <button type="button" onclick="appendTags('#shorts #gta6 #gtavi')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-blue-400 border border-slate-800 transition">+ #shorts #gta6</button>
         <button type="button" onclick="appendTags('#reels #indiangaming #gamingreels')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-fuchsia-300 border border-slate-800 transition">+ #reels #indiangaming</button>
         <button type="button" onclick="appendTags('#funny #viral #trending')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 transition">+ #funny #viral</button>
       </div>
@@ -205,7 +205,7 @@
           </div>
 
           <button type="button" onclick="submitPlatform('instagram')"
-            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white">
+            class="btn-pro w-full py-3.5 text-sm font-extrabold bg-blue-600 hover:bg-blue-500 text-white">
             Schedule / Publish Instagram Only
           </button>
         </div>
@@ -213,7 +213,7 @@
 
       <!-- Publish / Schedule Both Button -->
       <button type="button" onclick="submitPlatform('both')"
-        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 text-white">
+        class="btn-pro w-full py-4 text-sm sm:text-base font-extrabold tracking-wide bg-blue-600 hover:bg-blue-500 text-white">
         Schedule / Publish Both (YouTube + Instagram)
       </button>
     </div>
@@ -229,12 +229,12 @@
 </section>
 
 <!-- TAB 2: QUEUE & HISTORY -->
-<section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800/90 p-5 sm:p-6 space-y-4">
+<section id="tab-jobs" class="tab-pane hidden w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800/90 p-5 sm:p-6 space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto min-w-0">
       <h2 class="text-base font-bold text-white shrink-0">Upload Queue &amp; History</h2>
       <input id="jobSearch" oninput="filterJobsUI()" placeholder="Search clips..."
-        class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        class="w-full sm:w-48 px-3 py-2 sm:py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
     </div>
     <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 text-xs">
       <button onclick="loadJobs('all')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium">All</button>
@@ -244,7 +244,7 @@
       <button onclick="loadJobs('done')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium">Done</button>
       <button onclick="loadJobs('failed')" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-medium">Failed</button>
       <button onclick="retryAllFailed()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold">Retry Failed</button>
-      <button onclick="refreshAll()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-semibold">↻ Refresh</button>
+      <button onclick="refreshAll()" class="shrink-0 px-4 py-2 text-xs sm:text-sm rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 font-semibold">↻ Refresh</button>
     </div>
   </div>
   <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -255,40 +255,40 @@
 <!-- TAB 3: TEMPLATES & COLLAPSIBLE DEVELOPER API -->
 <section id="tab-templates" class="tab-pane hidden space-y-5">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
-    <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-3xl glass border border-slate-800/90 p-5 space-y-3 h-fit">
+    <form onsubmit="addTemplate(event)" class="lg:col-span-2 rounded-2xl v-panel border border-slate-800/90 p-5 space-y-3 h-fit">
       <h2 class="text-sm font-bold text-white">New Caption Template</h2>
-      <input id="tName" required placeholder="Template Name (e.g. GTA 6 Funny)" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <input id="tCreator" placeholder="Creator Name" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <input id="tPrefix" placeholder="YouTube Title Prefix" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <textarea id="tDesc" rows="2" placeholder="Default YouTube Description" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none"></textarea>
-      <textarea id="tIg" rows="2" placeholder="Default Instagram Caption" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none"></textarea>
-      <input id="tTags" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-violet-500 focus:outline-none" />
-      <button type="submit" class="w-full py-2.5 text-xs font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white">Save Template</button>
+      <input id="tName" required placeholder="Template Name (e.g. GTA 6 Funny)" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+      <input id="tCreator" placeholder="Creator Name" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+      <input id="tPrefix" placeholder="YouTube Title Prefix" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+      <textarea id="tDesc" rows="2" placeholder="Default YouTube Description" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
+      <textarea id="tIg" rows="2" placeholder="Default Instagram Caption" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none"></textarea>
+      <input id="tTags" placeholder="#gta6 #shorts #reels" class="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500 focus:outline-none" />
+      <button type="submit" class="w-full py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-500 hover:brightness-110 text-white">Save Template</button>
     </form>
 
-    <div class="lg:col-span-3 rounded-3xl glass border border-slate-800/90 p-5 space-y-4">
+    <div class="lg:col-span-3 rounded-2xl v-panel border border-slate-800/90 p-5 space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-white">Saved Templates</h2>
         <input id="tplSearch" oninput="renderTemplates()" placeholder="Search templates..."
-          class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+          class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
       </div>
       <div id="templatesList" class="grid grid-cols-1 gap-3 text-xs"></div>
     </div>
   </div>
 
-  <details class="rounded-3xl glass border border-slate-800/90 p-5 group">
+  <details class="rounded-2xl v-panel border border-slate-800/90 p-5 group">
     <summary class="cursor-pointer list-none flex items-center justify-between text-sm font-bold text-white">
       <span>Developer API &amp; Activity Logs</span>
-      <span class="text-xs font-semibold text-violet-300 group-open:hidden">Show ▾</span>
+      <span class="text-xs font-semibold text-blue-400 group-open:hidden">Show ▾</span>
       <span class="text-xs font-semibold text-slate-400 hidden group-open:inline">Hide ▴</span>
     </summary>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4 pt-4 border-t border-slate-800/80">
       <div class="space-y-3 min-w-0">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-bold text-slate-200">Your Secret API Trigger (cURL)</h3>
-          <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white shrink-0">Copy cURL</button>
+          <button onclick="copyCurl()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white shrink-0">Copy cURL</button>
         </div>
-        <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-violet-300 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
+        <pre id="curlBox" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-blue-400 overflow-x-auto text-[11px]">curl -X POST "{{ status.public_base_url }}/api/trigger" \
   -H "Content-Type: application/json" \
   -H "X-API-Secret: {{ user.api_secret }}" \
   -d '{
@@ -335,7 +335,7 @@
     <input id="reschedInput" type="datetime-local" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-900 border border-slate-700 text-white" />
     <div class="flex justify-end gap-2">
       <button onclick="closeResched()" class="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300">Cancel</button>
-      <button onclick="confirmResched()" class="px-4 py-2 text-xs font-bold rounded-xl bg-violet-600 hover:bg-violet-500 text-white">Save New Time</button>
+      <button onclick="confirmResched()" class="px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white">Save New Time</button>
     </div>
   </div>
 </div>
@@ -398,7 +398,7 @@
     document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
     document.getElementById('tab-' + name).classList.remove('hidden');
     document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-semibold rounded-xl text-slate-300 hover:bg-slate-800');
-    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25';
+    document.getElementById('nav-' + name).className = 'tab-btn shrink-0 whitespace-nowrap px-5 py-3 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-sm';
     if (name === 'jobs') loadJobs('all');
     if (name === 'templates') loadLogs();
   }
@@ -407,8 +407,8 @@
     inputMode = m;
     document.getElementById('wrapFile').classList.toggle('hidden', m !== 'file');
     document.getElementById('wrapApi').classList.toggle('hidden', m !== 'api');
-    document.getElementById('modeFile').className = m === 'file' ? 'px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
-    document.getElementById('modeApi').className = m === 'api' ? 'px-3.5 py-1.5 rounded-lg bg-violet-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
+    document.getElementById('modeFile').className = m === 'file' ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
+    document.getElementById('modeApi').className = m === 'api' ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold' : 'px-3.5 py-1.5 rounded-lg text-slate-400 font-semibold';
   }
 
   async function openDriveBrowser() {
@@ -590,13 +590,13 @@
         <div class="space-y-1 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold text-white">${t.name}</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">${t.creator}</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-blue-400 border border-violet-500/25">${t.creator}</span>
           </div>
           <p class="text-slate-400 break-words">${t.ig_caption}</p>
           <p class="text-fuchsia-300/80 font-medium break-words">${t.hashtags}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold">Use</button>
+          <button onclick="useTemplateNow(${t.id})" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold">Use</button>
           <button onclick="delTemplate(${t.id})" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold">Delete</button>
         </div>
       </div>`).join('') : '<p class="text-center py-8 text-slate-500">No templates yet.</p>';
@@ -693,7 +693,7 @@
               <span>${j.duration_sec ? j.duration_sec + 's · ' : ''}${j.source_type}${schedTxt}</span>
             </div>
             <div class="flex flex-wrap items-center gap-2 pt-0.5">
-              ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-violet-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
+              ${j.youtube_url ? `<a href="${j.youtube_url}" target="_blank" class="text-blue-400 font-semibold hover:underline">YouTube Short ↗</a>` : ''}
               ${j.instagram_id ? `<span class="text-fuchsia-400 font-semibold">IG Reel ✓</span>` : ''}
               ${j.error ? `<span class="${j.status === 'running' ? 'text-sky-300' : 'text-rose-400'} break-all text-[11px] leading-snug">${j.error}</span>` : ''}
             </div>
@@ -712,12 +712,12 @@
               <input id="app-yt-${j.job_id}" type="checkbox" ${plats.includes('youtube') ? 'checked' : ''} class="accent-rose-500 w-3.5 h-3.5" /> YT
             </label>
             <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer">
-              <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-fuchsia-500 w-3.5 h-3.5" /> IG
+              <input id="app-ig-${j.job_id}" type="checkbox" ${plats.includes('instagram') ? 'checked' : ''} class="accent-blue-500 w-3.5 h-3.5" /> IG
             </label>
             <button onclick="approveJob('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-extrabold disabled:opacity-50">✓ Approve &amp; Post</button>
           ` : `
             ${j.status === 'running' ? `<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 font-semibold">Uploading...</span>` : `<button onclick="postJobNow('${j.job_id}', this)" class="px-4 py-2 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-50">⚡ Post Now</button>`}
-            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 font-semibold">Reschedule</button>` : ''}
+            ${(j.status === 'scheduled' || j.status === 'failed') ? `<button onclick="openResched('${j.job_id}')" class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-blue-400 font-semibold">Reschedule</button>` : ''}
           `}
           <button onclick="deleteJob('${j.job_id}')" class="px-3 py-2 text-xs rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 ml-auto">Del</button>
         </div>
@@ -872,7 +872,7 @@
     document.getElementById('logsList').innerHTML = (d.logs || []).map(l => `
       <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 break-words">
         <span class="${l.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'} font-bold">[${l.level}]</span>
-        <span class="text-violet-300 font-semibold">${l.event}</span>
+        <span class="text-blue-400 font-semibold">${l.event}</span>
         <span class="text-slate-400"> — ${l.detail}</span>
       </div>`).join('') || '<p class="text-slate-500 py-4 text-center">No logs yet.</p>';
   }

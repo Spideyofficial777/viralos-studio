@@ -1,71 +1,64 @@
 {% extends "base.html" %}
-{% block title %}Sign In · ViralOS Studio{% endblock %}
+{% block title %}Sign In — ViralOS Studio{% endblock %}
 
 {% block content %}
-<!-- Desktop: 2 Panels (Left Text, Right Fields) | Mobile: Single Clean Page -->
-<section class="min-h-[calc(100vh-8rem)] w-full flex flex-col justify-center py-4 sm:py-10">
-  <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
-    <!-- Left Column: Visible ONLY on Desktop (lg+) -->
-    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-6">
-      <div class="inline-flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-300 text-xs font-bold">
-        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        Creator Studio Access
-      </div>
-
-      <h1 class="text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
-        Welcome back to <span class="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 bg-clip-text text-transparent">ViralOS Studio</span>.
+<section class="min-h-[calc(100vh-10rem)] w-full flex flex-col justify-center py-4 sm:py-8">
+  <div class="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+    <!-- Left Column: Desktop Context -->
+    <div class="hidden lg:flex lg:col-span-6 flex-col space-y-5">
+      <h1 class="font-display text-4xl xl:text-5xl font-bold tracking-tight leading-[1.08]" style="color: var(--v-text);">
+        Welcome back to ViralOS Studio.
       </h1>
 
-      <p class="text-base text-slate-300 leading-relaxed max-w-lg">
-        Sign in with your email or <span class="text-violet-300 font-semibold">@username</span> to manage your Shorts &amp; Reels queue, approve clips, and monitor live uploads.
+      <p class="text-base leading-relaxed max-w-md" style="color: var(--v-text-muted);">
+        Sign in with your email or <span class="font-medium" style="color: var(--v-text);">@username</span> to manage your Shorts &amp; Reels queue, raw clip fetcher, and Instagram DM campaigns.
       </p>
 
-      <div class="space-y-2.5 text-sm text-slate-400 pt-2">
-        <p>✓ Separate YouTube &amp; Google Drive connections</p>
-        <p>✓ 1-tap Share, Cross-Post IG &amp; Duplicate Protection</p>
-        <p>✓ Live Email Approval &amp; Auto-Schedule controls</p>
-      </div>
+      <ul class="space-y-2.5 text-sm pt-2" style="color: var(--v-text-muted);">
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Separate YouTube &amp; Google Drive connections</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Duplicate protection &amp; optional email approval</li>
+        <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Comment-to-DM funnels with lead capture</li>
+      </ul>
     </div>
 
-    <!-- Right Column: Form Fields (Full Width on Mobile, Right Side on Desktop) -->
-    <div class="lg:col-span-6 lg:border-l lg:border-slate-800/80 lg:pl-12 space-y-5 min-w-0">
+    <!-- Right Column: Sign In Panel -->
+    <div class="lg:col-span-6 v-panel rounded-2xl border p-6 sm:p-8 space-y-5 min-w-0">
       <div class="space-y-1">
-        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Sign In</h2>
-        <p class="text-xs text-slate-400">Enter your registered email or @username</p>
+        <h2 class="font-display text-2xl font-bold" style="color: var(--v-text);">Sign in</h2>
+        <p class="text-xs" style="color: var(--v-text-muted);">Enter your registered email or @username</p>
       </div>
 
-      <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-semibold border {{ 'bg-rose-950/80 border-rose-700 text-rose-200' if error else '' }}">
+      <div id="loginBanner" class="{{ '' if error else 'hidden' }} px-4 py-3 rounded-xl text-xs font-medium border {{ 'bg-rose-500/10 border-rose-500/30 text-rose-300' if error else '' }}">
         {{ error or '' }}
       </div>
 
       <form method="POST" onsubmit="return onLoginSubmit(this)" class="space-y-4">
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label for="loginIdent" class="text-xs font-bold uppercase tracking-wider text-slate-400">Email or Username</label>
-            <span id="identHint" class="text-[11px] font-bold"></span>
+            <label for="loginIdent" class="text-xs font-medium" style="color: var(--v-text-muted);">Email or username</label>
+            <span id="identHint" class="text-[11px] font-medium"></span>
           </div>
           <input id="loginIdent" name="email" type="text" required autocomplete="username" placeholder="you@example.com or @spidey"
             oninput="checkIdentLive()"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+            class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
         </div>
 
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label for="loginPass" class="text-xs font-bold uppercase tracking-wider text-slate-400">Password</label>
-            <button type="button" onclick="togglePass('loginPass', this)" class="text-[11px] font-semibold text-violet-400 hover:text-violet-300">Show</button>
+            <label for="loginPass" class="text-xs font-medium" style="color: var(--v-text-muted);">Password</label>
+            <button type="button" onclick="togglePass('loginPass', this)" class="text-xs font-medium text-blue-400 hover:text-blue-300">Show</button>
           </div>
           <input id="loginPass" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"
-            class="w-full px-4 py-3.5 text-sm rounded-2xl bg-slate-900/70 border-2 border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+            class="w-full px-3.5 py-3 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:border-blue-500 transition" />
         </div>
 
-        <button type="submit" id="loginBtn"
-          class="w-full py-3.5 text-sm font-extrabold tracking-wide rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-600 hover:brightness-110 text-white shadow-xl shadow-violet-600/30 transition disabled:opacity-50">
-          Sign In to Studio →
+        <button type="submit" id="loginBtn" class="btn-pro btn-primary w-full py-3 text-sm disabled:opacity-50">
+          Sign in
         </button>
       </form>
 
-      <p class="text-xs text-slate-400">
-        New creator? <a href="{{ url_for('register_page') }}" class="text-violet-400 font-bold hover:underline">Create a free account</a>
+      <p class="text-xs pt-1" style="color: var(--v-text-muted);">
+        New creator? <a href="{{ url_for('register_page') }}" class="text-blue-400 font-semibold hover:underline">Create an account</a>
       </p>
     </div>
   </div>
@@ -86,13 +79,13 @@
     const h = document.getElementById('identHint');
     if (!v) { h.textContent = ''; return; }
     if (v.includes('@') && v.includes('.')) {
-      h.className = 'text-[11px] font-bold text-emerald-400';
-      h.textContent = 'Email detected ✓';
+      h.className = 'text-[11px] font-medium text-emerald-400';
+      h.textContent = 'Email detected';
     } else if (/^@?[a-zA-Z0-9_]{3,24}$/.test(v)) {
-      h.className = 'text-[11px] font-bold text-violet-300';
-      h.textContent = 'Username detected ✓';
+      h.className = 'text-[11px] font-medium text-blue-400';
+      h.textContent = 'Username detected';
     } else {
-      h.className = 'text-[11px] font-bold text-amber-300';
+      h.className = 'text-[11px] font-medium text-amber-400';
       h.textContent = 'Enter email or @username';
     }
   }

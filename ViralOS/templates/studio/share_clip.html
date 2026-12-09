@@ -1,46 +1,46 @@
 {% extends "base.html" %}
-{% block title %}{{ job.title }} · ViralOS Studio{% endblock %}
+{% block title %}{{ job.title }} — ViralOS Studio{% endblock %}
 
 {% block content %}
 <div class="w-full max-w-md mx-auto min-w-0 overflow-hidden py-4 sm:py-8">
-  <article class="rounded-3xl glass border border-slate-800/90 overflow-hidden shadow-2xl shadow-black/40">
+  <article class="v-panel rounded-2xl border overflow-hidden">
     {% if job.thumbnail %}
     <div class="relative aspect-[9/16] max-h-[420px] w-full bg-slate-950 overflow-hidden flex items-center justify-center">
       <img src="{{ job.thumbnail }}" alt="{{ job.title }}" class="w-full h-full object-cover" />
-      <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent"></div>
-      <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur">LIVE CLIP</span>
+      <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"></div>
+      <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur">Live clip</span>
     </div>
     {% endif %}
 
     <div class="p-5 sm:p-6 space-y-4">
-      <div class="space-y-1.5">
-        <p class="text-[11px] font-semibold text-violet-300">Published by {{ creator_name }}</p>
-        <h1 class="text-lg font-extrabold text-white leading-snug">{{ job.title }}</h1>
+      <div class="space-y-1">
+        <p class="text-xs font-medium text-blue-400">Published by {{ creator_name }}</p>
+        <h1 class="font-display text-lg font-bold leading-snug" style="color: var(--v-text);">{{ job.title }}</h1>
         {% if job.duration_sec %}
-        <p class="text-xs text-slate-400">Duration: {{ job.duration_sec }}s · Vertical 9:16</p>
+        <p class="text-xs tabular-nums" style="color: var(--v-text-muted);">{{ job.duration_sec }}s · 9:16 vertical</p>
         {% endif %}
       </div>
 
       <div class="space-y-2.5 pt-1">
         {% if job.youtube_url %}
         <a href="{{ job.youtube_url }}" target="_blank" rel="noopener"
-          class="flex items-center justify-center gap-2 w-full py-3 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-rose-600/25 transition">
-          ▶ Watch on YouTube Shorts
+          class="btn-pro w-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">
+          Watch on YouTube Shorts
         </a>
         {% endif %}
 
         {% if job.instagram_id %}
-        <div class="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-xs font-bold">
-          Instagram Reel Published (ID: {{ job.instagram_id }})
+        <div class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-400 text-xs font-medium">
+          Instagram Reel published (ID: {{ job.instagram_id }})
         </div>
         {% endif %}
 
         <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <button onclick="shareNow()" class="py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition">
-            ↗ Share Clip
+          <button onclick="shareNow()" class="btn-pro btn-primary text-xs">
+            Share clip
           </button>
           <a id="waShareBtn" href="#" target="_blank" rel="noopener"
-            class="text-center py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition">
+            class="btn-soft bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs">
             WhatsApp
           </a>
         </div>
@@ -61,7 +61,7 @@
       try { await navigator.share({ title: SHARE_TITLE, text: SHARE_TITLE, url: SHARE_URL }); return; } catch (e) {}
     }
     await navigator.clipboard.writeText(SHARE_URL);
-    alert('Link copied to clipboard!');
+    alert('Link copied to clipboard.');
   }
 </script>
 {% endblock %}

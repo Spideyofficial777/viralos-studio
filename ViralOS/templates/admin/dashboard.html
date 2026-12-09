@@ -2,7 +2,7 @@
 {% block title %}Admin Dashboard · ViralOS Studio{% endblock %}
 {% block content %}
 <!-- Admin Header Banner -->
-<section class="w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-3xl glass border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<section class="w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-2xl v-panel border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
   <div class="min-w-0">
     <div class="flex flex-wrap items-center gap-2">
       <span class="px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">OTP Verified Admin</span>
@@ -25,7 +25,7 @@
   </div>
   <div class="p-4 rounded-2xl glass border border-slate-800">
     <p class="text-[11px] text-slate-400">Total Clips Published</p>
-    <p class="text-2xl font-extrabold text-violet-400 mt-1">{{ stats.done }}</p>
+    <p class="text-2xl font-extrabold text-blue-400 mt-1">{{ stats.done }}</p>
   </div>
   <div class="p-4 rounded-2xl glass border border-slate-800">
     <p class="text-[11px] text-slate-400">Active / Queued</p>
@@ -38,7 +38,7 @@
 </section>
 
 <!-- FULL USER MANAGEMENT SYSTEM + CUSTOM TIME-BLOCK -->
-<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-slate-800 p-4 sm:p-6 space-y-4">
+<section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-slate-800 p-4 sm:p-6 space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h3 class="text-base font-bold text-white">User Management &amp; Custom Time-Block</h3>
@@ -46,7 +46,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <input id="adminUserSearch" oninput="filterAdminUsers()" placeholder="Search name, @user, email..."
-        class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        class="w-full sm:w-52 px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
       <select id="adminUserFilter" onchange="filterAdminUsers()" class="px-3 py-1.5 text-xs rounded-xl bg-slate-950 border border-slate-800 text-slate-200">
         <option value="all">All Users</option>
         <option value="active">Active</option>
@@ -76,7 +76,7 @@
           <td class="py-3 pr-3">
             <div class="flex items-center gap-1.5">
               <p class="font-bold text-white">{{ u.name }}</p>
-              {% if u.username %}<span class="text-[11px] text-violet-300 font-mono">@{{ u.username }}</span>{% endif %}
+              {% if u.username %}<span class="text-[11px] text-blue-400 font-mono">@{{ u.username }}</span>{% endif %}
             </div>
             <p class="text-[11px] text-slate-400">{{ u.email }}</p>
           </td>
@@ -109,7 +109,7 @@
               {% endif %}
               <button onclick="openBlockModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-amber-600/20 text-amber-300 font-semibold">⏱ Block</button>
               <button onclick="openResetPwModal({{ u.id }}, '{{ u.name|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-sky-600/20 text-sky-300 font-semibold">Reset PW</button>
-              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-violet-600/20 text-violet-300 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
+              <button onclick="adminAct('/admin/api/users/{{ u.id }}/toggle-role', 'POST')" class="px-3 py-1.5 text-xs rounded-xl bg-violet-600/20 text-blue-400 font-semibold">{{ 'Demote' if u.role == 'admin' else 'Admin' }}</button>
               <button onclick="deleteUser({{ u.id }}, '{{ u.email|e }}')" class="px-3 py-1.5 text-xs rounded-xl bg-rose-600/20 text-rose-300 font-semibold">Del</button>
             {% else %}
             <span class="text-[11px] text-slate-500">Super Admin</span>
@@ -123,7 +123,7 @@
 </section>
 
 <!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
-<section class="w-full min-w-0 overflow-hidden rounded-3xl glass border border-sky-500/30 p-4 sm:p-6 space-y-4">
+<section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-sky-500/30 p-4 sm:p-6 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
       <div class="flex items-center gap-2">
@@ -202,7 +202,7 @@
       {% for l in logs %}
       <div class="p-2 rounded-lg bg-slate-950 border border-slate-800/80 break-words">
         <span class="{{ 'text-rose-400' if l.level == 'ERROR' else 'text-emerald-400' }} font-bold">[{{ l.level }}]</span>
-        <span class="text-violet-300">{{ l.event }}</span>
+        <span class="text-blue-400">{{ l.event }}</span>
         <span class="text-slate-400"> — {{ l.detail }}</span>
       </div>
       {% endfor %}
