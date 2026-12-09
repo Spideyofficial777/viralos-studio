@@ -429,3 +429,228 @@ def test_flask_webhook_tracked_link_health_and_csv_export(monkeypatch, tmp_path)
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.content_type
     assert b"fan@example.com" in csv_resp.data
+
+
+# ======================== GRAMSETU ALIGNMENT TESTS ========================
+def test_opening_dm_read_receipt_triggered_fallback_and_strict_follow_gate(ig_env):
+    store, acc = ig_env
+    fake = FakeMetaClient(follow_return=None)
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+
+    camp = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Opening + Follow Gate",
+        "trigger_type": "any_post",
+        "keyword_mode": "specific",
+        "keywords": ["guide"],
+        "opening_dm_enabled": True,
+        "opening_dm_text": "Hey {username}, tap below!",
+        "opening_dm_button_label": "Send it",
+        "opening_dm_fallback_minutes": 5,
+        "follow_gate_enabled": True,
+        "reward_dm_text": "Unlocked for {username}!",
+        "buttons": [{"label": "Get Guide", "url": "https://example.com/g"}],
+    })
+
+    # 1. Comment sends Opening DM ONLY — must NOT schedule read_receipt_fallback yet!
+    res = funnel.handle_comment_event(acc, {
+        "comment_id": "c_open_1", "media_id": "m1", "text": "guide", "from_id": "fan_open", "from_username": "rohan"
+    })
+    assert res["results"][0]["step"] == "opening_dm"
+    assert fake.button_dms[0]["text"] == "Hey rohan, tap below!"
+    assert fake.button_dms[0]["buttons"][0]["payload"] == f"followcheck:{camp['id']}:open:c_open_1"
+    assert store.queue_backlog_stats()["queued"] == 0
+
+    # 2. User reads Opening DM -> messaging[].read schedules fallback ONCE
+    rr1 = funnel.handle_read_receipt_event(acc, {"sender_id": "fan_open", "watermark": 12345})
+    assert rr1["status"] == "scheduled" and rr1["scheduled"] == 1
+    assert store.queue_backlog_stats()["queued"] == 1
+    # Duplicate read event must NOT schedule a second fallback
+    rr2 = funnel.handle_read_receipt_event(acc, {"sender_id": "fan_open", "watermark": 12346})
+    assert rr2["scheduled"] == 0
+
+    # 3. Read fallback with follow_gate_enabled and Meta returning None MUST SKIP (never fail open!)
+    fb_res = funnel.handle_read_receipt_fallback(acc, {
+        "campaign_id": camp["id"], "comment_id": "c_open_1", "recipient_ig_id": "fan_open", "recipient_username": "rohan"
+    })
+    assert fb_res["status"] == "skipped" and fb_res["reason"] == "follow_not_confirmed_on_fallback"
+    assert len(fake.button_dms) == 1
+
+    # 4. When confirmed follower (True), fallback delivers reward DM
+    fake.follow_return = True
+    fb_ok = funnel.handle_read_receipt_fallback(acc, {
+        "campaign_id": camp["id"], "comment_id": "c_open_1", "recipient_ig_id": "fan_open", "recipient_username": "rohan"
+    })
+    assert fb_ok["status"] == "sent" and fb_ok["step"] == "reward_dm"
+    assert len(fake.button_dms) == 2
+
+
+def test_follow_gate_strict_at_comment_time_and_delayed_propagation_recheck(ig_env):
+    store, acc = ig_env
+    # Meta returns None at comment time ("User consent is required" before tap)
+    fake = FakeMetaClient(follow_return=None)
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+
+    camp = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Strict Comment Follow Gate",
+        "trigger_type": "any_post",
+        "keyword_mode": "any",
+        "follow_gate_enabled": True,
+        "reward_dm_text": "Reward!",
+    })
+
+    # 1. At comment time, None MUST NOT fail open — user must get the Follow Gate prompt!
+    res = funnel.handle_comment_event(acc, {"comment_id": "c_fg_none", "media_id": "m1", "text": "link", "from_id": "u_none"})
+    assert res["results"][0]["step"] == "follow_gate"
+    assert len(fake.button_dms) == 1
+    retry_payload = fake.button_dms[0]["buttons"][-1]["payload"]
+
+    # 2. User taps "I'm following" but Meta still lags (False) -> schedules delayed recheck #1 (20s), then #2 (40s)
+    fake.follow_return = False
+    r1 = funnel.handle_postback_event(acc, {"sender_id": "u_none", "payload": retry_payload, "follow_recheck_attempt": 0})
+    assert r1["status"] == "recheck_scheduled" and r1["attempt"] == 1 and r1["delay_seconds"] == 20
+    r2 = funnel.handle_postback_event(acc, {"sender_id": "u_none", "payload": retry_payload, "follow_recheck_attempt": 1})
+    assert r2["status"] == "recheck_scheduled" and r2["attempt"] == 2 and r2["delay_seconds"] == 40
+    # After both rechecks fail, re-sends follow prompt
+    r3 = funnel.handle_postback_event(acc, {"sender_id": "u_none", "payload": retry_payload, "follow_recheck_attempt": 2})
+    assert r3["status"] == "sent" and r3["step"] == "follow_gate"
+    assert len(fake.button_dms) == 2
+
+
+def test_cross_campaign_single_private_reply_dedup_and_boosted_ad_original_media_id(ig_env):
+    store, acc = ig_env
+    fake = FakeMetaClient()
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+
+    store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Organic Post Campaign",
+        "trigger_type": "specific_post",
+        "target_media_id": "organic_post_123",
+        "keyword_mode": "specific",
+        "keywords": ["code"],
+        "reward_dm_text": "First DM!",
+    })
+    store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Any Post Overlap Campaign",
+        "trigger_type": "any_post",
+        "keyword_mode": "specific",
+        "keywords": ["code"],
+        "reward_dm_text": "Second DM should be skipped!",
+    })
+
+    # Comment left on a boosted ad copy (media_id != organic_post_123, original_media_id == organic_post_123)
+    res = funnel.handle_comment_event(acc, {
+        "comment_id": "c_ad_1",
+        "media_id": "ad_copy_999",
+        "original_media_id": "organic_post_123",
+        "text": "send code",
+        "from_id": "fan_ad",
+    })
+    assert len(res["results"]) == 2
+    assert res["results"][0]["status"] == "sent"
+    assert res["results"][1]["status"] == "skipped_dedup"
+    assert len(fake.text_dms) == 1
+    assert fake.text_dms[0]["text"] == "First DM!"
+
+
+def test_template_rejection_guard_and_unified_assigned_accounts_and_subscribe_array():
+    from ViralOS.server.instagram.meta_api import get_assigned_instagram_accounts
+
+    # 1. code=100 "outside of allowed window" must NOT fall back to plain text
+    mock_http = MagicMock()
+    err_resp = MagicMock(ok=False, status_code=400)
+    err_resp.json.return_value = {"error": {"message": "This message is sent outside of allowed window", "code": 100}}
+    mock_http.post.return_value = err_resp
+
+    client = MetaGraphClient("178414001", "tok", meta_login="UNIFIED", session_http=mock_http)
+    with pytest.raises(MetaAPIError):
+        client.send_button_template_dm(
+            recipient_id="u1",
+            text="Hi",
+            buttons=[{"type": "web_url", "title": "Go", "url": "https://example.com"}],
+        )
+    assert mock_http.post.call_count == 1  # No wasteful plain-text retry!
+
+    # 2. subscribe_webhooks sends Bearer header + JSON array subscribed_fields
+    sub_http = MagicMock()
+    sub_http.post.return_value = MagicMock(ok=True, status_code=200, json=lambda: {"success": True})
+    sub_client = MetaGraphClient("178414001", "tok_abc", meta_login="UNIFIED", session_http=sub_http)
+    sub_client.subscribe_webhooks(["comments", "messages"])
+    call_kwargs = sub_http.post.call_args.kwargs
+    assert call_kwargs["headers"]["Authorization"] == "Bearer tok_abc"
+    assert call_kwargs["json"]["subscribed_fields"] == ["comments", "messages"]
+
+    # 3. Unified Login calls /me/assigned_instagram_accounts first
+    uni_http = MagicMock()
+    assigned_resp = MagicMock(ok=True, status_code=200, json=lambda: {"data": [{"id": "17841400777", "username": "spidey"}]})
+    profile_resp = MagicMock(ok=True, status_code=200, json=lambda: {"id": "17841400777", "username": "spidey", "name": "Spidey"})
+    uni_http.get.side_effect = [assigned_resp, profile_resp]
+    accs = get_assigned_instagram_accounts("sys_tok", ver="v25.0", session_http=uni_http)
+    assert len(accs) == 1 and accs[0]["instagram_id"] == "17841400777"
+    assert "/me/assigned_instagram_accounts" in uni_http.get.call_args_list[0].args[0]
+
+
+def test_unicode_diacritic_devanagari_homoglyph_keywords():
+    from ViralOS.server.instagram.funnel import matches_keywords
+
+    assert matches_keywords("Qual o PREÇO?", "specific", ["preco"], "whole_word") is True
+    assert matches_keywords("Send O8 please", "specific", ["08"], "whole_word") is True
+    assert matches_keywords("मला किताब हवी आहे", "specific", ["किताब"], "whole_word") is True
+    assert matches_keywords("लिंक पाठवा 🔥", "specific", ["लिंक"], "whole_word") is True
+    assert matches_keywords("blinking", "specific", ["link"], "whole_word") is False
+
+
+def test_reconciler_owner_reply_lookback_and_non_clicker_reminder(ig_env):
+    from datetime import datetime, timedelta, timezone
+    from ViralOS.server.instagram.funnel import hash_recipient_id
+
+    store, acc = ig_env
+    now_dt = datetime.now(timezone.utc)
+    recent_ts = (now_dt - timedelta(hours=1)).isoformat()
+    old_ts = (now_dt - timedelta(hours=100)).isoformat()
+
+    fake = FakeMetaClient(
+        media=[{"id": "post_1"}],
+        comments={
+            "post_1": [
+                {"id": "c_old", "text": "link", "timestamp": old_ts, "from": {"id": "u1", "username": "u1"}},
+                {"id": "c_replied", "text": "link", "timestamp": recent_ts, "from": {"id": "u2", "username": "u2"},
+                 "replies": {"data": [{"from": {"id": acc["instagram_id"]}}]}},
+                {"id": "c_nomatch", "text": "nice video!", "timestamp": recent_ts, "from": {"id": "u3", "username": "u3"}},
+                {"id": "c_fresh", "text": "send link", "timestamp": recent_ts, "from": {"id": "u4", "username": "u4"}},
+            ]
+        },
+    )
+    funnel = FunnelEngine(store, lambda uid: "https://viralos.in", client_factory=lambda a: fake)
+    camp = store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Reconcile + NonClicker",
+        "trigger_type": "specific_post",
+        "target_media_id": "post_1",
+        "keyword_mode": "specific",
+        "keywords": ["link"],
+        "reward_dm_text": "Here {username}!",
+        "buttons": [{"label": "Open", "url": "https://example.com/x"}],
+        "non_clicker_reminder_enabled": True,
+        "non_clicker_reminder_hours": 4,
+    })
+
+    worker = InstagramAutomationWorker(store, funnel)
+    enqueued = worker.reconcile_missed_comments()
+    assert enqueued == 1  # Only c_fresh should be enqueued!
+
+    # Non-clicker reminder sends when recipient hasn't clicked, skips after click
+    r_send = funnel.handle_non_clicker_reminder(acc, {
+        "campaign_id": camp["id"], "recipient_ig_id": "u4", "recipient_username": "u4"
+    })
+    assert r_send["status"] == "sent" and len(fake.button_dms) == 1
+
+    slug = camp["buttons"][0]["slug"]
+    store.resolve_tracked_link(slug, record_click=True, recipient_hash=hash_recipient_id("u4"))
+    r_skip = funnel.handle_non_clicker_reminder(acc, {
+        "campaign_id": camp["id"], "recipient_ig_id": "u4", "recipient_username": "u4"
+    })
+    assert r_skip["status"] == "skipped" and r_skip["reason"] == "already_clicked"
