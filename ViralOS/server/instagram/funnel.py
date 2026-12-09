@@ -766,7 +766,7 @@ class FunnelEngine:
         if campaign.get("follow_gate_visit_profile", True) and owner_username:
             buttons.append({
                 "type": "web_url",
-                "title": "Visit profile",
+                "title": (campaign.get("follow_gate_visit_label") or "Visit profile")[:20],
                 "url": f"https://instagram.com/{owner_username}",
             })
         buttons.append({

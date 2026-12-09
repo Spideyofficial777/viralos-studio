@@ -92,6 +92,7 @@ class InstagramStore:
                     follow_gate_enabled INTEGER NOT NULL DEFAULT 0,
                     follow_gate_text TEXT DEFAULT 'Follow our account first, then tap below to unlock your link!',
                     follow_gate_visit_profile INTEGER NOT NULL DEFAULT 1,
+                    follow_gate_visit_label TEXT DEFAULT 'Visit profile',
                     follow_gate_button_label TEXT DEFAULT 'I''m following',
                     lead_capture_enabled INTEGER NOT NULL DEFAULT 0,
                     lead_capture_type TEXT NOT NULL DEFAULT 'email',
@@ -355,6 +356,28 @@ class InstagramStore:
                 (1 if subscribed else 0, time.time(), account_id),
             )
 
+    def list_accounts_expiring_soon(self, days_before_expiry: int = 10) -> List[Dict[str, Any]]:
+        """Return active INSTAGRAM-login accounts whose token expires within days_before_expiry days."""
+        cutoff = time.time() + max(1, int(days_before_expiry)) * 86400
+        with self._lock, self._conn() as c:
+            rows = c.execute(
+                """SELECT * FROM ig_accounts
+                   WHERE is_active=1
+                     AND meta_login='INSTAGRAM'
+                     AND token_expires_at IS NOT NULL
+                     AND token_expires_at <= ?""",
+                (cutoff,),
+            ).fetchall()
+            return [self._account_row(r, include_token=True) for r in rows]
+
+    def update_account_token(self, account_id: int, access_token: str, token_expires_at: Optional[float]):
+        enc = encrypt_token(access_token, key_hex=self._encryption_key)
+        with self._lock, self._conn() as c:
+            c.execute(
+                "UPDATE ig_accounts SET access_token_enc=?, token_expires_at=?, updated_at=? WHERE id=?",
+                (enc, token_expires_at, time.time(), account_id),
+            )
+
     def set_account_dm_block(self, account_id: int, blocked_until: float, reason: str = ""):
         with self._lock, self._conn() as c:
             c.execute(
@@ -427,14 +450,14 @@ class InstagramStore:
                     keyword_mode, keywords_json, match_mode, dm_trigger_enabled,
                     public_reply_enabled, public_replies_json,
                     opening_dm_enabled, opening_dm_text, opening_dm_button_label, opening_dm_fallback_minutes,
-                    follow_gate_enabled, follow_gate_text, follow_gate_visit_profile, follow_gate_button_label,
+                    follow_gate_enabled, follow_gate_text, follow_gate_visit_profile, follow_gate_visit_label, follow_gate_button_label,
                     lead_capture_enabled, lead_capture_type, lead_capture_prompt, lead_capture_invalid_msg,
                     lead_capture_send_welcome_email, lead_capture_email_subject, lead_capture_email_body, lead_capture_email_attachment_url,
                     reward_dm_text, buttons_json,
                     followup_dm_enabled, followup_dm_delay_minutes, followup_dm_text,
                     non_clicker_reminder_enabled, non_clicker_reminder_hours, non_clicker_reminder_text,
                     scheduled_start_at, scheduled_end_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)
                 """,
                 (
                     user_id,
@@ -457,6 +480,7 @@ class InstagramStore:
                     1 if data.get("follow_gate_enabled") else 0,
                     (data.get("follow_gate_text") or "Follow our account first, then tap below to unlock your link!").strip(),
                     1 if data.get("follow_gate_visit_profile", True) else 0,
+                    ((data.get("follow_gate_visit_label") or "Visit profile").strip())[:20],
                     ((data.get("follow_gate_button_label") or "I'm following").strip())[:20],
                     1 if data.get("lead_capture_enabled") else 0,
                     data.get("lead_capture_type") or "email",
@@ -523,7 +547,7 @@ class InstagramStore:
             scalar_keys = [
                 "name", "status", "trigger_type", "target_media_id", "target_media_caption",
                 "keyword_mode", "match_mode", "opening_dm_text", "opening_dm_button_label",
-                "opening_dm_fallback_minutes", "follow_gate_text", "follow_gate_button_label",
+                "opening_dm_fallback_minutes", "follow_gate_text", "follow_gate_visit_label", "follow_gate_button_label",
                 "lead_capture_type", "lead_capture_prompt", "lead_capture_invalid_msg",
                 "lead_capture_email_subject", "lead_capture_email_body", "lead_capture_email_attachment_url",
                 "reward_dm_text", "followup_dm_delay_minutes", "followup_dm_text",
@@ -533,7 +557,7 @@ class InstagramStore:
             for k in scalar_keys:
                 if k in data:
                     val = data[k]
-                    if k in ("opening_dm_button_label", "follow_gate_button_label") and isinstance(val, str):
+                    if k in ("opening_dm_button_label", "follow_gate_visit_label", "follow_gate_button_label") and isinstance(val, str):
                         val = val.strip()[:20]
                     if k == "non_clicker_reminder_hours":
                         val = max(1, min(20, int(val or 4)))
@@ -1067,3 +1091,82 @@ class InstagramStore:
             return True
         except Exception:
             return False
+
+
+    def duplicate_campaign(self, campaign_id: int, user_id: int) -> Optional[Dict[str, Any]]:
+        """GramSetu-aligned 1-click campaign duplication: creates a paused copy with fresh tracked link slugs."""
+        src = self.get_campaign(campaign_id, user_id=user_id)
+        if not src:
+            return None
+        base_name = (src.get("name") or "Campaign").strip()
+        suffix = " copy"
+        if len(base_name) + len(suffix) <= 100:
+            new_name = f"{base_name}{suffix}"
+        else:
+            new_name = f"{base_name[:100 - len(suffix)].rstrip()}{suffix}"
+
+        clone_buttons = [
+            {"label": b.get("label") or "Open Link", "url": b.get("url") or ""}
+            for b in (src.get("buttons") or [])
+            if b.get("url")
+        ]
+        clone_data = {
+            "account_id": src["account_id"],
+            "name": new_name,
+            "status": "paused",
+            "trigger_type": src.get("trigger_type") or "any_post",
+            "target_media_id": src.get("target_media_id") or "",
+            "target_media_caption": src.get("target_media_caption") or "",
+            "keyword_mode": src.get("keyword_mode") or "specific",
+            "keywords": list(src.get("keywords") or []),
+            "match_mode": src.get("match_mode") or "whole_word",
+            "dm_trigger_enabled": bool(src.get("dm_trigger_enabled")),
+            "public_reply_enabled": bool(src.get("public_reply_enabled")),
+            "public_replies": list(src.get("public_replies") or []),
+            "opening_dm_enabled": bool(src.get("opening_dm_enabled")),
+            "opening_dm_text": src.get("opening_dm_text") or "",
+            "opening_dm_button_label": src.get("opening_dm_button_label") or "",
+            "opening_dm_fallback_minutes": int(src.get("opening_dm_fallback_minutes") or 5),
+            "follow_gate_enabled": bool(src.get("follow_gate_enabled")),
+            "follow_gate_text": src.get("follow_gate_text") or "",
+            "follow_gate_visit_profile": bool(src.get("follow_gate_visit_profile")),
+            "follow_gate_visit_label": src.get("follow_gate_visit_label") or "Visit profile",
+            "follow_gate_button_label": src.get("follow_gate_button_label") or "I'm following",
+            "lead_capture_enabled": bool(src.get("lead_capture_enabled")),
+            "lead_capture_fields": src.get("lead_capture_fields") or "email",
+            "lead_capture_prompt": src.get("lead_capture_prompt") or "",
+            "lead_capture_send_welcome_email": bool(src.get("lead_capture_send_welcome_email")),
+            "reward_dm_text": src.get("reward_dm_text") or "",
+            "buttons": clone_buttons,
+            "followup_dm_enabled": bool(src.get("followup_dm_enabled")),
+            "followup_dm_text": src.get("followup_dm_text") or "",
+            "followup_dm_delay_minutes": int(src.get("followup_dm_delay_minutes") or 0),
+            "non_clicker_reminder_enabled": bool(src.get("non_clicker_reminder_enabled")),
+            "non_clicker_reminder_hours": int(src.get("non_clicker_reminder_hours") or 4),
+            "non_clicker_reminder_text": src.get("non_clicker_reminder_text") or "",
+            "scheduled_start_at": src.get("scheduled_start_at") or "",
+            "scheduled_end_at": src.get("scheduled_end_at") or "",
+        }
+        return self.create_campaign(user_id, clone_data)
+
+    def list_delivery_logs(
+        self, user_id: int, campaign_id: Optional[int] = None, limit: int = 60
+    ) -> List[Dict[str, Any]]:
+        """Return recent DM delivery claims joined with campaign names for the Activity Logs drawer."""
+        q = """
+            SELECT d.id, d.campaign_id, d.comment_id, d.recipient_ig_id, d.recipient_username,
+                   d.status, d.last_error AS error_message, d.public_reply_sent,
+                   d.created_at, d.updated_at, c.name AS campaign_name
+            FROM ig_delivery_claims d
+            JOIN ig_campaigns c ON c.id = d.campaign_id
+            WHERE c.user_id = ?
+        """
+        params: List[Any] = [user_id]
+        if campaign_id:
+            q += " AND d.campaign_id = ?"
+            params.append(int(campaign_id))
+        q += " ORDER BY d.updated_at DESC LIMIT ?"
+        params.append(max(1, min(200, int(limit))))
+        with self._lock, self._conn() as c:
+            rows = c.execute(q, params).fetchall()
+            return [dict(r) for r in rows]

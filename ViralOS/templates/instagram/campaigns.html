@@ -27,6 +27,10 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <button type="button" onclick="openLogsModal()" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          Activity Logs
+        </button>
         <a href="{{ url_for('instagram_automation.instagram_leads_page') }}" class="btn-soft border text-xs"
           style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
           Captured Leads
@@ -134,6 +138,36 @@
         <input id="campTriggerType" type="hidden" value="specific_post" />
         <input id="campKeywordMode" type="hidden" value="specific" />
         <input id="campTargetMediaCaption" type="hidden" value="" />
+
+        <!-- Quick-Start Templates (GramSetu-style 1-click presets) -->
+        <section id="starterTemplatesBar" class="v-panel rounded-2xl border p-4 sm:p-5 space-y-3">
+          <div>
+            <h3 class="font-display text-sm font-semibold" style="color: var(--v-text);">Quick-start templates</h3>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Click a preset to pre-fill keywords, DM copy, and funnel steps.</p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button type="button" onclick="applyStarterTemplate('product')" class="p-3 rounded-xl border text-left hover:border-blue-500 transition"
+              style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Link Drop</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">LINK, SHOP + Opening DM</p>
+            </button>
+            <button type="button" onclick="applyStarterTemplate('follow_gate')" class="p-3 rounded-xl border text-left hover:border-blue-500 transition"
+              style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Follow-Gated</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">FREE, GUIDE + Follow Gate</p>
+            </button>
+            <button type="button" onclick="applyStarterTemplate('lead_capture')" class="p-3 rounded-xl border text-left hover:border-blue-500 transition"
+              style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Lead Magnet</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">SEND, PDF + Email capture</p>
+            </button>
+            <button type="button" onclick="applyStarterTemplate('next_reel')" class="p-3 rounded-xl border text-left hover:border-blue-500 transition"
+              style="background: var(--v-inset); border-color: var(--v-border);">
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Next Reel Auto</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-muted);">Auto-bind next Reel</p>
+            </button>
+          </div>
+        </section>
 
         <!-- Card 0: Basics -->
         <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
@@ -329,9 +363,21 @@
                 class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500">Follow us first, then tap below!</textarea>
             </div>
             <label class="flex items-center gap-2.5 text-xs cursor-pointer" style="color: var(--v-text-muted);">
-              <input id="campFollowVisit" type="checkbox" checked onchange="updatePreview()" class="accent-blue-500 w-4 h-4 rounded" />
-              <span>Include "Visit profile" button alongside "I'm following"</span>
+              <input id="campFollowVisit" type="checkbox" checked onchange="toggleFollowVisitInput(); updatePreview();" class="accent-blue-500 w-4 h-4 rounded" />
+              <span>Include profile link button alongside follow confirm button</span>
             </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div id="followVisitLabelWrap">
+                <label for="campFollowVisitLabel" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Visit profile button text (max 20 chars)</label>
+                <input id="campFollowVisitLabel" maxlength="20" oninput="updatePreview()" value="Visit profile" placeholder="Visit profile"
+                  class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+              </div>
+              <div>
+                <label for="campFollowBtnLabel" class="block text-xs font-medium mb-1.5" style="color: var(--v-text-muted);">Confirm follow button text (max 20 chars)</label>
+                <input id="campFollowBtnLabel" maxlength="20" oninput="updatePreview()" value="I'm following" placeholder="I'm following"
+                  class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-blue-500" />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -526,6 +572,27 @@
     </div>
   </div>
 </div>
+
+<!-- Activity Logs Modal -->
+<div id="logsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="v-panel rounded-2xl border w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden shadow-2xl">
+    <div class="px-5 py-4 border-b flex items-center justify-between gap-3" style="border-color: var(--v-border);">
+      <div>
+        <h3 class="font-display text-base font-bold" style="color: var(--v-text);">DM Delivery Activity Logs</h3>
+        <p class="text-xs" style="color: var(--v-text-muted);">Live record of sent DMs, follow-gate prompts, skips, and Meta errors.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="loadDeliveryLogs()" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Refresh</button>
+        <button type="button" onclick="closeLogsModal()" class="btn-soft border text-xs"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Close</button>
+      </div>
+    </div>
+    <div id="logsBody" class="p-4 sm:p-5 overflow-y-auto space-y-2.5 text-xs">
+      <p class="text-center py-8" style="color: var(--v-text-muted);">Loading logs...</p>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -682,6 +749,7 @@
                 <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${c.status === 'active' ? 'translate-x-5' : ''}"></span>
               </button>
               <button type="button" onclick="openBuilder(${c.id})" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition">Edit</button>
+              <button type="button" onclick="duplicateCampaign(${c.id})" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 transition">Duplicate</button>
               <button type="button" onclick="deleteCampaign(${c.id})" class="px-2.5 py-2 rounded-xl text-rose-400 hover:bg-rose-500/10 text-xs font-semibold transition">Delete</button>
             </div>
           </div>
@@ -695,6 +763,11 @@
     document.getElementById('campForm').reset();
     document.getElementById('editCampaignId').value = campaignId ? String(campaignId) : '';
     document.getElementById('builderHeading').textContent = campaignId ? 'Edit Campaign' : 'Create Campaign';
+    const tplBar = document.getElementById('starterTemplatesBar');
+    if (tplBar) tplBar.classList.toggle('hidden', !!campaignId);
+    document.getElementById('campFollowVisitLabel').value = 'Visit profile';
+    document.getElementById('campFollowBtnLabel').value = "I'm following";
+    toggleFollowVisitInput();
     const saveText = campaignId ? 'Save Changes' : 'Launch Campaign';
     document.getElementById('saveCampBtn').textContent = saveText;
     document.getElementById('saveCampBtnBottom').textContent = saveText;
@@ -752,6 +825,9 @@
     document.getElementById('campFollowEnabled').checked = Boolean(c.follow_gate_enabled);
     document.getElementById('campFollowText').value = c.follow_gate_text || 'Follow us first, then tap below!';
     document.getElementById('campFollowVisit').checked = c.follow_gate_visit_profile !== false;
+    document.getElementById('campFollowVisitLabel').value = c.follow_gate_visit_label || 'Visit profile';
+    document.getElementById('campFollowBtnLabel').value = c.follow_gate_button_label || "I'm following";
+    toggleFollowVisitInput();
     toggleSection('followWrap', Boolean(c.follow_gate_enabled));
 
     document.getElementById('campLeadEnabled').checked = Boolean(c.lead_capture_enabled);
@@ -978,9 +1054,11 @@
     }
     if (document.getElementById('campFollowEnabled').checked) {
       const ft = document.getElementById('campFollowText').value.trim() || 'Follow us first, then tap below!';
-      const fBtns = document.getElementById('campFollowVisit').checked ? ['Visit profile', "I'm following"] : ["I'm following"];
+      const fVisitLbl = document.getElementById('campFollowVisitLabel').value.trim() || 'Visit profile';
+      const fConfirmLbl = document.getElementById('campFollowBtnLabel').value.trim() || "I'm following";
+      const fBtns = document.getElementById('campFollowVisit').checked ? [fVisitLbl, fConfirmLbl] : [fConfirmLbl];
       bubbles.push(cardBubble(ft, fBtns));
-      bubbles.push(`<div class="flex justify-end"><div class="px-3 py-2 rounded-2xl bg-blue-600 text-white font-medium">I'm following</div></div>`);
+      bubbles.push(`<div class="flex justify-end"><div class="px-3 py-2 rounded-2xl bg-blue-600 text-white font-medium">${escapeHtml(fConfirmLbl)}</div></div>`);
     }
     if (document.getElementById('campLeadEnabled').checked) {
       const lt = document.getElementById('campLeadPrompt').value.trim() || 'Reply with your email to unlock the link!';
@@ -1043,6 +1121,8 @@
       follow_gate_enabled: document.getElementById('campFollowEnabled').checked,
       follow_gate_text: document.getElementById('campFollowText').value.trim(),
       follow_gate_visit_profile: document.getElementById('campFollowVisit').checked,
+      follow_gate_visit_label: document.getElementById('campFollowVisitLabel').value.trim() || 'Visit profile',
+      follow_gate_button_label: document.getElementById('campFollowBtnLabel').value.trim() || "I'm following",
       lead_capture_enabled: document.getElementById('campLeadEnabled').checked,
       lead_capture_type: document.getElementById('campLeadType').value,
       lead_capture_prompt: document.getElementById('campLeadPrompt').value.trim(),
@@ -1076,6 +1156,157 @@
     await fetch(`/api/instagram/campaigns/${id}`, { method: 'DELETE', headers: hdrs() });
     toast('Campaign deleted.');
     loadCampaigns();
+  }
+
+  function toggleFollowVisitInput() {
+    const chk = document.getElementById('campFollowVisit');
+    const wrap = document.getElementById('followVisitLabelWrap');
+    if (chk && wrap) wrap.classList.toggle('opacity-40', !chk.checked);
+  }
+
+  async function duplicateCampaign(id) {
+    try {
+      const r = await fetch(`/api/instagram/campaigns/${id}/duplicate`, {
+        method: 'POST',
+        headers: hdrs(),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast(d.error || 'Could not duplicate campaign', false); return; }
+      toast(`Duplicated as "${d.campaign?.name || 'copy'}" (Paused)`);
+      await loadCampaigns();
+    } catch (e) {
+      toast('Network error while duplicating campaign', false);
+    }
+  }
+
+  function openLogsModal() {
+    document.getElementById('logsModal').classList.remove('hidden');
+    loadDeliveryLogs();
+  }
+
+  function closeLogsModal() {
+    document.getElementById('logsModal').classList.add('hidden');
+  }
+
+  async function loadDeliveryLogs() {
+    const body = document.getElementById('logsBody');
+    body.innerHTML = '<p class="text-center py-8" style="color: var(--v-text-muted);">Loading delivery logs...</p>';
+    try {
+      const r = await fetch('/api/instagram/logs?limit=60', { headers: { 'X-API-Secret': USER_API_SECRET } });
+      if (!r.ok) { body.innerHTML = '<p class="text-center py-8 text-rose-400">Failed to load logs.</p>'; return; }
+      const d = await r.json();
+      const logs = d.logs || [];
+      if (!logs.length) {
+        body.innerHTML = '<p class="text-center py-8" style="color: var(--v-text-muted);">No DM activity logged yet. Once someone comments on your Reel, deliveries appear here.</p>';
+        return;
+      }
+      body.innerHTML = logs.map(l => {
+        const st = (l.status || '').toLowerCase();
+        const cls = st.includes('fail') || st.includes('err')
+          ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+          : (st.includes('skip') || st.includes('hold')
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30');
+        const ts = l.updated_at ? new Date(Number(l.updated_at) * 1000).toLocaleString() : '';
+        return `<div class="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2" style="background: var(--v-inset); border-color: var(--v-border);">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold" style="color: var(--v-text);">${escapeHtml(l.campaign_name || ('Campaign #' + l.campaign_id))}</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border ${cls}">${escapeHtml(l.status || 'sent')}</span>
+            </div>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">
+              Recipient: <span style="color: var(--v-text);">@${escapeHtml(l.recipient_username || l.recipient_ig_id || 'user')}</span>
+              ${ts ? ' · ' + escapeHtml(ts) : ''}
+            </p>
+            ${l.error_message ? `<p class="text-[11px] text-rose-400 break-words">${escapeHtml(l.error_message)}</p>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+    } catch (e) {
+      body.innerHTML = '<p class="text-center py-8 text-rose-400">Network error loading logs.</p>';
+    }
+  }
+
+  function applyStarterTemplate(kind) {
+    const presets = {
+      product: {
+        name: 'Product Link Drop',
+        scope: 'specific_post',
+        keywords: 'LINK, SHOP, BUY',
+        opening: true,
+        openingText: 'Hey {username}! Tap below and I will send the exact product link right here.',
+        followGate: false,
+        leadCapture: false,
+        publicReply: true,
+        publicReplies: ['Sent you the link in DM!', 'Check your DMs — just sent it!'],
+        rewardText: 'Here is the link you asked for, {username}:',
+        btnLabel: 'View Product',
+      },
+      follow_gate: {
+        name: 'Follow-Gated Freebie',
+        scope: 'specific_post',
+        keywords: 'FREE, GUIDE, SEND',
+        opening: false,
+        followGate: true,
+        followVisitLabel: 'Follow Me',
+        followBtnLabel: 'Done! Send Link',
+        leadCapture: false,
+        publicReply: true,
+        publicReplies: ['Check your DM to unlock the guide!', 'Sent you a message!'],
+        rewardText: 'Thanks for following, {username}! Here is your free guide:',
+        btnLabel: 'Download Guide',
+      },
+      lead_capture: {
+        name: 'Lead Magnet + Email Capture',
+        scope: 'specific_post',
+        keywords: 'PDF, PLAN, SEND',
+        opening: false,
+        followGate: false,
+        leadCapture: true,
+        publicReply: true,
+        publicReplies: ['Sent you a DM — reply with your email to unlock!', 'Check your inbox!'],
+        rewardText: 'All set, {username}! Tap below to access your download:',
+        btnLabel: 'Open Download',
+      },
+      next_reel: {
+        name: 'Next Reel Auto-Drop',
+        scope: 'next_reel',
+        keywords: 'LINK, SEND, REEL',
+        opening: true,
+        openingText: 'Hey {username}! Tap below to get the link from my latest Reel.',
+        followGate: false,
+        leadCapture: false,
+        publicReply: true,
+        publicReplies: ['Just sent it to your DM!', 'Check your DMs!'],
+        rewardText: 'Here is the link from the Reel, {username}:',
+        btnLabel: 'Open Link',
+      },
+    };
+    const p = presets[kind];
+    if (!p) return;
+    document.getElementById('campName').value = p.name;
+    setTriggerScope(p.scope);
+    setKeywordMode('specific');
+    document.getElementById('campKeywords').value = p.keywords;
+
+    const setToggle = (chkId, wrapId, val) => {
+      const el = document.getElementById(chkId);
+      if (el) { el.checked = !!val; toggleSection(wrapId, !!val); }
+    };
+    setToggle('campOpeningEnabled', 'openingWrap', p.opening);
+    if (p.openingText) document.getElementById('campOpeningText').value = p.openingText;
+    setToggle('campFollowEnabled', 'followWrap', p.followGate);
+    if (p.followVisitLabel) document.getElementById('campFollowVisitLabel').value = p.followVisitLabel;
+    if (p.followBtnLabel) document.getElementById('campFollowBtnLabel').value = p.followBtnLabel;
+    setToggle('campLeadEnabled', 'leadWrap', p.leadCapture);
+    setToggle('campPublicReplyEnabled', 'publicReplyWrap', p.publicReply);
+    if (p.publicReplies) document.getElementById('campPublicReplies').value = p.publicReplies.join('\n');
+    document.getElementById('campRewardText').value = p.rewardText;
+    if (document.getElementById('btnLabel1') && !document.getElementById('btnLabel1').value) {
+      document.getElementById('btnLabel1').value = p.btnLabel;
+    }
+    updatePreview();
+    toast(`Applied "${p.name}" template — customize and launch!`);
   }
 
   loadCampaigns();
