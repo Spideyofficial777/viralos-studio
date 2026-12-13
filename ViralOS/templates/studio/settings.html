@@ -52,6 +52,10 @@
         <p id="stAutoDel" class="font-semibold text-emerald-400">Checking...</p>
       </div>
       <div class="v-inset p-3.5 rounded-xl space-y-1">
+        <p class="text-[11px]" style="color: var(--v-text-muted);">Reels Drive cover</p>
+        <p id="stCover" class="font-semibold text-emerald-400">Checking...</p>
+      </div>
+      <div class="v-inset p-3.5 rounded-xl space-y-1">
         <p class="text-[11px]" style="color: var(--v-text-muted);">Daily schedule</p>
         <p id="stSched" class="font-semibold text-white">Checking...</p>
       </div>
@@ -121,9 +125,17 @@
         <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
           <div>
             <p class="font-semibold text-white">Auto-delete uploaded Drive clips</p>
-            <p class="text-[11px]" style="color: var(--v-text-muted);">Remove the .mp4 and .json from your Drive folder as soon as publishing finishes</p>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Remove the .mp4, .json, and matching cover image from your Drive folder after publishing</p>
           </div>
           <input id="setAutoDeleteDrive" type="checkbox" class="v-switch is-live" />
+        </label>
+
+        <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
+          <div>
+            <p class="font-semibold text-white">Attach Drive cover image to Reels</p>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Auto-attach matching .jpg / .png cover from Google Drive (same filename as .mp4) when posting Instagram Reels</p>
+          </div>
+          <input id="setAttachCover" type="checkbox" class="v-switch is-live" />
         </label>
 
         <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
@@ -236,12 +248,14 @@
     };
 
     const autoDel = c.auto_delete_drive_after_upload !== false;
+    const attachCover = c.attach_drive_cover !== false;
     setTxt('stYt', c.youtube_ready ? 'Connected' : 'Not connected', c.youtube_ready);
     setTxt('stDrive', c.drive_ready ? 'Connected' : 'Not connected', c.drive_ready);
     setTxt('stIg', c.instagram_ready ? 'Connected' : 'Not connected', c.instagram_ready);
     setTxt('stMode', c.require_approval_before_post ? 'Approval required' : 'Auto-post on', !c.require_approval_before_post);
     setTxt('stPoll', c.auto_poll_drive ? `On (${Math.round((c.poll_interval_seconds||600)/60)}m)` : 'Off (manual)', c.auto_poll_drive);
     setTxt('stAutoDel', autoDel ? 'On (after live)' : 'Off (keep files)', autoDel);
+    setTxt('stCover', attachCover ? 'On (attach .jpg/.png)' : 'Off (auto frame)', attachCover);
     setTxt('stSched', c.auto_schedule_enabled ? `Spaced (${c.schedule_gap_minutes}m)` : 'Instant', c.auto_schedule_enabled);
     document.getElementById('stGoal').textContent = `${c.daily_goal || 6} clips / day`;
 
@@ -251,6 +265,7 @@
     document.getElementById('setAutoIg').checked = Boolean(c.auto_instagram);
     document.getElementById('setAutoPoll').checked = Boolean(c.auto_poll_drive);
     document.getElementById('setAutoDeleteDrive').checked = autoDel;
+    document.getElementById('setAttachCover').checked = attachCover;
     document.getElementById('setAutoSched').checked = Boolean(c.auto_schedule_enabled);
     document.getElementById('setGap').value = c.schedule_gap_minutes || 120;
     document.getElementById('setPoll').value = c.poll_interval_seconds || 600;
@@ -273,6 +288,7 @@
           auto_instagram: document.getElementById('setAutoIg').checked,
           auto_poll_drive: document.getElementById('setAutoPoll').checked,
           auto_delete_drive_after_upload: document.getElementById('setAutoDeleteDrive').checked,
+          attach_drive_cover: document.getElementById('setAttachCover').checked,
           auto_schedule_enabled: document.getElementById('setAutoSched').checked,
           schedule_gap_minutes: Number(document.getElementById('setGap').value),
           poll_interval_seconds: Number(document.getElementById('setPoll').value),
