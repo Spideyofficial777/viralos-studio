@@ -164,6 +164,10 @@ def user_auto_delete_drive(uid: int) -> bool:
     return db.get_setting(uid, "auto_delete_drive_after_upload", "true").lower() == "true"
 
 
+def user_attach_drive_cover(uid: int) -> bool:
+    return db.get_setting(uid, "attach_drive_cover", "true").lower() == "true"
+
+
 def user_poll_sec(uid: int) -> int:
     return max(60, int(db.get_setting(uid, "poll_interval_seconds", str(DEFAULT_POLL_SEC)) or DEFAULT_POLL_SEC))
 
@@ -294,6 +298,7 @@ def _execute_job_inner(job_id: str):
     owner_email = owner["email"] if owner else None
     token = secrets.token_urlsafe(16)
     media_path = MEDIA_DIR / f"{token}.mp4"
+    cover_path = None
     platforms = json.loads(job.get("platforms_json") or '["youtube","instagram"]')
     tags = json.loads(job.get("tags_json") or '["gta6","shorts","gaming"]')
     yt_title = job["title"]
@@ -335,8 +340,23 @@ def _execute_job_inner(job_id: str):
         if "instagram" in platforms and not ig_id:
             db.update_job(job_id, error="Uploading to Instagram Reels...")
             base_url = user_public_base_url(uid)
-            ig_id = user_up.upload_instagram_reels(f"{base_url}/media/{token}.mp4", ig_cap)
-            db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}", user_id=uid)
+            cover_url = ""
+            cover_ref = (job.get("cover_ref") or "").strip()
+            if cover_ref and src_type == "drive" and user_attach_drive_cover(uid):
+                try:
+                    raw_cover = MEDIA_DIR / f"{token}_cover.tmp"
+                    user_up.download_from_drive(cover_ref, raw_cover)
+                    head = raw_cover.read_bytes()[:8]
+                    ext = ".png" if head.startswith(b"\x89PNG\r\n\x1a\n") else ".jpg"
+                    cover_path = MEDIA_DIR / f"{token}_cover{ext}"
+                    raw_cover.replace(cover_path)
+                    cover_url = f"{base_url}/media/{cover_path.name}"
+                except Exception as cexc:
+                    log.warning("Drive cover download skipped for job %s: %s", job_id, cexc)
+                    cover_url = ""
+            ig_id = user_up.upload_instagram_reels(f"{base_url}/media/{token}.mp4", ig_cap, cover_url=cover_url)
+            cover_note = " (with Drive cover)" if cover_url else ""
+            db.log_event("instagram.uploaded", f"{yt_title} -> Reel ID {ig_id}{cover_note}", user_id=uid)
             try:
                 attached = ig_store.attach_next_reel_campaigns(uid, ig_id, caption=ig_cap)
                 if attached:
@@ -365,6 +385,8 @@ def _execute_job_inner(job_id: str):
             get_user_mailsetu(uid).notify_upload_failure(job_id, yt_title, err_msg, retries, max_r, recipient=db.get_setting(uid, "notify_email_to", "") or owner_email)
     finally:
         media_path.unlink(missing_ok=True)
+        if cover_path is not None:
+            cover_path.unlink(missing_ok=True)
 
 
 def spawn_job(job_id: str):
@@ -399,7 +421,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         source_key = f"drive:{mp4['id']}"
         if db.is_source_processed(uid, source_key):
             if auto_delete_on and mp4["id"] in done_refs:
-                for ext in (".mp4", ".json"):
+                for ext in (".mp4", ".json", ".jpg", ".jpeg", ".png"):
                     fobj = group.get(ext)
                     if fobj:
                         try:
@@ -437,7 +459,9 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
             "tags": meta.get("tags") or ["gta6", "shorts", "gaming"],
             "platforms": final_plats,
             "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
-            "source_type": "drive", "source_ref": mp4["id"], "status": status,
+            "source_type": "drive", "source_ref": mp4["id"],
+            "cover_ref": (group.get(".jpg") or group.get(".jpeg") or group.get(".png") or {}).get("id", ""),
+            "status": status,
             "scheduled_for": sched, "max_retries": user_max_retries(uid),
         })
         if status == "queued":
@@ -824,6 +848,7 @@ def dashboard():
         "mailsetu": get_user_mailsetu(uid).configured,
         "auto_poll": user_auto_poll(uid),
         "auto_delete_drive": user_auto_delete_drive(uid),
+        "attach_drive_cover": user_attach_drive_cover(uid),
         "poll_mins": max(1, user_poll_sec(uid) // 60),
         "drive_folder_id": user_drive_folder(uid),
         "max_retries": user_max_retries(uid),
@@ -1272,7 +1297,9 @@ def serve_temp_media(filename: str):
     safe = Path(filename).name
     if not (MEDIA_DIR / safe).exists():
         return jsonify({"error": "Media expired or not found."}), 404
-    return send_from_directory(MEDIA_DIR, safe, mimetype="video/mp4")
+    ext = Path(safe).suffix.lower()
+    mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/png" if ext == ".png" else "video/mp4")
+    return send_from_directory(MEDIA_DIR, safe, mimetype=mime)
 
 
 @app.route("/s/<job_id>")
@@ -1726,14 +1753,14 @@ def api_settings():
         return jsonify({
             "drive_folder_id": user_drive_folder(uid),
             "auto_poll_drive": user_auto_poll(uid),
-        "auto_delete_drive_after_upload": user_auto_delete_drive(uid),
             "auto_delete_drive_after_upload": user_auto_delete_drive(uid),
+            "attach_drive_cover": user_attach_drive_cover(uid),
             "poll_interval_seconds": user_poll_sec(uid),
             "max_retries": user_max_retries(uid),
             "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         })
     d = request.get_json(silent=True) or {}
-    for k in ("drive_folder_id", "auto_poll_drive", "auto_delete_drive_after_upload", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
+    for k in ("drive_folder_id", "auto_poll_drive", "auto_delete_drive_after_upload", "attach_drive_cover", "auto_schedule_enabled", "schedule_gap_minutes", "auto_youtube", "auto_instagram", "require_approval_before_post", "poll_interval_seconds", "max_retries", "default_privacy", "daily_goal"):
         if k in d:
             db.set_setting(uid, k, str(d[k]).lower() if isinstance(d[k], bool) else str(d[k]))
     db.log_event("settings.updated", f"Updated keys: {', '.join(d.keys())}", user_id=uid)
@@ -1770,6 +1797,8 @@ def api_get_credentials():
         "daily_goal": user_daily_goal(uid),
         "default_privacy": db.get_setting(uid, "default_privacy", "public"),
         "auto_poll_drive": user_auto_poll(uid),
+        "auto_delete_drive_after_upload": user_auto_delete_drive(uid),
+        "attach_drive_cover": user_attach_drive_cover(uid),
         "auto_schedule_enabled": user_auto_schedule(uid),
         "schedule_gap_minutes": user_schedule_gap_mins(uid),
         "auto_youtube": db.get_setting(uid, "auto_youtube", "true").lower() == "true",
