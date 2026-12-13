@@ -216,17 +216,17 @@ class CloudUploaders:
         targets = [{"id": mp4_file_id, "name": mp4_name or mp4_file_id}]
         if mp4_name:
             stem = Path(mp4_name).stem
-            json_name = f"{stem}.json"
+            sidecar_names = {f"{stem}{ext}".lower() for ext in (".json", ".jpg", ".jpeg", ".png")}
             try:
                 q = f"'{allowed_folder_id}' in parents and trashed = false"
                 siblings = drive.files().list(
                     q=q, fields="files(id,name)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
                 ).execute().get("files", [])
                 for f in siblings:
-                    if f.get("id") != mp4_file_id and (f.get("name") or "").lower() == json_name.lower():
+                    if f.get("id") != mp4_file_id and (f.get("name") or "").lower() in sidecar_names:
                         targets.append({"id": f["id"], "name": f["name"]})
             except Exception as exc:
-                errors.append({"id": "", "name": json_name, "error": str(exc)})
+                errors.append({"id": "", "name": f"{stem}.*", "error": str(exc)})
 
         for item in targets:
             try:
@@ -271,19 +271,22 @@ class CloudUploaders:
             _, resp = req.next_chunk()
         return f"https://youtube.com/shorts/{resp['id']}"
 
-    def upload_instagram_reels(self, public_video_url: str, caption: str) -> str:
+    def upload_instagram_reels(self, public_video_url: str, caption: str, cover_url: str = "") -> str:
         if not self.instagram_ready:
             raise RuntimeError("Connect your Instagram User ID and Meta Access Token in Integrations first.")
         base = self._ig_graph_base
+        payload = {
+            "media_type": "REELS",
+            "video_url": public_video_url,
+            "caption": caption[:2200],
+            "share_to_feed": "true",
+            "access_token": self.meta_token,
+        }
+        if cover_url:
+            payload["cover_url"] = cover_url
         create_resp = requests.post(
             f"{base}/{self.ig_user_id}/media",
-            data={
-                "media_type": "REELS",
-                "video_url": public_video_url,
-                "caption": caption[:2200],
-                "share_to_feed": "true",
-                "access_token": self.meta_token,
-            },
+            data=payload,
             timeout=120,
         )
         create_resp.raise_for_status()
