@@ -337,10 +337,6 @@
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
             <span>Raw Clip Fetcher</span>
           </a>
-          <a href="{{ url_for('watermark.watermark_page') }}" class="nav-item {{ 'is-active' if ep == 'watermark.watermark_page' else '' }}">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
-            <span>Watermark Remover</span>
-          </a>
         </div>
 
         <div class="space-y-1">
@@ -444,7 +440,6 @@
           <div class="grid grid-cols-2 gap-1.5 pt-1">
             <a href="{{ url_for('dashboard') }}" class="nav-item {{ 'is-active' if ep == 'dashboard' else '' }}">Studio Queue</a>
             <a href="{{ url_for('fetcher.fetcher_page') }}" class="nav-item {{ 'is-active' if ep == 'fetcher.fetcher_page' else '' }}">Raw Fetcher</a>
-            <a href="{{ url_for('watermark.watermark_page') }}" class="nav-item {{ 'is-active' if ep == 'watermark.watermark_page' else '' }}">Watermark Remover</a>
             <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_campaigns_page' else '' }}">DM Campaigns</a>
             <a href="{{ url_for('instagram_automation.instagram_leads_page') }}" class="nav-item {{ 'is-active' if ep == 'instagram_automation.instagram_leads_page' else '' }}">Captured Leads</a>
             <a href="{{ url_for('connections_page') }}" class="nav-item {{ 'is-active' if ep == 'connections_page' else '' }}">Integrations</a>
