@@ -144,6 +144,19 @@ class _FakeDriveUploaders:
         Path(dest).write_bytes(self.bytes_map[file_id])
         return Path(dest)
 
+    def download_from_drive_bytes(self, file_id):
+        return self.bytes_map[file_id]
+
+    def update_drive_file_bytes(self, file_id, data: bytes, mime_type="image/png", allowed_folder_id=None):
+        if allowed_folder_id and allowed_folder_id != self.folder_id:
+            raise PermissionError("Folder mismatch")
+        self.bytes_map[file_id] = data
+        meta = self.files_map[file_id]
+        meta["mimeType"] = mime_type
+        meta["modifiedTime"] = meta.get("modifiedTime", "2026-12-14T00:00:00Z") + "_v2"
+        self.update_calls.append({"file_id": file_id, "mime_type": mime_type, "size": len(data), "in_memory": True})
+        return dict(meta)
+
     def update_drive_file(self, file_id, file_path: Path, mime_type="image/png", allowed_folder_id=None):
         if allowed_folder_id and allowed_folder_id != self.folder_id:
             raise PermissionError("Folder mismatch")
@@ -336,22 +349,16 @@ class TestGemWatermarkIntegration(unittest.TestCase):
         self.assertEqual(up.bytes_map["drive-cover-id-001"], SAMPLE_PNG_CLEAN)
         self.assertEqual(len(up.delete_calls), 0)
 
-        # Verify original backup exists on disk and contains untouched original bytes
-        backup_path = Path(res1["backup_path"])
-        self.assertTrue(backup_path.exists())
-        self.assertEqual(backup_path.read_bytes(), SAMPLE_PNG_ORIG)
+        # Verify zero-disk behavior: processed in-memory and NO local backup/temp files saved on disk
+        self.assertTrue(up.update_calls[0].get("in_memory"))
+        self.assertFalse((app_mod.DATA_DIR / "gem_backups").exists())
+        self.assertFalse((app_mod.DATA_DIR / "gem_tmp").exists())
 
         # Second pass with updated modifiedTime from Drive: MUST skip duplicate processing
         updated_meta = up.files_map["drive-cover-id-001"]
         res2 = processor.process_drive_cover_if_needed(self.uid, up, updated_meta, "folder-1")
         self.assertEqual(res2["status"], "already_processed")
         self.assertEqual(len(fake_session.calls), 1)
-
-        # Recovery from backup restores exact original bytes to the SAME Drive file ID
-        restored = processor.restore_from_backup(self.uid, up, "drive-cover-id-001", "folder-1")
-        self.assertTrue(restored["ok"])
-        self.assertEqual(up.bytes_map["drive-cover-id-001"], SAMPLE_PNG_ORIG)
-        self.assertEqual(up.update_calls[-1]["file_id"], "drive-cover-id-001")
 
     def test_04_webp_and_jpeg_formats_and_no_watermark_unchanged(self):
         app_mod.gem_store.save_user_config(
@@ -633,6 +640,88 @@ class TestGemWatermarkIntegration(unittest.TestCase):
                     )
         finally:
             tmp_img.unlink(missing_ok=True)
+
+    def test_09_storage_cleaner_and_update_drive_file_bytes(self):
+        import time as _time
+        from ViralOS.gem import StorageCleaner
+        from ViralOS.server.services.uploaders import CloudUploaders
+
+        # 1) Test StorageCleaner purges gem_backups, gem_tmp, stale media, and excess thumbs
+        with tempfile.TemporaryDirectory() as td:
+            droot = Path(td)
+            (droot / "gem_backups" / "1").mkdir(parents=True)
+            (droot / "gem_backups" / "1" / "old.png").write_bytes(SAMPLE_PNG_ORIG)
+            (droot / "gem_tmp").mkdir(parents=True)
+            (droot / "gem_tmp" / "leftover.tmp").write_bytes(b"abc")
+            (droot / "media").mkdir(parents=True)
+            stale_mp4 = droot / "media" / "stale.mp4"
+            stale_mp4.write_bytes(b"old-video")
+            old_ts = _time.time() - 7200
+            os.utime(stale_mp4, (old_ts, old_ts))
+            fresh_mp4 = droot / "media" / "fresh.mp4"
+            fresh_mp4.write_bytes(b"new-video")
+
+            (droot / "thumbs").mkdir(parents=True)
+            for i in range(5):
+                tf = droot / "thumbs" / f"t{i}.jpg"
+                tf.write_bytes(SAMPLE_JPG_ORIG)
+                os.utime(tf, (_time.time() - (100 - i), _time.time() - (100 - i)))
+
+            cleaner = StorageCleaner(droot, droot / "nonexistent.db")
+            stats = cleaner.run_maintenance(max_media_age_sec=3600, max_thumbs=2)
+            self.assertEqual(stats["ephemeral_removed"], 2)
+            self.assertEqual(stats["deleted_media"], 1)
+            self.assertEqual(stats["deleted_thumbs"], 3)
+            self.assertFalse((droot / "gem_backups").exists())
+            self.assertFalse((droot / "gem_tmp").exists())
+            self.assertFalse(stale_mp4.exists())
+            self.assertTrue(fresh_mp4.exists())
+            self.assertEqual(len(list((droot / "thumbs").iterdir())), 2)
+
+        # 2) Test CloudUploaders.update_drive_file_bytes preserves Drive file ID in-memory
+        recorded = {}
+
+        class _FakeExec:
+            def __init__(self, payload):
+                self._payload = payload
+
+            def execute(self):
+                return self._payload
+
+        class _FakeFilesResource:
+            def get(self, **kwargs):
+                return _FakeExec({
+                    "id": kwargs["fileId"],
+                    "name": "cover.png",
+                    "parents": ["folder-mem-1"],
+                    "mimeType": "image/png",
+                    "trashed": False,
+                })
+
+            def update(self, **kwargs):
+                recorded["update"] = kwargs
+                return _FakeExec({
+                    "id": kwargs["fileId"],
+                    "name": "cover.png",
+                    "mimeType": "image/png",
+                    "modifiedTime": "2026-12-14T06:00:00Z",
+                })
+
+        class _FakeDriveService:
+            def files(self):
+                return _FakeFilesResource()
+
+        up = CloudUploaders()
+        with mock.patch("ViralOS.server.services.uploaders.MediaIoBaseUpload", side_effect=lambda *a, **kw: ("MediaIoBaseUpload", a, kw)):
+            res = up.update_drive_file_bytes(
+                file_id="mem-drive-id-888",
+                data=SAMPLE_PNG_CLEAN,
+                mime_type="image/png",
+                allowed_folder_id="folder-mem-1",
+                drive_service=_FakeDriveService(),
+            )
+            self.assertEqual(res["id"], "mem-drive-id-888")
+            self.assertEqual(recorded["update"]["fileId"], "mem-drive-id-888")
 
 
 if __name__ == "__main__":

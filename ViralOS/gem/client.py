@@ -211,12 +211,14 @@ class GemWatermarkClient:
 
     def remove_watermark(self, file_path: Path, filename: str = "") -> Dict[str, Any]:
         """Send a validated local image to POST /api/v1/remove and validate the returned image."""
-        headers = self._auth_headers()
         src = Path(file_path)
         if not src.exists() or not src.is_file():
             raise GemWatermarkClientError("Local cover image file does not exist.", code="FILE_NOT_FOUND")
+        return self.remove_watermark_bytes(src.read_bytes(), filename=filename or src.name)
 
-        raw_bytes = src.read_bytes()
+    def remove_watermark_bytes(self, raw_bytes: bytes, filename: str = "") -> Dict[str, Any]:
+        """Send validated in-memory image bytes to POST /api/v1/remove (zero disk writes)."""
+        headers = self._auth_headers()
         if not raw_bytes:
             raise GemWatermarkClientError("Cover image file is empty.", code="EMPTY_IMAGE")
         if len(raw_bytes) > MAX_IMAGE_BYTES:
@@ -232,7 +234,7 @@ class GemWatermarkClient:
                 code="UNSUPPORTED_FORMAT",
             )
         in_mime, in_ext = detected_in
-        upload_name = filename or src.name or f"cover{in_ext}"
+        upload_name = filename or f"cover{in_ext}"
 
         url = f"{self.base_url}/api/v1/remove"
         try:

@@ -140,6 +140,17 @@ class CloudUploaders:
                 _, done = downloader.next_chunk()
         return dest
 
+    def download_from_drive_bytes(self, file_id: str, drive_service=None) -> bytes:
+        """Download a Google Drive file directly into memory (0 disk writes)."""
+        drive = drive_service or build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        req = drive.files().get_media(fileId=file_id)
+        buf = io.BytesIO()
+        downloader = MediaIoBaseDownload(buf, req, chunksize=8 * 1024 * 1024)
+        done = False
+        while not done:
+            _, done = downloader.next_chunk()
+        return buf.getvalue()
+
     def upload_to_drive(self, file_path: Path, folder_id: str, filename: str, mime_type: str = "video/mp4") -> Dict:
         """Stream-upload a local file into a specific Google Drive folder using resumable chunks."""
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
@@ -180,6 +191,35 @@ class CloudUploaders:
                     f"Safety block: '{meta.get('name', file_id)}' is NOT inside allowed folder {allowed_folder_id}."
                 )
         media = MediaFileUpload(str(file_path), mimetype=mime_type, resumable=False)
+        return drive.files().update(
+            fileId=file_id,
+            media_body=media,
+            fields="id,name,mimeType,modifiedTime",
+            supportsAllDrives=True,
+        ).execute()
+
+    def update_drive_file_bytes(
+        self,
+        file_id: str,
+        data: bytes,
+        mime_type: str = "image/png",
+        allowed_folder_id: Optional[str] = None,
+        drive_service=None,
+    ) -> Dict:
+        """Replace a Google Drive file's media bytes in-place from memory (0 disk writes, preserves file ID)."""
+        drive = drive_service or build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        if allowed_folder_id:
+            meta = drive.files().get(
+                fileId=file_id, fields="id,name,parents,mimeType,trashed", supportsAllDrives=True
+            ).execute()
+            if meta.get("trashed"):
+                raise FileNotFoundError(f"Drive file {file_id} is trashed.")
+            parents = meta.get("parents") or []
+            if allowed_folder_id not in parents:
+                raise PermissionError(
+                    f"Safety block: '{meta.get('name', file_id)}' is NOT inside allowed folder {allowed_folder_id}."
+                )
+        media = MediaIoBaseUpload(io.BytesIO(data), mimetype=mime_type, resumable=False)
         return drive.files().update(
             fileId=file_id,
             media_body=media,

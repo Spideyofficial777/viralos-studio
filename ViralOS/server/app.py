@@ -30,7 +30,7 @@ from ViralOS.server.fetcher import create_fetcher_blueprint, maybe_run_scheduled
 from ViralOS.server.instagram import InstagramStore, InstagramAutomationWorker, create_instagram_blueprint
 from ViralOS.server.instagram.funnel import FunnelEngine
 from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
-from ViralOS.gem import GemCoverProcessor, GemStore, create_gem_blueprint
+from ViralOS.gem import GemCoverProcessor, GemStore, StorageCleaner, create_gem_blueprint
 from config import cfg
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -57,6 +57,8 @@ for d in (DATA_DIR, MEDIA_DIR, UPLOAD_DIR, THUMB_DIR):
 db = Database(DATA_DIR / "viralos.db")
 gem_store = GemStore(DATA_DIR / "viralos.db", db, DATA_DIR)
 gem_processor = GemCoverProcessor(db, gem_store, DATA_DIR)
+storage_cleaner = StorageCleaner(DATA_DIR, DATA_DIR / "viralos.db")
+storage_cleaner.run_maintenance()
 _active_jobs_lock = threading.Lock()
 _active_jobs = set()
 mailsetu = MailSetuClient()
@@ -356,6 +358,7 @@ def _execute_job_inner(job_id: str):
                     cover_url = f"{base_url}/media/{cover_path.name}"
                 except Exception as cexc:
                     log.warning("Drive cover download skipped for job %s: %s", job_id, cexc)
+                    raw_cover.unlink(missing_ok=True)
                     cover_url = ""
             ig_id = user_up.upload_instagram_reels(f"{base_url}/media/{token}.mp4", ig_cap, cover_url=cover_url)
             cover_note = " (with Drive cover)" if cover_url else ""
@@ -487,6 +490,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
 
 
 _last_poll_by_user: Dict[int, float] = {}
+_last_storage_cleanup_ts: float = 0.0
 
 
 def _background_scheduler():
@@ -496,6 +500,10 @@ def _background_scheduler():
                 db.update_job(j["job_id"], status="queued")
                 spawn_job(j["job_id"])
             now = time.time()
+            global _last_storage_cleanup_ts
+            if now - _last_storage_cleanup_ts >= 1800:
+                _last_storage_cleanup_ts = now
+                storage_cleaner.run_maintenance()
             for u in db.list_users_admin():
                 if not (u["is_active"] and u["is_verified"]):
                     continue

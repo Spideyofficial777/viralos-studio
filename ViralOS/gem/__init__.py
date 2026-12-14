@@ -1,9 +1,10 @@
 """Gemini Watermark Remover integration package for ViralOS Studio.
 
-All configuration persistence, external API communication, Drive cover-image
-watermark removal, backup/recovery, and Settings API routes live in this
-dedicated package (`ViralOS/gem`).
+All configuration persistence, external API communication, zero-disk Drive
+cover-image watermark removal, automatic storage cleanup, and Settings API
+routes live in this dedicated package (`ViralOS/gem`).
 """
+from ViralOS.gem.cleanup import StorageCleaner
 from ViralOS.gem.client import (
     MAX_IMAGE_BYTES,
     SUPPORTED_COVER_EXTENSIONS,
@@ -25,6 +26,7 @@ __all__ = [
     "MAX_IMAGE_BYTES",
     "SUPPORTED_COVER_EXTENSIONS",
     "SUPPORTED_MIME_TYPES",
+    "StorageCleaner",
     "create_gem_blueprint",
     "detect_image_format",
     "mask_api_key",
