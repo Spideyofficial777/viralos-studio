@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% block title %}Gemini Watermark Remover — ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-display font-bold" style="color: var(--v-text);">
+        Gemini Watermark Remover
+      </h1>
+      <p class="text-sm mt-1" style="color: var(--v-text-muted);">
+        Remove supported visible Gemini AI watermarks from PNG, JPEG, and WebP images. Invisible SynthID markers are not modified.
+      </p>
+    </div>
+    <div id="apiStatusBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border self-start"
+      style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
+      <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+      <span id="apiStatusText">Checking API...</span>
+    </div>
+  </div>
+
+  {% if not wm_configured %}
+  <div class="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-sm">
+    <strong>API not configured yet:</strong> Set <code class="font-mono">GEMINI_WATERMARK_API_URL</code> and <code class="font-mono">GEMINI_WATERMARK_API_KEY</code> in your ViralOS Studio environment variables to enable processing.
+  </div>
+  {% endif %}
+
+  <!-- Upload Card -->
+  <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-5">
+    <div id="dropZone"
+      class="v-inset rounded-xl border-2 border-dashed p-8 text-center cursor-pointer transition hover:border-blue-500/60"
+      style="border-color: var(--v-border-strong);">
+      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+      <div class="mx-auto w-12 h-12 rounded-xl flex items-center justify-center mb-3 bg-blue-500/15 text-blue-400 border border-blue-500/25">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <p class="text-sm font-semibold" style="color: var(--v-text);">Click to choose an image or drag &amp; drop here</p>
+      <p class="text-xs mt-1" style="color: var(--v-text-subtle);">PNG, JPEG, or WebP &middot; Max 15 MB</p>
+      <p id="selectedFileLabel" class="text-xs mt-2 font-mono text-blue-400 hidden"></p>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="text-xs" style="color: var(--v-text-subtle);">
+        First request after idle may take 15–30s if the Render API is waking up.
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button id="clearBtn" type="button" class="btn-soft border hidden"
+          style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+          Clear
+        </button>
+        <button id="processBtn" type="button" disabled
+          class="btn-pro btn-primary disabled:opacity-50 disabled:cursor-not-allowed">
+          <span id="processBtnText">Remove Watermark</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="errorBox" class="hidden p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300 text-xs font-medium"></div>
+  </section>
+
+  <!-- Result Comparison -->
+  <section id="resultSection" class="hidden v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h2 class="text-base font-display font-bold" style="color: var(--v-text);">Processed Output</h2>
+        <span id="resultBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold"></span>
+        <span id="resultTiming" class="text-xs font-mono" style="color: var(--v-text-subtle);"></span>
+      </div>
+      <a id="downloadBtn" href="#" download="cleaned.png" class="btn-pro btn-primary">
+        Download Clean Image
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="v-inset rounded-xl p-3 space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--v-text-subtle);">Original</p>
+        <div class="rounded-lg overflow-hidden bg-black/30 flex items-center justify-center min-h-[220px]">
+          <img id="originalPreview" alt="Original image preview" class="max-h-[420px] object-contain" />
+        </div>
+      </div>
+      <div class="v-inset rounded-xl p-3 space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--v-text-subtle);">Processed</p>
+        <div class="rounded-lg overflow-hidden bg-black/30 flex items-center justify-center min-h-[220px]">
+          <img id="processedPreview" alt="Processed image preview" class="max-h-[420px] object-contain" />
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const selectedFileLabel = document.getElementById('selectedFileLabel');
+  const processBtn = document.getElementById('processBtn');
+  const processBtnText = document.getElementById('processBtnText');
+  const clearBtn = document.getElementById('clearBtn');
+  const errorBox = document.getElementById('errorBox');
+  const resultSection = document.getElementById('resultSection');
+  const resultBadge = document.getElementById('resultBadge');
+  const resultTiming = document.getElementById('resultTiming');
+  const originalPreview = document.getElementById('originalPreview');
+  const processedPreview = document.getElementById('processedPreview');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const statusDot = document.getElementById('apiStatusDot');
+  const statusText = document.getElementById('apiStatusText');
+
+  let selectedFile = null;
+  let originalObjectUrl = null;
+  let processedObjectUrl = null;
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.classList.remove('hidden');
+  }
+
+  function clearError() {
+    errorBox.textContent = '';
+    errorBox.classList.add('hidden');
+  }
+
+  function selectFile(file) {
+    clearError();
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      showError('Unsupported file type. Please select a PNG, JPEG, or WebP image.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showError('File is larger than 15 MB.');
+      return;
+    }
+    selectedFile = file;
+    selectedFileLabel.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+    selectedFileLabel.classList.remove('hidden');
+    processBtn.disabled = false;
+    clearBtn.classList.remove('hidden');
+
+    if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
+    originalObjectUrl = URL.createObjectURL(file);
+    originalPreview.src = originalObjectUrl;
+    resultSection.classList.add('hidden');
+  }
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => selectFile(e.target.files[0]));
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('border-blue-500');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-blue-500'));
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('border-blue-500');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      selectFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  clearBtn.addEventListener('click', () => {
+    selectedFile = null;
+    fileInput.value = '';
+    selectedFileLabel.classList.add('hidden');
+    processBtn.disabled = true;
+    clearBtn.classList.add('hidden');
+    resultSection.classList.add('hidden');
+    clearError();
+  });
+
+  processBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    clearError();
+    processBtn.disabled = true;
+    processBtnText.textContent = 'Processing...';
+
+    try {
+      const formData = new FormData();
+      formData.append('image', selectedFile, selectedFile.name);
+
+      const res = await fetch('{{ url_for("watermark.api_watermark_remove") }}', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!res.ok) {
+        let errMsg = `Request failed (${res.status})`;
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.error) errMsg = errJson.error;
+        } catch (_) {}
+        showError(errMsg);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (processedObjectUrl) URL.revokeObjectURL(processedObjectUrl);
+      processedObjectUrl = URL.createObjectURL(blob);
+      processedPreview.src = processedObjectUrl;
+
+      const removed = res.headers.get('X-GWR-Watermark-Removed') === 'true';
+      const ms = res.headers.get('X-GWR-Processing-Ms');
+
+      if (removed) {
+        resultBadge.textContent = 'Watermark Removed';
+        resultBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      } else {
+        resultBadge.textContent = 'No Supported Watermark Detected (Original Unchanged)';
+        resultBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      }
+      resultTiming.textContent = ms ? `${ms} ms` : '';
+
+      const base = selectedFile.name.replace(/\.[^.]+$/, '');
+      const ext = blob.type === 'image/jpeg' ? '.jpg' : blob.type === 'image/webp' ? '.webp' : '.png';
+      downloadBtn.href = processedObjectUrl;
+      downloadBtn.download = `${base}_clean${ext}`;
+      resultSection.classList.remove('hidden');
+    } catch (err) {
+      showError('Network error while contacting ViralOS server. Please retry.');
+    } finally {
+      processBtn.disabled = false;
+      processBtnText.textContent = 'Remove Watermark';
+    }
+  });
+
+  fetch('{{ url_for("watermark.api_watermark_status") }}')
+    .then((r) => r.json())
+    .then((data) => {
+      if (data.configured && data.status === 'operational') {
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.textContent = 'API Operational';
+      } else if (!data.configured) {
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        statusText.textContent = 'API Key Missing';
+      } else {
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        statusText.textContent = `API: ${data.status || 'starting'}`;
+      }
+    })
+    .catch(() => {
+      statusDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      statusText.textContent = 'API Unreachable';
+    });
+})();
+</script>
+{% endblock %}

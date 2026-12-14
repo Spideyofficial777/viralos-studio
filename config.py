@@ -91,6 +91,10 @@ DEFAULTS: Dict[str, Any] = {
     "MAILSETU_SMTP_ID": "1",
     "MAILSETU_FROM": "",
     "NOTIFY_EMAIL_TO": "",
+    # --- Gemini Watermark Remover API ---
+    "GEMINI_WATERMARK_API_URL": "https://gemini-watermark-remover-api.onrender.com",
+    "GEMINI_WATERMARK_API_KEY": "",
+    "GEMINI_WATERMARK_TIMEOUT_SEC": 60,
 }
 
 
@@ -301,6 +305,19 @@ class Config:
     @property
     def NOTIFY_EMAIL_TO(self) -> str:
         return self.str("NOTIFY_EMAIL_TO")
+
+    # --- Gemini Watermark Remover API ---
+    @property
+    def GEMINI_WATERMARK_API_URL(self) -> str:
+        return self.str("GEMINI_WATERMARK_API_URL").rstrip("/")
+
+    @property
+    def GEMINI_WATERMARK_API_KEY(self) -> str:
+        return self.str("GEMINI_WATERMARK_API_KEY")
+
+    @property
+    def GEMINI_WATERMARK_TIMEOUT_SEC(self) -> int:
+        return self.int("GEMINI_WATERMARK_TIMEOUT_SEC", min_value=10)
 
 
 cfg = Config()

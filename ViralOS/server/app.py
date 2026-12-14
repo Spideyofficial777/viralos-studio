@@ -27,6 +27,7 @@ from ViralOS.server.services.db import Database
 from ViralOS.server.services.mailsetu import MailSetuClient
 from ViralOS.server.services.uploaders import CloudUploaders
 from ViralOS.server.fetcher import create_fetcher_blueprint, maybe_run_scheduled_fetch
+from ViralOS.server.watermark import create_watermark_blueprint
 from ViralOS.server.instagram import InstagramStore, InstagramAutomationWorker, create_instagram_blueprint
 from ViralOS.server.instagram.funnel import FunnelEngine
 from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
@@ -1918,6 +1919,7 @@ ig_funnel = FunnelEngine(
 ig_worker = InstagramAutomationWorker(store=ig_store, funnel=ig_funnel)
 
 app.register_blueprint(create_fetcher_blueprint(db, require_login, require_api_user, get_user_uploaders, DATA_DIR))
+app.register_blueprint(create_watermark_blueprint(require_login, require_api_user))
 app.register_blueprint(
     create_instagram_blueprint(
         store=ig_store,
