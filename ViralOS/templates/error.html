@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{{ status_code }} — {{ title }} | ViralOS Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      try {
+        if (localStorage.getItem('viralos_theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #0D1017;
+      --text: #F3F6FC;
+      --muted: #93A0B4;
+      --subtle: #5C687D;
+      --hairline: rgba(148, 163, 184, 0.14);
+      --grid: rgba(148, 163, 184, 0.045);
+      --btn-bg: #3B82F6;
+      --btn-bg-hover: #2563EB;
+      --btn-text: #FFFFFF;
+      --ghost-text: #D7E0EE;
+      --ghost-hover: rgba(148, 163, 184, 0.10);
+      --accent: {{ accent_hex|default('#3B82F6') }};
+      --accent-glow: {{ accent_glow|default('rgba(59, 130, 246, 0.16)') }};
+    }
+
+    html.light {
+      --bg: #F6F8FC;
+      --text: #0F172A;
+      --muted: #475569;
+      --subtle: #64748B;
+      --hairline: rgba(15, 23, 42, 0.10);
+      --grid: rgba(15, 23, 42, 0.04);
+      --btn-bg: #2563EB;
+      --btn-bg-hover: #1D4ED8;
+      --btn-text: #FFFFFF;
+      --ghost-text: #1E293B;
+      --ghost-hover: rgba(15, 23, 42, 0.06);
+      --accent-glow: {{ accent_glow_light|default('rgba(37, 99, 235, 0.10)') }};
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .canvas {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(1.5rem, 4vw, 3.25rem) clamp(1.5rem, 6vw, 5rem);
+      background-image:
+        radial-gradient(ellipse 65% 50% at 80% 15%, var(--accent-glow), transparent 70%),
+        linear-gradient(to right, var(--grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+      background-size: 100% 100%, 64px 64px, 64px 64px;
+    }
+
+    /* Top editorial bar — no cards, just crisp hairline & brand */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      text-decoration: none;
+      color: var(--text);
+      font-family: "Space Grotesk", "Inter", sans-serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 18px var(--accent);
+    }
+
+    .status-tag {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    /* Main full-page hero composition */
+    .hero {
+      width: 100%;
+      max-width: 960px;
+      margin: auto 0;
+      padding: clamp(2.5rem, 7vh, 5rem) 0;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 1.25rem;
+    }
+
+    .eyebrow-line {
+      width: 28px;
+      height: 1px;
+      background: var(--accent);
+      opacity: 0.75;
+    }
+
+    .code-display {
+      font-family: "Space Grotesk", "Inter", sans-serif;
+      font-size: clamp(5.5rem, 18vw, 12.5rem);
+      font-weight: 700;
+      line-height: 0.88;
+      letter-spacing: -0.06em;
+      background: linear-gradient(180deg, var(--text) 25%, var(--subtle) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      user-select: none;
+      margin-bottom: 1.5rem;
+    }
+
+    .headline {
+      font-family: "Space Grotesk", "Inter", sans-serif;
+      font-size: clamp(1.65rem, 3.6vw, 2.75rem);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: var(--text);
+      max-width: 24ch;
+      margin-bottom: 1rem;
+    }
+
+    .description {
+      font-size: clamp(0.95rem, 1.4vw, 1.1rem);
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 56ch;
+      margin-bottom: 2.25rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.82rem 1.55rem;
+      border-radius: 999px;
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.16s ease, background-color 0.16s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--btn-bg-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.82rem 1.35rem;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ghost-text);
+      font-size: 0.9rem;
+      font-weight: 500;
+      text-decoration: none;
+      border: 1px solid var(--hairline);
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .btn-ghost:hover {
+      background: var(--ghost-hover);
+      border-color: var(--subtle);
+    }
+
+    /* Footer metadata strip — open hairline, no card */
+    .footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 2rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--hairline);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.75rem;
+      color: var(--subtle);
+    }
+
+    .meta-path {
+      color: var(--muted);
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <main class="canvas">
+    <header class="topbar">
+      <a href="/" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>ViralOS Studio</span>
+      </a>
+      <span class="status-tag">HTTP {{ status_code }}</span>
+    </header>
+
+    <section class="hero" aria-labelledby="error-title">
+      <p class="eyebrow">
+        <span class="eyebrow-line" aria-hidden="true"></span>
+        <span>{{ badge|default('System Notice') }}</span>
+      </p>
+      <div class="code-display" aria-hidden="true">{{ status_code }}</div>
+      <h1 id="error-title" class="headline">{{ title }}</h1>
+      <p class="description">{{ message }}</p>
+
+      <div class="actions">
+        <a href="/dashboard" class="btn-primary">
+          <span>Open Dashboard</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+        <a href="/" class="btn-ghost">Home</a>
+        <button type="button" class="btn-ghost" onclick="if (history.length > 1) { history.back(); } else { location.reload(); }">
+          Go Back
+        </button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Path: <span class="meta-path">{{ request_path }}</span></span>
+      <span>ViralOS Studio &middot; Status {{ status_code }}</span>
+    </footer>
+  </main>
+</body>
+</html>

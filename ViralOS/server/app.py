@@ -1945,6 +1945,122 @@ app.register_blueprint(
     )
 )
 
+
+# ======================== FULL-PAGE ERROR HANDLERS ========================
+_ERROR_PAGE_META = {
+    400: (
+        "Bad Request",
+        "Request Error",
+        "The request could not be processed. Please check the URL or input and try again.",
+        "#F59E0B",
+        "rgba(245, 158, 11, 0.15)",
+        "rgba(217, 119, 6, 0.10)",
+    ),
+    403: (
+        "Access Restricted",
+        "Forbidden",
+        "You don't have permission to view this resource. Sign in with an authorized account or return to your dashboard.",
+        "#F59E0B",
+        "rgba(245, 158, 11, 0.15)",
+        "rgba(217, 119, 6, 0.10)",
+    ),
+    404: (
+        "Page Not Found",
+        "Route Missing",
+        "The page or endpoint you're looking for doesn't exist or has moved inside ViralOS Studio.",
+        "#3B82F6",
+        "rgba(59, 130, 246, 0.16)",
+        "rgba(37, 99, 235, 0.10)",
+    ),
+    405: (
+        "Method Not Allowed",
+        "Invalid Method",
+        "This endpoint doesn't accept that HTTP request method.",
+        "#F59E0B",
+        "rgba(245, 158, 11, 0.15)",
+        "rgba(217, 119, 6, 0.10)",
+    ),
+    429: (
+        "Too Many Requests",
+        "Rate Limited",
+        "You've sent too many requests in a short window. Pause a moment and try again.",
+        "#F59E0B",
+        "rgba(245, 158, 11, 0.15)",
+        "rgba(217, 119, 6, 0.10)",
+    ),
+    500: (
+        "Something Went Wrong",
+        "Server Error",
+        "An unexpected server error occurred while handling your request. Please try again in a moment.",
+        "#EF4444",
+        "rgba(239, 68, 68, 0.16)",
+        "rgba(220, 38, 38, 0.10)",
+    ),
+    502: (
+        "Upstream Service Unavailable",
+        "Bad Gateway",
+        "A connected external service didn't respond properly. Try refreshing in a few seconds.",
+        "#EF4444",
+        "rgba(239, 68, 68, 0.16)",
+        "rgba(220, 38, 38, 0.10)",
+    ),
+    503: (
+        "Service Temporarily Unavailable",
+        "Maintenance",
+        "ViralOS Studio is temporarily busy or restarting. Please try again shortly.",
+        "#EF4444",
+        "rgba(239, 68, 68, 0.16)",
+        "rgba(220, 38, 38, 0.10)",
+    ),
+}
+
+
+def _wants_json_error() -> bool:
+    if request.path.startswith("/api/"):
+        return True
+    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+    return best == "application/json" and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
+
+
+def _render_error_response(code: int, fallback_message: str = ""):
+    title, badge, default_msg, accent_hex, accent_glow, accent_glow_light = _ERROR_PAGE_META.get(
+        code,
+        (
+            "Unexpected Error",
+            "System Notice",
+            fallback_message or "An error occurred while processing your request.",
+            "#EF4444" if code >= 500 else "#3B82F6",
+            "rgba(239, 68, 68, 0.16)" if code >= 500 else "rgba(59, 130, 246, 0.16)",
+            "rgba(220, 38, 38, 0.10)" if code >= 500 else "rgba(37, 99, 235, 0.10)",
+        ),
+    )
+    msg = default_msg
+    if _wants_json_error():
+        return jsonify({"error": title, "message": msg, "status": code}), code
+    return (
+        render_template(
+            "error.html",
+            status_code=code,
+            title=title,
+            badge=badge,
+            message=msg,
+            accent_hex=accent_hex,
+            accent_glow=accent_glow,
+            accent_glow_light=accent_glow_light,
+            request_path=request.path,
+        ),
+        code,
+    )
+
+
+for _err_code in (400, 403, 404, 405, 429, 500, 502, 503):
+    @app.errorhandler(_err_code)
+    def _handle_http_code(exc, _code=_err_code):
+        if _code >= 500:
+            log.exception("Unhandled HTTP %s on %s", _code, request.path)
+        return _render_error_response(_code)
+
+
 if not cfg.DISABLE_POLLER:
     threading.Thread(target=_background_scheduler, daemon=True).start()
     ig_worker.start()

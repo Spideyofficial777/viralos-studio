@@ -723,6 +723,23 @@ class TestGemWatermarkIntegration(unittest.TestCase):
             self.assertEqual(res["id"], "mem-drive-id-888")
             self.assertEqual(recorded["update"]["fileId"], "mem-drive-id-888")
 
+    def test_10_full_page_error_handlers_html_and_json(self):
+        # Browser HTML request to missing route renders full-page no-card error.html
+        r_html = self.client.get("/nonexistent-studio-route", headers={"Accept": "text/html"})
+        self.assertEqual(r_html.status_code, 404)
+        html = r_html.get_data(as_text=True)
+        self.assertIn("Page Not Found", html)
+        self.assertIn("ViralOS Studio", html)
+        self.assertIn("HTTP 404", html)
+        self.assertNotIn("v-panel", html)
+
+        # API request to missing route still returns JSON
+        r_api = self.client.get("/api/nonexistent-endpoint")
+        self.assertEqual(r_api.status_code, 404)
+        data = r_api.get_json()
+        self.assertEqual(data["status"], 404)
+        self.assertEqual(data["error"], "Page Not Found")
+
 
 if __name__ == "__main__":
     unittest.main()
