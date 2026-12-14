@@ -180,6 +180,73 @@
     </section>
   </form>
 
+  <!-- Gemini Watermark Remover -->
+  <section class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
+    <div class="border-b pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2" style="border-color: var(--v-border);">
+      <div>
+        <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Gemini Watermark Remover</h2>
+        <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Automatically clean visible Gemini AI watermarks from Google Drive cover images before Instagram Reels upload.</p>
+      </div>
+      <span id="gemConnBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 self-start sm:self-auto">
+        Not tested
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+      <div class="space-y-3">
+        <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
+          <div>
+            <p class="font-semibold text-white">Enable automatic watermark removal</p>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Backs up original Drive cover images locally and updates Drive in-place (preserving file ID).</p>
+          </div>
+          <input id="gemEnabled" type="checkbox" class="v-switch is-live" />
+        </label>
+
+        <div>
+          <label for="gemApiUrl" class="block font-medium mb-1" style="color: var(--v-text-muted);">API URL</label>
+          <input id="gemApiUrl" type="url" placeholder="https://gemini-watermark-remover-api.onrender.com"
+            class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="gemApiKey" class="font-medium" style="color: var(--v-text-muted);">API Key</label>
+            <span id="gemKeyBadge" class="text-[11px] font-mono text-slate-400">Not configured</span>
+          </div>
+          <input id="gemApiKey" type="password" autocomplete="new-password" placeholder="Enter new API key (leave blank to keep saved)"
+            class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-950 border border-slate-800 text-white" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button type="button" id="saveGemBtn" onclick="saveGemConfig()" class="btn-pro btn-primary text-xs px-4 py-2.5 disabled:opacity-60">
+            Save Configuration
+          </button>
+          <button type="button" id="testGemBtn" onclick="testGemConnection()" class="btn-soft border text-xs px-4 py-2.5 disabled:opacity-60"
+            style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            Test Connection
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="v-inset p-3.5 rounded-xl space-y-1.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wide" style="color: var(--v-text-muted);">API Connection Status</p>
+          <p id="gemConnDetail" class="text-xs text-slate-300">Save your API URL and key, then click Test Connection.</p>
+        </div>
+
+        <div class="v-inset p-3.5 rounded-xl space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-semibold uppercase tracking-wide" style="color: var(--v-text-muted);">Last Processing Status</p>
+            <span id="gemLastStatus" class="text-[11px] font-semibold text-slate-400">Idle</span>
+          </div>
+          <p id="gemLastFile" class="font-medium text-white truncate">No cover images processed yet</p>
+          <p id="gemLastDetail" class="text-[11px]" style="color: var(--v-text-muted);">Supported Drive covers: JPG, PNG, WebP (up to 15 MB).</p>
+          <p id="gemLastTime" class="text-[10px]" style="color: var(--v-text-muted);"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Account Summary -->
   <section class="v-panel rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
     <div class="space-y-1 min-w-0">
@@ -198,7 +265,7 @@
 <script>
   const USER_API_SECRET = {{ user.api_secret|tojson }};
   function hdrs() { return { 'X-API-Secret': USER_API_SECRET }; }
-  setTimeout(loadSettingsPage, 80);
+  setTimeout(() => { loadSettingsPage(); loadGemConfig(); }, 80);
 
   function toast(msg, ok = true) {
     const t = document.getElementById('toast');
@@ -303,6 +370,131 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Save settings';
+    }
+  }
+
+  function _renderGemState(d) {
+    document.getElementById('gemEnabled').checked = Boolean(d.enabled);
+    document.getElementById('gemApiUrl').value = d.api_url || '';
+    document.getElementById('gemApiKey').value = '';
+
+    const keyBadge = document.getElementById('gemKeyBadge');
+    if (d.has_api_key) {
+      const src = d.key_source === 'env' ? ' (env)' : ' (saved)';
+      keyBadge.textContent = (d.api_key_masked || 'Configured') + src;
+      keyBadge.className = 'text-[11px] font-mono text-emerald-400';
+    } else {
+      keyBadge.textContent = 'Not configured';
+      keyBadge.className = 'text-[11px] font-mono text-amber-400';
+    }
+
+    const conn = d.connection_status;
+    const connBadge = document.getElementById('gemConnBadge');
+    const connDetail = document.getElementById('gemConnDetail');
+    if (conn && conn.ok) {
+      connBadge.textContent = 'Connected';
+      connBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 self-start sm:self-auto';
+      const extra = conn.daily_remaining != null ? ` · Daily quota left: ${conn.daily_remaining}` : '';
+      connDetail.textContent = (conn.message || 'API operational') + extra;
+    } else if (conn) {
+      connBadge.textContent = 'Disconnected';
+      connBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-950/80 text-rose-300 border border-rose-700/60 self-start sm:self-auto';
+      connDetail.textContent = conn.message || 'Connection test failed.';
+    } else {
+      connBadge.textContent = d.has_api_key && d.api_url ? 'Configured' : 'Not tested';
+      connBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 self-start sm:self-auto';
+      connDetail.textContent = d.has_api_key && d.api_url
+        ? 'Configuration detected. Click Test Connection to verify live status.'
+        : 'Enter your API URL and key, then click Save Configuration.';
+    }
+
+    const last = d.last_processing;
+    const lastStatus = document.getElementById('gemLastStatus');
+    const lastFile = document.getElementById('gemLastFile');
+    const lastDetail = document.getElementById('gemLastDetail');
+    const lastTime = document.getElementById('gemLastTime');
+    if (last) {
+      const st = (last.status || 'unknown').toLowerCase();
+      const cls = st === 'replaced' ? 'text-emerald-400'
+        : (st === 'unchanged' || st === 'restored') ? 'text-blue-400'
+        : st === 'skipped' ? 'text-amber-400' : 'text-rose-400';
+      lastStatus.textContent = st.toUpperCase();
+      lastStatus.className = 'text-[11px] font-semibold ' + cls;
+      lastFile.textContent = last.drive_file_name || last.drive_file_id || 'Cover image';
+      lastDetail.textContent = last.detail || '';
+      lastTime.textContent = last.processed_at ? ('Last updated: ' + new Date(last.processed_at * 1000).toLocaleString()) : '';
+    } else {
+      lastStatus.textContent = 'Idle';
+      lastStatus.className = 'text-[11px] font-semibold text-slate-400';
+      lastFile.textContent = 'No cover images processed yet';
+      lastDetail.textContent = 'Supported Drive covers: JPG, PNG, WebP (up to 15 MB).';
+      lastTime.textContent = '';
+    }
+  }
+
+  async function loadGemConfig() {
+    try {
+      const r = await fetch('/api/gem/config', { headers: hdrs() });
+      if (!r.ok) return;
+      _renderGemState(await r.json());
+    } catch (e) {}
+  }
+
+  async function saveGemConfig() {
+    const btn = document.getElementById('saveGemBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      const payload = {
+        enabled: document.getElementById('gemEnabled').checked,
+        api_url: document.getElementById('gemApiUrl').value.trim(),
+      };
+      const rawKey = document.getElementById('gemApiKey').value.trim();
+      if (rawKey) payload.api_key = rawKey;
+      const r = await fetch('/api/gem/config', {
+        method: 'POST',
+        headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (!r.ok) return toast(d.error || 'Failed to save Gemini Watermark settings.', false);
+      toast('Gemini Watermark Remover configuration saved.');
+      if (d.config) _renderGemState(d.config);
+    } catch (e) {
+      toast('Network error while saving Gemini Watermark settings.', false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save Configuration';
+    }
+  }
+
+  async function testGemConnection() {
+    const btn = document.getElementById('testGemBtn');
+    btn.disabled = true;
+    btn.textContent = 'Testing...';
+    try {
+      const payload = {
+        api_url: document.getElementById('gemApiUrl').value.trim(),
+      };
+      const rawKey = document.getElementById('gemApiKey').value.trim();
+      if (rawKey) payload.api_key = rawKey;
+      const r = await fetch('/api/gem/test', {
+        method: 'POST',
+        headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        toast(d.message || 'Connected to Gemini Watermark Remover API.');
+      } else {
+        toast(d.message || d.error || 'API connection test failed.', false);
+      }
+      await loadGemConfig();
+    } catch (e) {
+      toast('Network error while testing Gemini Watermark API.', false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Test Connection';
     }
   }
 </script>

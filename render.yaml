@@ -40,8 +40,6 @@ services:
       - key: POLL_INTERVAL_SECONDS
         value: "600"
       - key: GEMINI_WATERMARK_API_URL
-        value: "https://gemini-watermark-remover-api.onrender.com"
+        sync: false
       - key: GEMINI_WATERMARK_API_KEY
         sync: false
-      - key: GEMINI_WATERMARK_TIMEOUT_SEC
-        value: "60"

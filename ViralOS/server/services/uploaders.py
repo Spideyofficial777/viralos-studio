@@ -127,7 +127,7 @@ class CloudUploaders:
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
         q = f"'{folder_id}' in parents and trashed = false"
         return drive.files().list(
-            q=q, fields="files(id, name, mimeType)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
+            q=q, fields="files(id, name, mimeType, modifiedTime, size)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
         ).execute().get("files", [])
 
     def download_from_drive(self, file_id: str, dest: Path) -> Path:
@@ -157,6 +157,35 @@ class CloudUploaders:
         meta = {"name": filename, "parents": [folder_id]}
         media = MediaIoBaseUpload(io.BytesIO(raw_bytes), mimetype="application/json", resumable=False)
         return drive.files().create(body=meta, media_body=media, fields="id,name", supportsAllDrives=True).execute()
+
+    def update_drive_file(
+        self,
+        file_id: str,
+        file_path: Path,
+        mime_type: str = "image/png",
+        allowed_folder_id: Optional[str] = None,
+        drive_service=None,
+    ) -> Dict:
+        """Replace a Google Drive file's media bytes in-place, preserving the original file ID."""
+        drive = drive_service or build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        if allowed_folder_id:
+            meta = drive.files().get(
+                fileId=file_id, fields="id,name,parents,mimeType,trashed", supportsAllDrives=True
+            ).execute()
+            if meta.get("trashed"):
+                raise FileNotFoundError(f"Drive file {file_id} is trashed.")
+            parents = meta.get("parents") or []
+            if allowed_folder_id not in parents:
+                raise PermissionError(
+                    f"Safety block: '{meta.get('name', file_id)}' is NOT inside allowed folder {allowed_folder_id}."
+                )
+        media = MediaFileUpload(str(file_path), mimetype=mime_type, resumable=False)
+        return drive.files().update(
+            fileId=file_id,
+            media_body=media,
+            fields="id,name,mimeType,modifiedTime",
+            supportsAllDrives=True,
+        ).execute()
 
     def delete_drive_file(self, file_id: str, allowed_folder_id: str, drive_service=None) -> str:
         """Delete a file ONLY if it is directly inside allowed_folder_id; falls back to trashing on 403."""
@@ -216,7 +245,7 @@ class CloudUploaders:
         targets = [{"id": mp4_file_id, "name": mp4_name or mp4_file_id}]
         if mp4_name:
             stem = Path(mp4_name).stem
-            sidecar_names = {f"{stem}{ext}".lower() for ext in (".json", ".jpg", ".jpeg", ".png")}
+            sidecar_names = {f"{stem}{ext}".lower() for ext in (".json", ".jpg", ".jpeg", ".png", ".webp")}
             try:
                 q = f"'{allowed_folder_id}' in parents and trashed = false"
                 siblings = drive.files().list(

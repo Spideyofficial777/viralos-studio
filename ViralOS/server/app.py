@@ -27,10 +27,10 @@ from ViralOS.server.services.db import Database
 from ViralOS.server.services.mailsetu import MailSetuClient
 from ViralOS.server.services.uploaders import CloudUploaders
 from ViralOS.server.fetcher import create_fetcher_blueprint, maybe_run_scheduled_fetch
-from ViralOS.server.watermark import create_watermark_blueprint
 from ViralOS.server.instagram import InstagramStore, InstagramAutomationWorker, create_instagram_blueprint
 from ViralOS.server.instagram.funnel import FunnelEngine
 from ViralOS.server.services.video_tools import extract_thumbnail, inspect_video
+from ViralOS.gem import GemCoverProcessor, GemStore, create_gem_blueprint
 from config import cfg
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -55,6 +55,8 @@ for d in (DATA_DIR, MEDIA_DIR, UPLOAD_DIR, THUMB_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 db = Database(DATA_DIR / "viralos.db")
+gem_store = GemStore(DATA_DIR / "viralos.db", db, DATA_DIR)
+gem_processor = GemCoverProcessor(db, gem_store, DATA_DIR)
 _active_jobs_lock = threading.Lock()
 _active_jobs = set()
 mailsetu = MailSetuClient()
@@ -422,7 +424,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         source_key = f"drive:{mp4['id']}"
         if db.is_source_processed(uid, source_key):
             if auto_delete_on and mp4["id"] in done_refs:
-                for ext in (".mp4", ".json", ".jpg", ".jpeg", ".png"):
+                for ext in (".mp4", ".json", ".jpg", ".jpeg", ".png", ".webp"):
                     fobj = group.get(ext)
                     if fobj:
                         try:
@@ -453,6 +455,9 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         enabled_plats = user_auto_platforms(uid, user_up)
         raw_plats = meta.get("platforms") or enabled_plats
         final_plats = [pl for pl in raw_plats if pl in enabled_plats] or enabled_plats
+        cover_file = group.get(".jpg") or group.get(".jpeg") or group.get(".png") or group.get(".webp")
+        if cover_file:
+            gem_processor.process_drive_cover_if_needed(uid, user_up, cover_file, folder_id)
         db.create_job({
             "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
             "yt_description": meta.get("yt_description") or f"{yt_title} #shorts #gta6 #gaming",
@@ -461,7 +466,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
             "platforms": final_plats,
             "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
             "source_type": "drive", "source_ref": mp4["id"],
-            "cover_ref": (group.get(".jpg") or group.get(".jpeg") or group.get(".png") or {}).get("id", ""),
+            "cover_ref": (cover_file or {}).get("id", ""),
             "status": status,
             "scheduled_for": sched, "max_retries": user_max_retries(uid),
         })
@@ -1919,7 +1924,7 @@ ig_funnel = FunnelEngine(
 ig_worker = InstagramAutomationWorker(store=ig_store, funnel=ig_funnel)
 
 app.register_blueprint(create_fetcher_blueprint(db, require_login, require_api_user, get_user_uploaders, DATA_DIR))
-app.register_blueprint(create_watermark_blueprint(require_login, require_api_user))
+app.register_blueprint(create_gem_blueprint(db, gem_store, require_api_user))
 app.register_blueprint(
     create_instagram_blueprint(
         store=ig_store,
