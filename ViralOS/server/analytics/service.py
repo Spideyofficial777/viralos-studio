@@ -65,7 +65,7 @@ class AnalyticsService:
                     user_id INTEGER NOT NULL,
                     job_id TEXT DEFAULT '',
                     ig_media_id TEXT DEFAULT '',
-                    channel_handle TEXT DEFAULT '@spideyxtech',
+                    channel_handle TEXT DEFAULT '',
                     episode_number TEXT DEFAULT '',
                     title TEXT NOT NULL DEFAULT '',
                     upload_date TEXT DEFAULT '',
@@ -114,19 +114,58 @@ class AnalyticsService:
             d["sync_checkpoints"] = []
         return compute_derived_metrics(d)
 
+    def get_connected_ig_accounts(self, user_id: int) -> List[Dict[str, Any]]:
+        """Return active OAuth-connected Instagram accounts for this specific user_id."""
+        accounts: List[Dict[str, Any]] = []
+        try:
+            with self._conn() as conn:
+                tbl = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='ig_accounts'"
+                ).fetchone()
+                if tbl:
+                    rows = conn.execute(
+                        """
+                        SELECT instagram_id, username, name, profile_picture_url
+                        FROM ig_accounts
+                        WHERE user_id=? AND is_active=1
+                        ORDER BY updated_at DESC
+                        """,
+                        (user_id,),
+                    ).fetchall()
+                    for r in rows:
+                        uname = (r["username"] or "").strip()
+                        handle = normalize_channel_handle(uname) if uname else ""
+                        accounts.append({
+                            "instagram_id": str(r["instagram_id"] or ""),
+                            "username": uname,
+                            "handle": handle,
+                            "name": (r["name"] or "").strip(),
+                            "profile_picture_url": (r["profile_picture_url"] or "").strip(),
+                        })
+        except Exception:
+            pass
+        return accounts
+
     def _default_channel_for_user(self, user_id: int) -> str:
-        """Infer a sensible default channel_handle from user settings or fallback."""
+        """Resolve default channel_handle strictly from THIS user's OAuth-connected IG account or settings."""
+        connected = self.get_connected_ig_accounts(user_id)
+        for acc in connected:
+            if acc.get("handle"):
+                return acc["handle"]
         try:
             with self._conn() as conn:
                 row = conn.execute(
-                    "SELECT value FROM user_settings WHERE user_id=? AND key IN ('default_channel_handle', 'ig_username')",
+                    "SELECT value FROM user_settings WHERE user_id=? AND key IN ('ig_username', 'default_channel_handle') ORDER BY key DESC",
                     (user_id,),
                 ).fetchone()
                 if row and (row["value"] or "").strip():
                     return normalize_channel_handle(row["value"])
+                urow = conn.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+                if urow and (urow["username"] or "").strip():
+                    return normalize_channel_handle(urow["username"])
         except Exception:
             pass
-        return CHANNEL_HANDLES[0]
+        return ""
 
     def migrate_existing_jobs(self) -> int:
         """Safely auto-migrate existing `jobs` rows into `video_analytics` on startup."""
@@ -453,9 +492,14 @@ class AnalyticsService:
         records.sort(key=_sort_key, reverse=reverse)
         return records  # type: ignore[return-value]
 
-    def get_filter_options(self, user_id: int) -> Dict[str, List[str]]:
+    def get_filter_options(self, user_id: int) -> Dict[str, Any]:
         all_rows = self.list_videos(user_id)
-        channels = sorted(set(CHANNEL_HANDLES) | {r["channel_handle"] for r in all_rows if r.get("channel_handle")})
+        connected = self.get_connected_ig_accounts(user_id)
+        connected_handles = [a["handle"] for a in connected if a.get("handle")]
+        row_handles = sorted({r["channel_handle"] for r in all_rows if (r.get("channel_handle") or "").strip()})
+        # Preserve connected OAuth accounts first, then any historical handles belonging to THIS user only
+        channels = list(dict.fromkeys(connected_handles + row_handles))
+        default_channel = connected_handles[0] if connected_handles else self._default_channel_for_user(user_id)
         pillars = sorted(set(CONTENT_PILLARS) | {r["content_pillar"] for r in all_rows if r.get("content_pillar")})
         categories = sorted(set(CATEGORIES) | {r["category"] for r in all_rows if r.get("category")})
         themes = sorted({r["visual_theme"] for r in all_rows if r.get("visual_theme")} or {"Default"})
@@ -471,6 +515,8 @@ class AnalyticsService:
             "covers": covers,
             "slots": slots,
             "statuses": list(STATUSES),
+            "connected_accounts": connected,
+            "default_channel": default_channel,
         }
 
     def compute_kpis(self, records: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -771,7 +817,7 @@ class AnalyticsService:
         buckets: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
         for r in records:
             key = (
-                r.get("channel_handle") or "@spideyxtech",
+                r.get("channel_handle") or "Unassigned",
                 r.get("visual_theme") or "Default",
                 r.get("cover_style") or "Auto Frame",
             )
@@ -814,7 +860,7 @@ class AnalyticsService:
         by_channel: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         for r in records:
             if r.get("status") == "Posted":
-                by_channel[r.get("channel_handle") or "@spideyxtech"].append(r)
+                by_channel[r.get("channel_handle") or "Unassigned"].append(r)
         recent_per_channel: Dict[str, List[Dict[str, Any]]] = {}
         for ch, items in by_channel.items():
             items.sort(key=lambda x: (float(x.get("published_ts") or 0), float(x.get("created_at") or 0)), reverse=True)

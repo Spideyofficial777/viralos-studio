@@ -6,11 +6,7 @@ from typing import Any, Dict, List, Optional
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-CHANNEL_HANDLES = [
-    "@spideyxtech",
-    "@spidey_official_777",
-    "@spideyxofficial777",
-]
+CHANNEL_HANDLES: List[str] = []  # Populated dynamically per logged-in user from OAuth-connected IG accounts
 
 UPLOAD_SLOTS = ["6 PM IST", "3 AM", "3 PM", "Custom"]
 CONTENT_PILLARS = ["Core Tech Repo", "General Viral AI", "BGMI News", "Gaming Clip"]
@@ -105,7 +101,7 @@ def normalize_channel_handle(val: Any, fallback: str = "") -> str:
     if not raw:
         raw = str(fallback or "").strip()
     if not raw:
-        return "@spideyxtech"
+        return ""
     if not raw.startswith("@"):
         raw = f"@{raw}"
     return raw
