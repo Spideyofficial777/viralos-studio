@@ -36,6 +36,67 @@
     </div>
   </div>
 
+
+  <!-- Connected OAuth Account Strip & Top Performer Spotlight -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+    <div class="v-panel rounded-2xl border p-4 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        {% if filter_options.connected_accounts %}
+          {% set primary_ig = filter_options.connected_accounts[0] %}
+          {% if primary_ig.profile_picture_url %}
+          <img src="{{ primary_ig.profile_picture_url }}" alt="{{ primary_ig.handle }}" class="w-11 h-11 rounded-full object-cover border-2 border-emerald-500/50 shrink-0" />
+          {% else %}
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
+            {{ (primary_ig.username or 'IG')[0]|upper }}
+          </div>
+          {% endif %}
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span class="text-[11px] font-semibold text-emerald-400">OAuth Connected</span>
+            </div>
+            <p class="text-sm font-display font-bold truncate" style="color: var(--v-text);">{{ primary_ig.handle }}</p>
+            <p class="text-[11px] truncate" style="color: var(--v-text-subtle);">Private to your login &middot; {{ filter_options.connected_accounts|length }} IG account(s)</p>
+          </div>
+        {% else %}
+          <div class="w-11 h-11 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold text-sm flex items-center justify-center shrink-0">IG</div>
+          <div class="min-w-0">
+            <p class="text-sm font-display font-bold" style="color: var(--v-text);">No Instagram Connected</p>
+            <p class="text-[11px]" style="color: var(--v-text-subtle);">Connect your IG via OAuth to auto-sync insights</p>
+          </div>
+        {% endif %}
+      </div>
+      <a href="{{ url_for('connections_page') }}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shrink-0 hover:bg-blue-500/15 hover:text-blue-400 transition" style="border-color: var(--v-border); color: var(--v-text-muted);">
+        Manage
+      </a>
+    </div>
+
+    <div class="v-panel rounded-2xl border p-4 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[11px] font-medium text-emerald-400">Top Viral Performer</p>
+        <p id="spotTopTitle" class="text-sm font-display font-bold truncate mt-0.5" style="color: var(--v-text);">—</p>
+        <p id="spotTopMeta" class="text-[11px] truncate mt-0.5" style="color: var(--v-text-subtle);">Score &amp; Content DNA recipe</p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-[10px]" style="color: var(--v-text-subtle);">Viral Spikes (&ge;70)</p>
+        <p id="spotSpikes" class="text-xl font-display font-bold text-emerald-400 tabular-nums">0</p>
+      </div>
+    </div>
+
+    <div class="v-panel rounded-2xl border p-4 flex items-center justify-between gap-3">
+      <div>
+        <p class="text-[11px] font-medium text-violet-400">DM Campaign ROI</p>
+        <p class="text-sm font-display font-bold mt-0.5" style="color: var(--v-text);">
+          <span id="spotDmsSent" class="tabular-nums">0</span> DMs &middot; <span id="spotLeads" class="text-emerald-400 tabular-nums">0</span> Leads
+        </p>
+        <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Attributed directly to your tracked Reels</p>
+      </div>
+      <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shrink-0 hover:bg-violet-500/15 hover:text-violet-300 transition" style="border-color: var(--v-border); color: var(--v-text-muted);">
+        Campaigns
+      </a>
+    </div>
+  </section>
+
   <!-- Channel Switcher & Multi-Filter Bar -->
   <section class="v-panel rounded-2xl border p-4 space-y-3.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -471,6 +532,17 @@
       ? `${Number(k.avg_skip_rate_3s_pct).toFixed(1)}%` : '—';
     document.getElementById('kpiBestTheme').textContent = k.best_theme || '—';
     document.getElementById('kpiBestCover').textContent = k.best_cover_style || '—';
+    document.getElementById('spotSpikes').textContent = fmtNum(k.viral_spikes_count || 0);
+    document.getElementById('spotDmsSent').textContent = fmtNum(k.total_dms_sent || 0);
+    document.getElementById('spotLeads').textContent = fmtNum(k.total_leads_captured || 0);
+    const topV = k.top_video;
+    if (topV) {
+      document.getElementById('spotTopTitle').textContent = topV.title || '—';
+      document.getElementById('spotTopMeta').textContent = `Score ${Number(topV.viral_score || 0).toFixed(1)} · ${topV.visual_theme} + ${topV.hook_type} + ${topV.cover_style}`;
+    } else {
+      document.getElementById('spotTopTitle').textContent = 'No reels logged yet';
+      document.getElementById('spotTopMeta').textContent = 'Sync from Drive or click + Log Video';
+    }
   }
 
   function renderBreakdown() {

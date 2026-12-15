@@ -489,6 +489,7 @@ class AnalyticsService:
                 return val
             return str(val)
 
+        records = self._attach_dm_roi(user_id, records)
         records.sort(key=_sort_key, reverse=reverse)
         return records  # type: ignore[return-value]
 
@@ -496,9 +497,8 @@ class AnalyticsService:
         all_rows = self.list_videos(user_id)
         connected = self.get_connected_ig_accounts(user_id)
         connected_handles = [a["handle"] for a in connected if a.get("handle")]
-        row_handles = sorted({r["channel_handle"] for r in all_rows if (r.get("channel_handle") or "").strip()})
-        # Preserve connected OAuth accounts first, then any historical handles belonging to THIS user only
-        channels = list(dict.fromkeys(connected_handles + row_handles))
+        # Strictly show ONLY this logged-in user's active OAuth-connected IG accounts (never stale/legacy handles)
+        channels = list(dict.fromkeys(connected_handles))
         default_channel = connected_handles[0] if connected_handles else self._default_channel_for_user(user_id)
         pillars = sorted(set(CONTENT_PILLARS) | {r["content_pillar"] for r in all_rows if r.get("content_pillar")})
         categories = sorted(set(CATEGORIES) | {r["category"] for r in all_rows if r.get("category")})
@@ -556,6 +556,10 @@ class AnalyticsService:
             "avg_skip_rate_3s_pct": avg_skip_rate_3s,
             "best_theme": best_theme,
             "best_cover_style": best_cover,
+            "total_dms_sent": sum(safe_int(r.get("dms_sent")) for r in records),
+            "total_leads_captured": sum(safe_int(r.get("leads_captured")) for r in records),
+            "viral_spikes_count": sum(1 for r in records if float(r.get("viral_score") or 0) >= 70.0),
+            "top_video": max(records, key=lambda r: (float(r.get("viral_score") or 0), safe_int(r.get("views"))), default=None),
         }
 
     def _group_metric(self, records: List[Dict[str, Any]], field: str) -> List[Dict[str, Any]]:
@@ -992,3 +996,94 @@ class AnalyticsService:
             lines.append("- No posted videos yet.")
 
         return "\n".join(lines)
+
+    LEGACY_HARDCODED_HANDLES = ("@spideyxtech", "@spidey_official_777", "@spideyxofficial777")
+
+    def cleanup_stale_channel_handles(self, user_id: Optional[int] = None) -> int:
+        """Rewrite any legacy hardcoded channel_handle rows that do NOT belong to that user's active OAuth IG accounts."""
+        cleaned = 0
+        try:
+            with self._conn() as conn:
+                if user_id is not None:
+                    uids = [int(user_id)]
+                else:
+                    uids = [int(r["user_id"]) for r in conn.execute("SELECT DISTINCT user_id FROM video_analytics").fetchall()]
+            for uid in uids:
+                connected = self.get_connected_ig_accounts(uid)
+                valid_lower = {a["handle"].lower() for a in connected if a.get("handle")}
+                target_handle = connected[0]["handle"] if connected else ""
+                with self._conn() as conn:
+                    rows = conn.execute(
+                        "SELECT video_id, channel_handle FROM video_analytics WHERE user_id=?",
+                        (uid,),
+                    ).fetchall()
+                    for r in rows:
+                        ch = (r["channel_handle"] or "").strip()
+                        if ch.lower() in self.LEGACY_HARDCODED_HANDLES and ch.lower() not in valid_lower:
+                            conn.execute(
+                                "UPDATE video_analytics SET channel_handle=? WHERE user_id=? AND video_id=?",
+                                (target_handle, uid, r["video_id"]),
+                            )
+                            cleaned += 1
+        except Exception:
+            pass
+        return cleaned
+
+    def _attach_dm_roi(self, user_id: int, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Attach per-Reel DM Automation ROI (dms_sent, leads_captured) strictly scoped to user_id."""
+        if not records:
+            return records
+        dms_by_media: Dict[str, int] = defaultdict(int)
+        leads_by_media: Dict[str, int] = defaultdict(int)
+        try:
+            with self._conn() as conn:
+                t_claims = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='ig_delivery_claims'").fetchone()
+                t_camp = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='ig_campaigns'").fetchone()
+                if t_claims and t_camp:
+                    for row in conn.execute(
+                        """
+                        SELECT c.media_id, COUNT(d.id) AS cnt
+                        FROM ig_delivery_claims d
+                        JOIN ig_campaigns c ON c.id = d.campaign_id
+                        WHERE c.user_id = ? AND c.media_id != ''
+                        GROUP BY c.media_id
+                        """,
+                        (user_id,),
+                    ).fetchall():
+                        dms_by_media[str(row["media_id"])] = int(row["cnt"] or 0)
+                t_leads = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='ig_leads'").fetchone()
+                if t_leads and t_camp:
+                    for row in conn.execute(
+                        """
+                        SELECT c.media_id, COUNT(l.id) AS cnt
+                        FROM ig_leads l
+                        JOIN ig_campaigns c ON c.id = l.campaign_id
+                        WHERE l.user_id = ? AND c.media_id != ''
+                        GROUP BY c.media_id
+                        """,
+                        (user_id,),
+                    ).fetchall():
+                        leads_by_media[str(row["media_id"])] = int(row["cnt"] or 0)
+        except Exception:
+            pass
+        for rec in records:
+            mid = str(rec.get("ig_media_id") or "").strip()
+            rec["dms_sent"] = dms_by_media.get(mid, 0) if mid else 0
+            rec["leads_captured"] = leads_by_media.get(mid, 0) if mid else 0
+        return records
+
+    def clear_user_records(self, user_id: int) -> int:
+        with self._conn() as conn:
+            cur = conn.execute("DELETE FROM video_analytics WHERE user_id=?", (user_id,))
+            return int(cur.rowcount or 0)
+
+    def admin_user_summary(self, user_id: int) -> Dict[str, Any]:
+        recs = self.list_videos(user_id)
+        connected = self.get_connected_ig_accounts(user_id)
+        return {
+            "count": len(recs),
+            "total_views": sum(safe_int(r.get("views")) for r in recs),
+            "total_dms_sent": sum(safe_int(r.get("dms_sent")) for r in recs),
+            "total_leads": sum(safe_int(r.get("leads_captured")) for r in recs),
+            "connected_handles": [a["handle"] for a in connected if a.get("handle")],
+        }
