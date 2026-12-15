@@ -1,0 +1,820 @@
+{% extends "base.html" %}
+{% block title %}Analytics — ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Header & Primary Actions -->
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-2xl sm:text-3xl font-display font-bold tracking-tight" style="color: var(--v-text);">Analytics &amp; Growth Intelligence</h1>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">Live</span>
+      </div>
+      <p class="text-sm mt-1" style="color: var(--v-text-muted);">
+        Multi-channel Reels performance, Content DNA A/B testing, live Meta Graph Insights, and AI-ready exports.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnSyncIg" type="button" onclick="syncInstagramInsights()" class="btn-pro btn-primary text-xs sm:text-sm">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span>Sync IG Insights</span>
+      </button>
+      <button type="button" onclick="openCreateModal()" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+        + Log Video
+      </button>
+      <button id="btnCopyBrief" type="button" onclick="copyAiBrief()" class="btn-soft border text-xs sm:text-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Copy Gemini AI Brief</span>
+      </button>
+      <a id="linkExportCsv" href="/analytics/export/csv" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+        CSV
+      </a>
+      <a id="linkExportThemesCsv" href="/analytics/export/themes-csv" class="btn-soft border text-xs sm:text-sm" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">
+        Themes CSV
+      </a>
+    </div>
+  </div>
+
+  <!-- Channel Switcher & Multi-Filter Bar -->
+  <section class="v-panel rounded-2xl border p-4 space-y-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div id="channelPills" class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-channel="" onclick="selectChannel('')" class="channel-pill px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-blue-600 text-white border-blue-500">All Channels</button>
+        {% for ch in filter_options.channels %}
+        <button type="button" data-channel="{{ ch }}" onclick="selectChannel('{{ ch }}')" class="channel-pill px-3 py-1.5 rounded-lg text-xs font-medium border transition" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">{{ ch }}</button>
+        {% endfor %}
+      </div>
+      <button type="button" onclick="resetFilters()" class="text-xs font-medium text-blue-400 hover:underline">Reset Filters</button>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+      <input id="fSearch" type="search" placeholder="Search title, theme, keyword..." oninput="debouncedLoad()"
+        class="col-span-2 sm:col-span-3 lg:col-span-2 px-3 py-2 rounded-xl text-xs border"
+        style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+
+      <select id="fPillar" onchange="loadAnalytics()" class="px-2.5 py-2 rounded-xl text-xs border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <option value="">All Pillars</option>
+        {% for p in filter_options.pillars %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      </select>
+
+      <select id="fStatus" onchange="loadAnalytics()" class="px-2.5 py-2 rounded-xl text-xs border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <option value="">All Status</option>
+        {% for st in filter_options.statuses %}<option value="{{ st }}">{{ st }}</option>{% endfor %}
+      </select>
+
+      <select id="fTheme" onchange="loadAnalytics()" class="px-2.5 py-2 rounded-xl text-xs border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <option value="">All Themes</option>
+        {% for th in filter_options.themes %}<option value="{{ th }}">{{ th }}</option>{% endfor %}
+      </select>
+
+      <select id="fCover" onchange="loadAnalytics()" class="px-2.5 py-2 rounded-xl text-xs border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <option value="">All Covers</option>
+        {% for cv in filter_options.covers %}<option value="{{ cv }}">{{ cv }}</option>{% endfor %}
+      </select>
+
+      <select id="fCategory" onchange="loadAnalytics()" class="px-2.5 py-2 rounded-xl text-xs border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        <option value="">All Categories</option>
+        {% for cat in filter_options.categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 text-xs" style="color: var(--v-text-muted);">
+      <label class="flex items-center gap-1.5">
+        <span>From</span>
+        <input id="fDateFrom" type="date" onchange="loadAnalytics()" class="px-2 py-1 rounded-lg border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </label>
+      <label class="flex items-center gap-1.5">
+        <span>To</span>
+        <input id="fDateTo" type="date" onchange="loadAnalytics()" class="px-2 py-1 rounded-lg border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </label>
+      <label class="flex items-center gap-1.5 ml-auto">
+        <span>Sort</span>
+        <select id="fSortBy" onchange="loadAnalytics()" class="px-2 py-1 rounded-lg border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          <option value="created_at">Newest</option>
+          <option value="views">Views</option>
+          <option value="viral_score">Viral Score</option>
+          <option value="share_rate_pct">Share Rate %</option>
+          <option value="retention_pct">Retention %</option>
+          <option value="likes">Likes</option>
+          <option value="upload_date">Upload Date</option>
+        </select>
+        <select id="fSortDir" onchange="loadAnalytics()" class="px-2 py-1 rounded-lg border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          <option value="desc">Desc</option>
+          <option value="asc">Asc</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- 7 Top KPI Summary Cards -->
+  <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Total Videos</p>
+      <p id="kpiTotalVideos" class="text-xl font-display font-bold tabular-nums mt-1">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Total Views</p>
+      <p id="kpiTotalViews" class="text-xl font-display font-bold tabular-nums mt-1 text-blue-400">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Avg Views / Video</p>
+      <p id="kpiAvgViews" class="text-xl font-display font-bold tabular-nums mt-1">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Avg Share Rate</p>
+      <p id="kpiAvgShare" class="text-xl font-display font-bold tabular-nums mt-1 text-emerald-400">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Avg 3s Skip Rate</p>
+      <p id="kpiAvgSkip" class="text-xl font-display font-bold tabular-nums mt-1 text-amber-400">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Best Theme</p>
+      <p id="kpiBestTheme" class="text-sm font-display font-bold truncate mt-2" title="Best Performing Theme">—</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-3.5">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Best Cover Style</p>
+      <p id="kpiBestCover" class="text-sm font-display font-bold truncate mt-2" title="Best Performing Cover Style">—</p>
+    </div>
+  </section>
+
+  <!-- Chart.js Visualizations -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="v-panel rounded-2xl border p-4 lg:col-span-2">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Views &amp; Viral Score Over Time</h2>
+        <span class="text-[11px]" style="color: var(--v-text-subtle);">Last 30 videos</span>
+      </div>
+      <div class="h-60"><canvas id="chartTrend"></canvas></div>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Cover Style A/B</h2>
+        <span class="text-[11px]" style="color: var(--v-text-subtle);">Avg Views vs Viral Score</span>
+      </div>
+      <div class="h-60"><canvas id="chartCovers"></canvas></div>
+    </div>
+    <div class="v-panel rounded-2xl border p-4 lg:col-span-3">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Top Visual Themes by Avg Views</h2>
+        <span class="text-[11px]" style="color: var(--v-text-subtle);">Ranked by Viral Score &amp; Views</span>
+      </div>
+      <div class="h-52"><canvas id="chartThemes"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Theme, Hook & Cover A/B Breakdown -->
+  <section class="v-panel rounded-2xl border overflow-hidden">
+    <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style="border-color: var(--v-border);">
+      <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Content DNA A/B Breakdown</h2>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" onclick="switchBreakdown('by_theme', this)" class="bd-tab px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white">Visual Theme</button>
+        <button type="button" onclick="switchBreakdown('by_hook', this)" class="bd-tab px-2.5 py-1 rounded-lg text-xs font-medium" style="background: var(--v-inset); color: var(--v-text-muted);">Hook Type</button>
+        <button type="button" onclick="switchBreakdown('by_cover', this)" class="bd-tab px-2.5 py-1 rounded-lg text-xs font-medium" style="background: var(--v-inset); color: var(--v-text-muted);">Cover Style</button>
+        <button type="button" onclick="switchBreakdown('by_pillar', this)" class="bd-tab px-2.5 py-1 rounded-lg text-xs font-medium" style="background: var(--v-inset); color: var(--v-text-muted);">Content Pillar</button>
+        <button type="button" onclick="switchBreakdown('by_slot', this)" class="bd-tab px-2.5 py-1 rounded-lg text-xs font-medium" style="background: var(--v-inset); color: var(--v-text-muted);">Posting Slot</button>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead style="background: var(--v-inset); color: var(--v-text-subtle);">
+          <tr>
+            <th class="px-4 py-2.5 font-semibold">Segment</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Reels</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Total Views</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Avg Views</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Share %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Engage %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Retention %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">3s Skip %</th>
+            <th class="px-4 py-2.5 font-semibold text-right">Viral Score</th>
+          </tr>
+        </thead>
+        <tbody id="breakdownBody" class="divide-y" style="border-color: var(--v-border);"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Interactive Video Performance Table -->
+  <section class="v-panel rounded-2xl border overflow-hidden">
+    <div class="px-4 py-3 border-b flex items-center justify-between gap-2" style="border-color: var(--v-border);">
+      <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Video Performance Log</h2>
+      <span id="tableCount" class="text-xs tabular-nums" style="color: var(--v-text-subtle);">0 videos</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead style="background: var(--v-inset); color: var(--v-text-subtle);">
+          <tr>
+            <th class="px-4 py-2.5 font-semibold">Video / Channel</th>
+            <th class="px-3 py-2.5 font-semibold">Content DNA</th>
+            <th class="px-3 py-2.5 font-semibold">Status</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Views</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Share %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Save %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Ret %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">3s Skip %</th>
+            <th class="px-3 py-2.5 font-semibold text-right">Viral Score</th>
+            <th class="px-4 py-2.5 font-semibold text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody id="videosBody" class="divide-y" style="border-color: var(--v-border);"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Quick Metric & Content DNA Edit / Create Modal -->
+<div id="editModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+  <div class="v-panel rounded-2xl border w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+    <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--v-border);">
+      <h3 id="modalTitle" class="text-base font-display font-bold" style="color: var(--v-text);">Edit Video Metrics</h3>
+      <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+    </div>
+
+    <form id="editForm" onsubmit="saveVideoForm(event)" class="space-y-4 text-xs">
+      <input type="hidden" id="mVideoId" />
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Title *</label>
+          <input id="mTitle" required class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Channel Handle</label>
+          <input id="mChannel" placeholder="@spideyxtech" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Episode #</label>
+          <input id="mEpisode" placeholder="EP 42" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Content Pillar</label>
+          <input id="mPillar" placeholder="Core Tech Repo" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Category</label>
+          <input id="mCategory" placeholder="AI Tool" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Visual Theme</label>
+          <input id="mTheme" placeholder="Cyber Terminal" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Hook Type</label>
+          <select id="mHook" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            <option value="Demo">Demo</option>
+            <option value="Shock">Shock</option>
+            <option value="Question">Question</option>
+            <option value="Comparison">Comparison</option>
+            <option value="Breaking">Breaking</option>
+          </select>
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Cover Style</label>
+          <select id="mCover" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            <option value="Auto Frame">Auto Frame</option>
+            <option value="Nano Banana">Nano Banana</option>
+            <option value="Code Render">Code Render</option>
+            <option value="Hybrid">Hybrid</option>
+          </select>
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Upload Slot</label>
+          <select id="mSlot" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            <option value="6 PM IST">6 PM IST</option>
+            <option value="3 AM">3 AM</option>
+            <option value="3 PM">3 PM</option>
+            <option value="Custom">Custom</option>
+          </select>
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Status</label>
+          <select id="mStatus" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            <option value="Queued">Queued</option>
+            <option value="Ready to Post">Ready to Post</option>
+            <option value="Posted">Posted</option>
+            <option value="Failed">Failed</option>
+          </select>
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">IG Media ID</label>
+          <input id="mIgMediaId" placeholder="180123456789" class="w-full px-3 py-2 rounded-xl border font-mono" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Comment Keyword</label>
+          <input id="mKeyword" placeholder="REPO" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">PDF Guide Used</label>
+          <select id="mPdfGuide" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            <option value="No">No</option>
+            <option value="Yes">Yes</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t" style="border-color: var(--v-border);">
+        <p class="font-semibold mb-2.5" style="color: var(--v-text);">Instagram Performance Metrics</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Views</label><input id="mViews" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Unique Viewers</label><input id="mUnique" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Likes</label><input id="mLikes" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Comments</label><input id="mComments" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Shares</label><input id="mShares" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Saves</label><input id="mSaves" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Follows Gained</label><input id="mFollows" type="number" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Duration (sec)</label><input id="mDuration" type="number" step="0.1" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Avg Watch (sec)</label><input id="mWatch" type="number" step="0.1" min="0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1 text-amber-400">3s Skip Rate %</label><input id="mSkip3s" type="number" step="0.1" min="0" max="100" placeholder="e.g. 24.5" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1 text-sky-400">Non-Follower %</label><input id="mNonFollower" type="number" step="0.1" min="0" max="100" placeholder="e.g. 78.0" class="w-full px-2.5 py-1.5 rounded-lg border tabular-nums" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+          <div><label class="block mb-1" style="color: var(--v-text-subtle);">Source URL</label><input id="mSourceUrl" placeholder="https://..." class="w-full px-2.5 py-1.5 rounded-lg border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" /></div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block mb-1 font-medium" style="color: var(--v-text-muted);">Notes</label>
+        <textarea id="mNotes" rows="2" class="w-full px-3 py-2 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);"></textarea>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--v-border);">
+        <button id="btnDeleteRec" type="button" onclick="deleteCurrentVideo()" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 border border-rose-500/30 hover:bg-rose-500/10">Delete</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal()" class="btn-soft border text-xs" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Cancel</button>
+          <button type="submit" class="btn-pro btn-primary text-xs">Save Changes</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  let state = {
+    channel: '',
+    breakdownKey: 'by_theme',
+    videos: [],
+    breakdowns: {},
+    charts: { trend: null, covers: null, themes: null }
+  };
+  let searchTimer = null;
+
+  function showToast(msg, ok = true) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.className = 'fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-4 py-3 rounded-xl text-sm font-medium shadow-2xl border backdrop-blur z-50 ' +
+      (ok ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-rose-500/15 border-rose-500/40 text-rose-300');
+    t.classList.remove('hidden');
+    clearTimeout(t._hideTimer);
+    t._hideTimer = setTimeout(() => t.classList.add('hidden'), 3600);
+  }
+
+  function buildQueryParams() {
+    const p = new URLSearchParams();
+    if (state.channel) p.set('channel_handle', state.channel);
+    const map = [
+      ['q', 'fSearch'], ['content_pillar', 'fPillar'], ['status', 'fStatus'],
+      ['visual_theme', 'fTheme'], ['cover_style', 'fCover'], ['category', 'fCategory'],
+      ['date_from', 'fDateFrom'], ['date_to', 'fDateTo'],
+      ['sort_by', 'fSortBy'], ['sort_dir', 'fSortDir']
+    ];
+    for (const [k, id] of map) {
+      const el = document.getElementById(id);
+      if (el && el.value.trim()) p.set(k, el.value.trim());
+    }
+    return p;
+  }
+
+  function updateExportLinks(params) {
+    const qs = params.toString();
+    document.getElementById('linkExportCsv').href = '/analytics/export/csv' + (qs ? '?' + qs : '');
+    document.getElementById('linkExportThemesCsv').href = '/analytics/export/themes-csv' + (qs ? '?' + qs : '');
+  }
+
+  function selectChannel(ch) {
+    state.channel = ch;
+    document.querySelectorAll('.channel-pill').forEach(btn => {
+      const active = (btn.dataset.channel || '') === ch;
+      btn.className = active
+        ? 'channel-pill px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-blue-600 text-white border-blue-500'
+        : 'channel-pill px-3 py-1.5 rounded-lg text-xs font-medium border transition';
+      if (!active) {
+        btn.style.background = 'var(--v-inset)';
+        btn.style.borderColor = 'var(--v-border)';
+        btn.style.color = 'var(--v-text-muted)';
+      } else {
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      }
+    });
+    loadAnalytics();
+  }
+
+  function resetFilters() {
+    state.channel = '';
+    ['fSearch', 'fPillar', 'fStatus', 'fTheme', 'fCover', 'fCategory', 'fDateFrom', 'fDateTo'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    document.getElementById('fSortBy').value = 'created_at';
+    document.getElementById('fSortDir').value = 'desc';
+    selectChannel('');
+  }
+
+  function debouncedLoad() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadAnalytics, 220);
+  }
+
+  function fmtNum(n) {
+    return Number(n || 0).toLocaleString();
+  }
+
+  function scoreBadge(score) {
+    const s = Number(score || 0);
+    let cls = 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+    if (s >= 70) cls = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+    else if (s >= 45) cls = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+    else if (s >= 20) cls = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+    else if (s > 0) cls = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+    return `<span class="inline-flex px-2 py-0.5 rounded-md font-mono font-semibold border ${cls}">${s.toFixed(1)}</span>`;
+  }
+
+  function statusBadge(st) {
+    const map = {
+      'Posted': 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+      'Ready to Post': 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      'Queued': 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+      'Failed': 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    };
+    const cls = map[st] || 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+    return `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${cls}">${st}</span>`;
+  }
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function renderKpis(k) {
+    document.getElementById('kpiTotalVideos').textContent = fmtNum(k.total_videos);
+    document.getElementById('kpiTotalViews').textContent = fmtNum(k.total_views);
+    document.getElementById('kpiAvgViews').textContent = fmtNum(Math.round(k.avg_views || 0));
+    document.getElementById('kpiAvgShare').textContent = `${(k.avg_share_rate_pct || 0).toFixed(2)}%`;
+    document.getElementById('kpiAvgSkip').textContent = k.avg_skip_rate_3s_pct !== null && k.avg_skip_rate_3s_pct !== undefined
+      ? `${Number(k.avg_skip_rate_3s_pct).toFixed(1)}%` : '—';
+    document.getElementById('kpiBestTheme').textContent = k.best_theme || '—';
+    document.getElementById('kpiBestCover').textContent = k.best_cover_style || '—';
+  }
+
+  function renderBreakdown() {
+    const rows = state.breakdowns[state.breakdownKey] || [];
+    const tbody = document.getElementById('breakdownBody');
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-6 text-center" style="color: var(--v-text-subtle);">No breakdown data for the selected filters yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(r => `
+      <tr class="hover:bg-slate-800/30 transition">
+        <td class="px-4 py-2.5 font-semibold" style="color: var(--v-text);">${esc(r.label)}</td>
+        <td class="px-3 py-2.5 text-right tabular-nums">${r.reels_count}</td>
+        <td class="px-3 py-2.5 text-right tabular-nums">${fmtNum(r.total_views)}</td>
+        <td class="px-3 py-2.5 text-right tabular-nums font-medium">${fmtNum(Math.round(r.avg_views))}</td>
+        <td class="px-3 py-2.5 text-right tabular-nums text-emerald-400">${r.avg_share_rate_pct.toFixed(2)}%</td>
+        <td class="px-3 py-2.5 text-right tabular-nums">${r.avg_engagement_rate_pct.toFixed(2)}%</td>
+        <td class="px-3 py-2.5 text-right tabular-nums">${r.avg_retention_pct.toFixed(1)}%</td>
+        <td class="px-3 py-2.5 text-right tabular-nums">${r.avg_skip_rate_3s_pct !== null ? r.avg_skip_rate_3s_pct.toFixed(1) + '%' : '—'}</td>
+        <td class="px-4 py-2.5 text-right">${scoreBadge(r.avg_viral_score)}</td>
+      </tr>
+    `).join('');
+  }
+
+  function switchBreakdown(key, btn) {
+    state.breakdownKey = key;
+    document.querySelectorAll('.bd-tab').forEach(b => {
+      b.className = 'bd-tab px-2.5 py-1 rounded-lg text-xs font-medium';
+      b.style.background = 'var(--v-inset)';
+      b.style.color = 'var(--v-text-muted)';
+    });
+    btn.className = 'bd-tab px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white';
+    btn.style.background = '';
+    btn.style.color = '';
+    renderBreakdown();
+  }
+
+  function renderVideos(videos) {
+    document.getElementById('tableCount').textContent = `${videos.length} video${videos.length === 1 ? '' : 's'}`;
+    const tbody = document.getElementById('videosBody');
+    if (!videos.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center" style="color: var(--v-text-subtle);">No videos tracked yet. Upload or sync from Drive, or click "+ Log Video".</td></tr>';
+      return;
+    }
+    tbody.innerHTML = videos.map(v => `
+      <tr class="hover:bg-slate-800/30 transition">
+        <td class="px-4 py-3 max-w-xs">
+          <div class="font-semibold truncate" style="color: var(--v-text);" title="${esc(v.title)}">
+            ${v.episode_number ? `<span class="text-blue-400 font-mono mr-1">[${esc(v.episode_number)}]</span>` : ''}${esc(v.title)}
+          </div>
+          <div class="text-[11px] flex items-center gap-2 mt-0.5" style="color: var(--v-text-subtle);">
+            <span class="font-mono">${esc(v.channel_handle)}</span>
+            <span>&middot;</span>
+            <span>${esc(v.upload_date || '—')}</span>
+            <span>&middot;</span>
+            <span>${esc(v.upload_slot || 'Custom')}</span>
+          </div>
+        </td>
+        <td class="px-3 py-3">
+          <div class="flex flex-wrap gap-1">
+            <span class="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20 text-[10px]">${esc(v.visual_theme)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-300 border border-violet-500/20 text-[10px]">${esc(v.hook_type)}</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-[10px]">${esc(v.cover_style)}</span>
+          </div>
+          <div class="text-[10px] mt-1" style="color: var(--v-text-subtle);">${esc(v.content_pillar)} &middot; ${esc(v.category)}</div>
+        </td>
+        <td class="px-3 py-3">${statusBadge(v.status)}</td>
+        <td class="px-3 py-3 text-right tabular-nums font-semibold" style="color: var(--v-text);">${fmtNum(v.views)}</td>
+        <td class="px-3 py-3 text-right tabular-nums text-emerald-400">${Number(v.share_rate_pct || 0).toFixed(2)}%</td>
+        <td class="px-3 py-3 text-right tabular-nums">${Number(v.save_rate_pct || 0).toFixed(2)}%</td>
+        <td class="px-3 py-3 text-right tabular-nums">${Number(v.retention_pct || 0).toFixed(1)}%</td>
+        <td class="px-3 py-3 text-right tabular-nums text-amber-400">${v.skip_rate_3s_pct !== null && v.skip_rate_3s_pct !== undefined ? Number(v.skip_rate_3s_pct).toFixed(1) + '%' : '—'}</td>
+        <td class="px-3 py-3 text-right">${scoreBadge(v.viral_score)}</td>
+        <td class="px-4 py-3 text-right">
+          <button type="button" onclick="openEditModal('${esc(v.video_id)}')" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold hover:bg-blue-500/15 hover:text-blue-400 transition" style="border-color: var(--v-border); color: var(--v-text-muted);">
+            Edit
+          </button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function renderCharts(bd) {
+    if (!window.Chart) return;
+    const gridColor = 'rgba(148, 163, 184, 0.14)';
+    const tickColor = '#94A3B8';
+
+    // 1. Trend Chart
+    const trend = bd.trend || [];
+    if (state.charts.trend) state.charts.trend.destroy();
+    state.charts.trend = new Chart(document.getElementById('chartTrend'), {
+      type: 'bar',
+      data: {
+        labels: trend.map(t => t.label),
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Views',
+            data: trend.map(t => t.views),
+            backgroundColor: 'rgba(59, 130, 246, 0.45)',
+            borderColor: '#3B82F6',
+            borderWidth: 1,
+            borderRadius: 6,
+            yAxisID: 'y',
+          },
+          {
+            type: 'line',
+            label: 'Viral Score',
+            data: trend.map(t => t.viral_score),
+            borderColor: '#10B981',
+            backgroundColor: '#10B981',
+            tension: 0.35,
+            pointRadius: 3,
+            yAxisID: 'y1',
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: tickColor, font: { size: 10 } }, grid: { display: false } },
+          y: { position: 'left', ticks: { color: tickColor, font: { size: 10 } }, grid: { color: gridColor } },
+          y1: { position: 'right', min: 0, max: 100, ticks: { color: '#10B981', font: { size: 10 } }, grid: { display: false } }
+        }
+      }
+    });
+
+    // 2. Cover Style A/B Chart
+    const covers = bd.by_cover || [];
+    if (state.charts.covers) state.charts.covers.destroy();
+    state.charts.covers = new Chart(document.getElementById('chartCovers'), {
+      type: 'bar',
+      data: {
+        labels: covers.map(c => c.label),
+        datasets: [
+          {
+            label: 'Avg Viral Score',
+            data: covers.map(c => c.avg_viral_score),
+            backgroundColor: 'rgba(16, 185, 129, 0.65)',
+            borderRadius: 6,
+          },
+          {
+            label: 'Avg Share % x10',
+            data: covers.map(c => Number((c.avg_share_rate_pct * 10).toFixed(1))),
+            backgroundColor: 'rgba(59, 130, 246, 0.65)',
+            borderRadius: 6,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: tickColor, boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: tickColor, font: { size: 10 } }, grid: { display: false } },
+          y: { ticks: { color: tickColor, font: { size: 10 } }, grid: { color: gridColor } }
+        }
+      }
+    });
+
+    // 3. Top Themes by Avg Views
+    const themes = (bd.by_theme || []).slice(0, 8);
+    if (state.charts.themes) state.charts.themes.destroy();
+    state.charts.themes = new Chart(document.getElementById('chartThemes'), {
+      type: 'bar',
+      data: {
+        labels: themes.map(t => t.label),
+        datasets: [{
+          label: 'Avg Views',
+          data: themes.map(t => t.avg_views),
+          backgroundColor: 'rgba(99, 102, 241, 0.6)',
+          borderColor: '#6366F1',
+          borderWidth: 1,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickColor, font: { size: 10 } }, grid: { color: gridColor } },
+          y: { ticks: { color: tickColor, font: { size: 11 } }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  async function loadAnalytics() {
+    const params = buildQueryParams();
+    updateExportLinks(params);
+    try {
+      const res = await fetch('/analytics/api/videos?' + params.toString());
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to load analytics');
+      state.videos = data.videos || [];
+      state.breakdowns = data.breakdowns || {};
+      renderKpis(data.kpis || {});
+      renderBreakdown();
+      renderVideos(state.videos);
+      renderCharts(state.breakdowns);
+    } catch (err) {
+      showToast(err.message || 'Could not load analytics', false);
+    }
+  }
+
+  async function syncInstagramInsights() {
+    const btn = document.getElementById('btnSyncIg');
+    btn.disabled = true;
+    btn.classList.add('opacity-60');
+    try {
+      const res = await fetch('/analytics/sync-instagram', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || 'IG Sync failed', false);
+      } else {
+        showToast(`Synced ${data.synced} reel(s)${data.failed ? ` (${data.failed} failed)` : ''}.`, true);
+        loadAnalytics();
+      }
+    } catch (err) {
+      showToast('IG Insights sync request failed.', false);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('opacity-60');
+    }
+  }
+
+  async function copyAiBrief() {
+    const params = buildQueryParams();
+    try {
+      const res = await fetch('/analytics/export/ai-brief?' + params.toString());
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      showToast('Copied Gemini AI Brief to clipboard!', true);
+    } catch (err) {
+      showToast('Could not copy AI Brief.', false);
+    }
+  }
+
+  function openCreateModal() {
+    document.getElementById('modalTitle').textContent = 'Log Video Analytics';
+    document.getElementById('mVideoId').value = '';
+    document.getElementById('editForm').reset();
+    document.getElementById('mChannel').value = state.channel || '@spideyxtech';
+    document.getElementById('mStatus').value = 'Posted';
+    document.getElementById('btnDeleteRec').classList.add('hidden');
+    document.getElementById('editModal').classList.remove('hidden');
+  }
+
+  function openEditModal(videoId) {
+    const v = state.videos.find(x => x.video_id === videoId);
+    if (!v) return;
+    document.getElementById('modalTitle').textContent = 'Edit Video Metrics & Content DNA';
+    document.getElementById('mVideoId').value = v.video_id;
+    document.getElementById('mTitle').value = v.title || '';
+    document.getElementById('mChannel').value = v.channel_handle || '';
+    document.getElementById('mEpisode').value = v.episode_number || '';
+    document.getElementById('mPillar').value = v.content_pillar || '';
+    document.getElementById('mCategory').value = v.category || '';
+    document.getElementById('mTheme').value = v.visual_theme || '';
+    document.getElementById('mHook').value = v.hook_type || 'Demo';
+    document.getElementById('mCover').value = v.cover_style || 'Auto Frame';
+    document.getElementById('mSlot').value = v.upload_slot || 'Custom';
+    document.getElementById('mStatus').value = v.status || 'Queued';
+    document.getElementById('mIgMediaId').value = v.ig_media_id || '';
+    document.getElementById('mKeyword').value = v.comment_keyword || '';
+    document.getElementById('mPdfGuide').value = v.pdf_guide_used || 'No';
+    document.getElementById('mViews').value = v.views ?? 0;
+    document.getElementById('mUnique').value = v.unique_viewers ?? 0;
+    document.getElementById('mLikes').value = v.likes ?? 0;
+    document.getElementById('mComments').value = v.comments ?? 0;
+    document.getElementById('mShares').value = v.shares ?? 0;
+    document.getElementById('mSaves').value = v.saves ?? 0;
+    document.getElementById('mFollows').value = v.follows_gained ?? 0;
+    document.getElementById('mDuration').value = v.duration_sec ?? 0;
+    document.getElementById('mWatch').value = v.avg_watch_time_sec ?? 0;
+    document.getElementById('mSkip3s').value = v.skip_rate_3s_pct ?? '';
+    document.getElementById('mNonFollower').value = v.non_follower_reach_pct ?? '';
+    document.getElementById('mSourceUrl').value = v.source_url || '';
+    document.getElementById('mNotes').value = v.notes || '';
+    document.getElementById('btnDeleteRec').classList.remove('hidden');
+    document.getElementById('editModal').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('editModal').classList.add('hidden');
+  }
+
+  async function saveVideoForm(e) {
+    e.preventDefault();
+    const vid = document.getElementById('mVideoId').value.trim();
+    const payload = {
+      title: document.getElementById('mTitle').value.trim(),
+      channel_handle: document.getElementById('mChannel').value.trim(),
+      episode_number: document.getElementById('mEpisode').value.trim(),
+      content_pillar: document.getElementById('mPillar').value.trim(),
+      category: document.getElementById('mCategory').value.trim(),
+      visual_theme: document.getElementById('mTheme').value.trim(),
+      hook_type: document.getElementById('mHook').value,
+      cover_style: document.getElementById('mCover').value,
+      upload_slot: document.getElementById('mSlot').value,
+      status: document.getElementById('mStatus').value,
+      ig_media_id: document.getElementById('mIgMediaId').value.trim(),
+      comment_keyword: document.getElementById('mKeyword').value.trim(),
+      pdf_guide_used: document.getElementById('mPdfGuide').value,
+      views: document.getElementById('mViews').value || 0,
+      unique_viewers: document.getElementById('mUnique').value || 0,
+      likes: document.getElementById('mLikes').value || 0,
+      comments: document.getElementById('mComments').value || 0,
+      shares: document.getElementById('mShares').value || 0,
+      saves: document.getElementById('mSaves').value || 0,
+      follows_gained: document.getElementById('mFollows').value || 0,
+      duration_sec: document.getElementById('mDuration').value || 0,
+      avg_watch_time_sec: document.getElementById('mWatch').value || 0,
+      skip_rate_3s_pct: document.getElementById('mSkip3s').value === '' ? null : document.getElementById('mSkip3s').value,
+      non_follower_reach_pct: document.getElementById('mNonFollower').value === '' ? null : document.getElementById('mNonFollower').value,
+      source_url: document.getElementById('mSourceUrl').value.trim(),
+      notes: document.getElementById('mNotes').value.trim(),
+    };
+    const url = vid ? `/analytics/api/videos/${encodeURIComponent(vid)}` : '/analytics/api/videos';
+    const method = vid ? 'PATCH' : 'POST';
+    const res = await fetch(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast(data.error || 'Could not save video.', false);
+      return;
+    }
+    closeModal();
+    showToast(vid ? 'Metrics updated.' : 'Video logged to Analytics.', true);
+    loadAnalytics();
+  }
+
+  async function deleteCurrentVideo() {
+    const vid = document.getElementById('mVideoId').value.trim();
+    if (!vid || !confirm('Delete this analytics record?')) return;
+    const res = await fetch(`/analytics/api/videos/${encodeURIComponent(vid)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.ok) {
+      closeModal();
+      showToast('Record deleted.', true);
+      loadAnalytics();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', loadAnalytics);
+</script>
+{% endblock %}
