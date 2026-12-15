@@ -70,6 +70,7 @@ for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
 analytics_service = AnalyticsService(DATA_DIR / "viralos.db")
 analytics_service.migrate_existing_jobs()
 analytics_service.cleanup_stale_channel_handles()
+analytics_service.prune_youtube_only_jobs()
 youtube_analytics_service = YouTubeAnalyticsService(DATA_DIR / "viralos.db")
 youtube_analytics_service.migrate_existing_jobs()
 youtube_analytics_service.cleanup_stale_channel_handles()

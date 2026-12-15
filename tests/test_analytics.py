@@ -480,3 +480,89 @@ def test_sync_instagram_insights_uses_oauth_token_and_backfills_missing_media_id
     assert updated["views"] == 9876
     assert updated["unique_viewers"] == 6400
     assert updated["avg_watch_time_sec"] == 14.5
+
+
+def test_import_ig_account_reels_and_prune_youtube_only_jobs(tmp_path, monkeypatch):
+    """Sync IG Insights auto-imports real IG Reels from connected account and prunes YouTube-only jobs from IG Analytics."""
+    import sqlite3
+    from ViralOS.server.analytics.service import AnalyticsService
+
+    db_path = tmp_path / "prune_import.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE jobs (job_id TEXT PRIMARY KEY, user_id INTEGER, title TEXT, status TEXT, platforms TEXT, youtube_url TEXT, instagram_id TEXT, created_at REAL, updated_at REAL)"
+        )
+        conn.execute(
+            "INSERT INTO jobs VALUES ('yt_only_1', 1, 'GTA 6 Short #shorts', 'done', 'youtube', 'https://youtube.com/shorts/xyz12345678', '', 1700000000, 1700000100)"
+        )
+
+    class FakeIgStore:
+        def list_accounts(self, user_id=None, active_only=True, include_token=False):
+            return [{
+                "instagram_id": "178414000777",
+                "username": "spideyxofficial777",
+                "meta_login": "INSTAGRAM",
+                "access_token": "IGA_LIVE_TOKEN" if include_token else "",
+            }]
+
+    svc = AnalyticsService(db_path, ig_store=FakeIgStore())
+    # Simulate old v1 migration having put the YouTube-only job into video_analytics
+    svc.sync_from_job({"job_id": "yt_only_1", "user_id": 1, "title": "GTA 6 Short #shorts", "status": "done", "youtube_url": "https://youtube.com/shorts/xyz12345678", "instagram_id": ""})
+    assert len(svc.list_videos(1)) == 1
+    assert svc.prune_youtube_only_jobs() == 1
+    assert len(svc.list_videos(1)) == 0
+
+    class DummyResp:
+        def __init__(self, ok, payload, status_code=200):
+            self.ok = ok
+            self._payload = payload
+            self.status_code = status_code
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, timeout=20):
+        params = params or {}
+        if url.endswith("/me/media"):
+            return DummyResp(True, {"data": [
+                {
+                    "id": "180999888777",
+                    "caption": "Real Instagram Reel on @spideyxofficial777\n#ai",
+                    "media_type": "VIDEO",
+                    "media_product_type": "REELS",
+                    "timestamp": "2026-12-12T10:00:00+0000",
+                    "permalink": "https://www.instagram.com/reel/ABC123/",
+                    "like_count": 150,
+                    "comments_count": 12,
+                }
+            ]})
+        if url.endswith("/180999888777"):
+            return DummyResp(True, {"id": "180999888777", "like_count": 150, "comments_count": 12})
+        if url.endswith("/180999888777/insights"):
+            m = params.get("metric", "")
+            if m == "views,reach,likes,comments,shares,saved":
+                return DummyResp(True, {"data": [
+                    {"name": "views", "values": [{"value": 12400}]},
+                    {"name": "reach", "values": [{"value": 8900}]},
+                    {"name": "shares", "values": [{"value": 95}]},
+                    {"name": "saved", "values": [{"value": 60}]},
+                ]})
+            if m == "ig_reels_avg_watch_time":
+                return DummyResp(True, {"data": [{"name": "ig_reels_avg_watch_time", "values": [{"value": 11200}]}]})
+        return DummyResp(False, {"error": {"message": "Not found"}}, 404)
+
+    monkeypatch.setattr("ViralOS.server.analytics.service.requests.get", fake_get)
+
+    class EmptyUploader:
+        instagram_ready = False
+        meta_token = ""
+        ig_user_id = ""
+
+    res = svc.sync_instagram_insights(1, EmptyUploader())
+    assert res["ok"] is True
+    assert res["imported_reels"] == 1
+    assert res["synced"] == 1
+    vids = svc.list_videos(1)
+    assert len(vids) == 1
+    assert vids[0]["ig_media_id"] == "180999888777"
+    assert vids[0]["views"] == 12400
+    assert vids[0]["unique_viewers"] == 8900

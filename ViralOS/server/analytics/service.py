@@ -183,12 +183,45 @@ class AnalyticsService:
                 jobs = conn.execute("SELECT * FROM jobs ORDER BY created_at ASC").fetchall()
             for j in jobs:
                 jd = dict(j)
+                st = str(jd.get("status") or "").strip().lower()
+                plats = str(jd.get("platforms") or "").strip().lower()
+                # Skip completed YouTube-only jobs so they live exclusively in /youtube-analytics
+                if st in ("done", "posted", "published") and (jd.get("youtube_url") or "").strip() and not (jd.get("instagram_id") or "").strip() and "instagram" not in plats:
+                    continue
                 if not self.get_video(int(jd["user_id"]), jd["job_id"]):
                     self.sync_from_job(jd)
                     migrated += 1
         except Exception:
             pass
         return migrated
+
+    def prune_youtube_only_jobs(self) -> int:
+        """Remove migrated rows from IG `video_analytics` that were posted ONLY to YouTube (no IG upload, 0 views)."""
+        pruned = 0
+        try:
+            with self._conn() as conn:
+                tbl = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()
+                if not tbl:
+                    return 0
+                cur = conn.execute(
+                    """
+                    DELETE FROM video_analytics
+                    WHERE ig_media_id = ''
+                      AND views = 0
+                      AND last_synced_at = ''
+                      AND job_id IN (
+                          SELECT job_id FROM jobs
+                          WHERE lower(status) IN ('done', 'posted', 'published')
+                            AND COALESCE(youtube_url, '') != ''
+                            AND COALESCE(instagram_id, '') = ''
+                            AND lower(COALESCE(platforms, '')) NOT LIKE '%instagram%'
+                      )
+                    """
+                )
+                pruned = int(cur.rowcount or 0)
+        except Exception:
+            pass
+        return pruned
 
     def sync_from_job(self, job: Dict[str, Any], extra_meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Auto-create or update a video_analytics row from a ViralOS job + optional Drive .json metadata."""
@@ -892,6 +925,96 @@ class AnalyticsService:
                 linked += 1
         return linked
 
+    def _import_ig_account_reels(self, user_id: int, creds_list: List[Dict[str, str]]) -> int:
+        """Auto-import recent Reels/Videos directly from THIS user's connected IG account so live IG posts appear on /analytics."""
+        if not creds_list:
+            return 0
+        from datetime import datetime
+        existing_ids = set()
+        with self._conn() as conn:
+            for r in conn.execute("SELECT ig_media_id FROM video_analytics WHERE user_id=? AND ig_media_id != ''", (user_id,)).fetchall():
+                existing_ids.add(str(r["ig_media_id"]).strip())
+
+        default_handle = self._default_channel_for_user(user_id)
+        imported = 0
+        now = time.time()
+
+        for cred in creds_list:
+            node = cred["ig_user_id"] if cred["meta_login"] == "UNIFIED" and cred["ig_user_id"] else "me"
+            try:
+                r = requests.get(
+                    f"{cred['base']}/{node}/media",
+                    params={
+                        "fields": "id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count",
+                        "limit": 50,
+                        "access_token": cred["token"],
+                    },
+                    timeout=20,
+                )
+                if not r.ok:
+                    continue
+                items = r.json().get("data") or []
+            except Exception:
+                continue
+
+            for m in items:
+                mid = str(m.get("id") or "").strip()
+                if not mid or mid in existing_ids:
+                    continue
+                mtype = str(m.get("media_type") or "").upper()
+                mprod = str(m.get("media_product_type") or "").upper()
+                # Focus on Reels & Videos (skip plain static images unless no product type is set)
+                if mtype and mtype not in ("VIDEO", "REELS") and mprod != "REELS":
+                    continue
+
+                raw_cap = (m.get("caption") or "").strip()
+                first_line = raw_cap.splitlines()[0].strip() if raw_cap else ""
+                title = (first_line[:110] or f"Instagram Reel {mid[-6:]}")
+
+                pub_ts = now
+                ts_str = (m.get("timestamp") or "").strip()
+                if ts_str:
+                    try:
+                        # Meta timestamps look like 2026-12-10T12:30:00+0000
+                        norm_ts = ts_str[:-5] + ts_str[-5:-2] + ":" + ts_str[-2:] if len(ts_str) >= 5 and ts_str[-5] in ("+", "-") and ":" not in ts_str[-5:] else ts_str.replace("Z", "+00:00")
+                        pub_ts = datetime.fromisoformat(norm_ts).timestamp()
+                    except Exception:
+                        pub_ts = now
+
+                vid = f"ig_{mid}"
+                upload_date = format_iso_date(pub_ts)
+                published_at = format_iso_datetime(pub_ts)
+                upload_slot = infer_upload_slot(pub_ts)
+                likes = safe_int(m.get("like_count"), 0)
+                comments = safe_int(m.get("comments_count"), 0)
+                permalink = (m.get("permalink") or "").strip()
+
+                try:
+                    with self._conn() as conn:
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO video_analytics (
+                                video_id, user_id, job_id, ig_media_id, channel_handle,
+                                episode_number, title, upload_date, published_at, published_ts,
+                                upload_slot, content_pillar, category, visual_theme, hook_type,
+                                cover_style, comment_keyword, pdf_guide_used, status,
+                                duration_sec, source_url, likes, comments, notes, created_at, updated_at
+                            ) VALUES (?, ?, '', ?, ?, '', ?, ?, ?, ?, ?, 'Core Tech Repo', 'AI Tool', 'Default', 'Demo', 'Auto Frame', '', 'No', 'Posted', 0, ?, ?, ?, '', ?, ?)
+                            """,
+                            (
+                                vid, user_id, mid, default_handle,
+                                title, upload_date, published_at, pub_ts,
+                                upload_slot, permalink, likes, comments, pub_ts, now,
+                            ),
+                        )
+                    existing_ids.add(mid)
+                    imported += 1
+                except Exception:
+                    continue
+            if items:
+                break
+        return imported
+
     def sync_instagram_insights(
         self,
         user_id: int,
@@ -914,6 +1037,7 @@ class AnalyticsService:
 
         records = self.list_videos(user_id)
         linked_media_ids = 0
+        imported_reels = 0
         if not only_due_windows:
             linked_media_ids = self._backfill_missing_ig_media_ids(user_id, records, creds_list)
 
@@ -1010,13 +1134,64 @@ class AnalyticsService:
                     "error": str(exc),
                 })
 
+        # After syncing existing targets, auto-import any live Reels from THIS user's connected IG account and sync their views too
+        if not only_due_windows and not video_ids:
+            imported_ids_before = {r["video_id"] for r in records}
+            imported_reels = self._import_ig_account_reels(user_id, creds_list)
+            if imported_reels:
+                fresh_records = [
+                    r for r in self.list_videos(user_id)
+                    if r["video_id"] not in imported_ids_before and (r.get("ig_media_id") or "").strip()
+                ]
+                for rec in fresh_records:
+                    try:
+                        best_metrics: Dict[str, Any] = {}
+                        all_warnings: List[str] = []
+                        for cred in creds_list:
+                            m, w = self.fetch_ig_media_insights(
+                                uploader,
+                                rec["ig_media_id"],
+                                base_url=cred["base"],
+                                access_token=cred["token"],
+                            )
+                            all_warnings.extend(w)
+                            for k, v in m.items():
+                                if k not in best_metrics or (isinstance(v, (int, float)) and v > (best_metrics.get(k) or 0)):
+                                    best_metrics[k] = v
+                            if "views" in best_metrics:
+                                break
+                        if best_metrics:
+                            update_cols = {
+                                k: v for k, v in best_metrics.items()
+                                if k in ("views", "unique_viewers", "likes", "comments", "shares", "saves", "follows_gained", "avg_watch_time_sec")
+                            }
+                            update_cols["last_synced_at"] = format_iso_datetime(now)
+                            update_cols["updated_at"] = now
+                            col_sql = ", ".join(f"{k}=?" for k in update_cols.keys())
+                            with self._conn() as conn:
+                                conn.execute(
+                                    f"UPDATE video_analytics SET {col_sql} WHERE user_id=? AND video_id=?",
+                                    list(update_cols.values()) + [user_id, rec["video_id"]],
+                                )
+                            synced += 1
+                            results.append({
+                                "video_id": rec["video_id"],
+                                "ig_media_id": rec["ig_media_id"],
+                                "ok": True,
+                                "updated_fields": list(best_metrics.keys()),
+                                "warnings": all_warnings,
+                            })
+                    except Exception:
+                        continue
+
         return {
             "ok": True,
             "synced": synced,
             "failed": failed,
             "skipped": skipped,
             "linked_media_ids": linked_media_ids,
-            "total_eligible": len(targets),
+            "imported_reels": imported_reels,
+            "total_eligible": len(targets) + imported_reels,
             "results": results,
         }
 
