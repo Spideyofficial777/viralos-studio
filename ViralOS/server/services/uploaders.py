@@ -68,7 +68,7 @@ class CloudUploaders:
             token_uri="https://oauth2.googleapis.com/token",
             client_id=self.yt_client_id,
             client_secret=self.yt_client_secret,
-            scopes=["https://www.googleapis.com/auth/youtube.upload"],
+            scopes=["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
         )
         creds.refresh(GoogleAuthRequest())
         return creds

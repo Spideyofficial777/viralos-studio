@@ -37,6 +37,8 @@ from ViralOS.server.youtube_analytics.models import (
 )
 
 AUTO_REFRESH_WINDOWS = (
+    ("1h", 3600),
+    ("6h", 6 * 3600),
     ("24h", 24 * 3600),
     ("72h", 72 * 3600),
     ("7d", 7 * 24 * 3600),
@@ -595,6 +597,36 @@ class YouTubeAnalyticsService:
             "trend": trend,
         }
 
+    @staticmethod
+    def _fetch_public_yt_stats(yt_video_id: str) -> Optional[Dict[str, Any]]:
+        """Public metadata fallback via yt-dlp when YouTube OAuth token only has youtube.upload scope (403 insufficientPermissions)."""
+        try:
+            import yt_dlp
+            opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "skip_download": True,
+                "noplaylist": True,
+                "socket_timeout": 15,
+            }
+            url = f"https://www.youtube.com/watch?v={yt_video_id}"
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if not isinstance(info, dict):
+                return None
+            stats: Dict[str, Any] = {}
+            if info.get("view_count") is not None:
+                stats["viewCount"] = int(info["view_count"])
+            if info.get("like_count") is not None:
+                stats["likeCount"] = int(info["like_count"])
+            if info.get("comment_count") is not None:
+                stats["commentCount"] = int(info["comment_count"])
+            dur_s = int(info.get("duration") or 0)
+            details = {"duration": f"PT{dur_s}S"} if dur_s > 0 else {}
+            return {"id": yt_video_id, "statistics": stats, "contentDetails": details} if stats else None
+        except Exception:
+            return None
+
     # --- Live YouTube Data API v3 Sync ---
     def sync_youtube_stats(
         self,
@@ -672,6 +704,8 @@ class YouTubeAnalyticsService:
 
         for i in range(0, len(yt_ids), 50):
             chunk = yt_ids[i:i + 50]
+            items_by_id: Dict[str, Any] = {}
+            api_err = ""
             try:
                 resp = yt_client.videos().list(
                     part="statistics,contentDetails",
@@ -679,11 +713,18 @@ class YouTubeAnalyticsService:
                 ).execute()
                 items_by_id = {it["id"]: it for it in (resp.get("items") or []) if it.get("id")}
             except Exception as exc:
+                api_err = str(exc)
+                # Fallback to public metadata via yt-dlp when OAuth token lacks `youtube.readonly` (403 insufficientPermissions)
                 for yid in chunk:
-                    rec, _ = due_map[yid]
-                    failed += 1
-                    results.append({"video_id": rec["video_id"], "yt_video_id": yid, "ok": False, "error": str(exc)})
-                continue
+                    pub_item = self._fetch_public_yt_stats(yid)
+                    if pub_item:
+                        items_by_id[yid] = pub_item
+                if not items_by_id:
+                    for yid in chunk:
+                        rec, _ = due_map[yid]
+                        failed += 1
+                        results.append({"video_id": rec["video_id"], "yt_video_id": yid, "ok": False, "error": api_err})
+                    continue
 
             for yid in chunk:
                 rec, due_cp = due_map[yid]

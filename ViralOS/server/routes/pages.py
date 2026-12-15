@@ -144,7 +144,7 @@ def google_oauth_start(service: str):
     session[f"google_oauth_state_{service}"] = state
     redirect_uri = f"{user_public_base_url(uid)}/oauth/google/callback/{service}"
     scope = (
-        "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/userinfo.email"
+        "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.email"
         if service == "youtube"
         else "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email"
     )

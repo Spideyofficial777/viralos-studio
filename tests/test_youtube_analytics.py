@@ -293,3 +293,49 @@ def test_admin_analytics_control_center_permissions_and_actions():
 
     r_clean = admin_client.post("/admin/api/analytics/cleanup-handles")
     assert r_clean.status_code == 200 and r_clean.get_json()["ok"] is True
+
+
+def test_sync_youtube_stats_falls_back_on_403_insufficient_permissions(tmp_path, monkeypatch):
+    """If YouTube Data API returns 403 insufficientPermissions (youtube.upload-only token), fallback still populates views."""
+    from ViralOS.server.youtube_analytics.service import YouTubeAnalyticsService
+
+    svc = YouTubeAnalyticsService(tmp_path / "yt_fallback.db")
+    rec = svc.create_manual_video(1, {
+        "title": "Fallback Test Short",
+        "status": "Posted",
+        "youtube_url": "https://youtube.com/shorts/abc123XYZ99",
+    })
+
+    class FailingVideos:
+        def list(self, **kwargs):
+            return self
+        def execute(self):
+            raise RuntimeError('HttpError 403 "insufficientPermissions"')
+
+    class FailingYT:
+        def videos(self):
+            return FailingVideos()
+
+    monkeypatch.setattr("ViralOS.server.youtube_analytics.service.build", lambda *a, **kw: FailingYT())
+    monkeypatch.setattr(
+        YouTubeAnalyticsService,
+        "_fetch_public_yt_stats",
+        staticmethod(lambda yid: {
+            "id": yid,
+            "statistics": {"viewCount": 5432, "likeCount": 210, "commentCount": 14},
+            "contentDetails": {"duration": "PT42S"},
+        }),
+    )
+
+    class FakeUploader:
+        youtube_ready = True
+        def _youtube_creds(self):
+            return object()
+
+    res = svc.sync_youtube_stats(1, FakeUploader())
+    assert res["ok"] is True
+    assert res["synced"] == 1
+    updated = svc.get_video(1, rec["video_id"])
+    assert updated["views"] == 5432
+    assert updated["likes"] == 210
+    assert updated["duration_sec"] == 42.0
