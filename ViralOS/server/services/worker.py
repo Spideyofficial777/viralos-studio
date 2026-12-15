@@ -16,6 +16,7 @@ from ViralOS.server.services.runtime import (
     _active_jobs,
     _active_jobs_lock,
     analytics_service,
+    youtube_analytics_service,
     db,
     gem_processor,
     get_global_base_url,
@@ -158,6 +159,7 @@ def _execute_job_inner(job_id: str):
             updated_job = db.get_job(job_id)
             if updated_job:
                 analytics_service.sync_from_job(updated_job)
+                youtube_analytics_service.sync_from_job(updated_job)
         except Exception as an_exc:
             log.warning("Analytics sync on job done warning (%s): %s", job_id, an_exc)
 
@@ -183,6 +185,7 @@ def _execute_job_inner(job_id: str):
             updated_job = db.get_job(job_id)
             if updated_job:
                 analytics_service.sync_from_job(updated_job)
+                youtube_analytics_service.sync_from_job(updated_job)
         except Exception:
             pass
     finally:
@@ -277,6 +280,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
             created_job = db.get_job(job_id)
             if created_job:
                 analytics_service.sync_from_job(created_job, extra_meta=meta)
+                youtube_analytics_service.sync_from_job(created_job, extra_meta=meta)
         except Exception as an_exc:
             log.warning("Analytics sync on Drive ingest warning (%s): %s", job_id, an_exc)
 
@@ -331,6 +335,8 @@ def _background_scheduler():
                         up = get_user_uploaders(uid)
                         if up.instagram_ready:
                             analytics_service.sync_instagram_insights(uid, up, only_due_windows=True)
+                        if up.youtube_ready:
+                            youtube_analytics_service.sync_youtube_stats(uid, up, only_due_windows=True)
                     except Exception as iexc:
                         log.warning("Auto IG Insights sync error (uid=%s): %s", uid, iexc)
 

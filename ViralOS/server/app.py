@@ -10,6 +10,7 @@ from flask import Flask, g, jsonify, render_template, request, session, url_for
 from config import cfg
 from ViralOS.gem import create_gem_blueprint
 from ViralOS.server.analytics import create_analytics_blueprint
+from ViralOS.server.youtube_analytics import create_youtube_analytics_blueprint
 from ViralOS.server.fetcher import create_fetcher_blueprint
 from ViralOS.server.instagram import create_instagram_blueprint
 from ViralOS.server.routes import (
@@ -36,6 +37,7 @@ from ViralOS.server.services.runtime import (
     THUMB_DIR,
     UPLOAD_DIR,
     analytics_service,
+    youtube_analytics_service,
     db,
     default_admin,
     gem_processor,
@@ -256,6 +258,14 @@ def create_app() -> Flask:
     flask_app.register_blueprint(
         create_analytics_blueprint(
             analytics_service=analytics_service,
+            login_required=require_login,
+            api_auth_required=require_api_user,
+            get_user_uploaders=get_user_uploaders,
+        )
+    )
+    flask_app.register_blueprint(
+        create_youtube_analytics_blueprint(
+            yt_analytics_service=youtube_analytics_service,
             login_required=require_login,
             api_auth_required=require_api_user,
             get_user_uploaders=get_user_uploaders,

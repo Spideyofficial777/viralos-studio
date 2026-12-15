@@ -18,6 +18,7 @@ from flask import abort, g, jsonify, redirect, request, session, url_for
 from config import cfg
 from ViralOS.gem import GemCoverProcessor, GemStore, StorageCleaner
 from ViralOS.server.analytics.service import AnalyticsService
+from ViralOS.server.youtube_analytics.service import YouTubeAnalyticsService
 from ViralOS.server.instagram import InstagramAutomationWorker, InstagramStore
 from ViralOS.server.instagram.funnel import FunnelEngine
 from ViralOS.server.services.db import Database
@@ -68,6 +69,8 @@ for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
 # Analytics singleton (auto-migrates existing jobs safely on startup)
 analytics_service = AnalyticsService(DATA_DIR / "viralos.db")
 analytics_service.migrate_existing_jobs()
+youtube_analytics_service = YouTubeAnalyticsService(DATA_DIR / "viralos.db")
+youtube_analytics_service.migrate_existing_jobs()
 
 
 def resolve_app_attr(name: str, default: Any) -> Any:

@@ -30,6 +30,7 @@ from ViralOS.server.services.runtime import (
     THUMB_DIR,
     UPLOAD_DIR,
     analytics_service,
+    youtube_analytics_service,
     db,
     default_admin,
     gem_processor,
@@ -260,6 +261,7 @@ def api_trigger():
         _j = db.get_job(job_id)
         if _j:
             analytics_service.sync_from_job(_j, extra_meta=data)
+            youtube_analytics_service.sync_from_job(_j, extra_meta=data)
     except Exception as _an_exc:
         log.warning("Analytics sync on api_trigger warning (%s): %s", job_id, _an_exc)
     db.log_event("api.trigger", f"Queued {job_id} ({status}): {yt_title}", user_id=uid)
@@ -309,6 +311,7 @@ def api_upload_file():
         _j = db.get_job(job_id)
         if _j:
             analytics_service.sync_from_job(_j, extra_meta=dict(request.form))
+            youtube_analytics_service.sync_from_job(_j, extra_meta=dict(request.form))
     except Exception as _an_exc:
         log.warning("Analytics sync on api_upload_file warning (%s): %s", job_id, _an_exc)
     db.log_event("api.upload_file", f"Uploaded {job_id} ({status}): {yt_title}", user_id=uid)
