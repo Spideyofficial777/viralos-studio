@@ -238,3 +238,58 @@ def test_sync_youtube_stats_preserves_manual_metrics_and_exports():
     r_brief = client.get("/youtube-analytics/export/ai-brief")
     assert r_brief.status_code == 200
     assert "ViralOS YouTube Shorts AI Brief" in r_brief.get_data(as_text=True)
+
+
+def test_stale_legacy_handle_never_leaks_and_cleanup_rewrites_it():
+    user = _make_user("stale_fix")
+    # Connect user's real OAuth IG account
+    app_mod.ig_store.upsert_account(
+        user_id=user["id"],
+        instagram_id="178414000099999",
+        username="real_creator_handle",
+        name="Real Creator",
+        access_token="EAAG_REAL",
+    )
+    # Simulate an old v1 migrated row carrying legacy hardcoded @spideyxtech
+    old_rec = app_mod.analytics_service.create_manual_video(user["id"], {
+        "title": "Legacy Migrated Reel",
+        "channel_handle": "@spideyxtech",
+        "status": "Posted",
+    })
+
+    client = _client_for(user)
+    # Even BEFORE cleanup, filter_options['channels'] must show ONLY the user's OAuth account
+    opts = client.get("/analytics/api/videos").get_json()["filter_options"]
+    assert opts["channels"] == ["@real_creator_handle"]
+    assert "@spideyxtech" not in opts["channels"]
+
+    # Cleanup rewrites the stale legacy row to @real_creator_handle
+    cleaned = app_mod.analytics_service.cleanup_stale_channel_handles(user["id"])
+    assert cleaned >= 1
+    refreshed = app_mod.analytics_service.get_video(user["id"], old_rec["video_id"])
+    assert refreshed["channel_handle"] == "@real_creator_handle"
+
+
+def test_admin_analytics_control_center_permissions_and_actions():
+    import time
+    regular = _make_user("reg_user")
+    reg_client = _client_for(regular)
+    assert reg_client.get("/admin/api/analytics/overview").status_code == 403
+
+    # OTP-verified admin session
+    admin_client = app_mod.app.test_client()
+    with admin_client.session_transaction() as sess:
+        sess["user_id"] = app_mod.default_admin["id"]
+        sess["admin_otp_verified_at"] = time.time()
+
+    r_ov = admin_client.get("/admin/api/analytics/overview")
+    assert r_ov.status_code == 200
+    data = r_ov.get_json()
+    assert data["ok"] is True
+    assert "totals" in data and "flags" in data and "users" in data
+
+    r_cfg = admin_client.post("/admin/api/analytics/settings", json={"feature_ig_analytics": True, "feature_yt_analytics": True})
+    assert r_cfg.status_code == 200 and r_cfg.get_json()["ok"] is True
+
+    r_clean = admin_client.post("/admin/api/analytics/cleanup-handles")
+    assert r_clean.status_code == 200 and r_clean.get_json()["ok"] is True
