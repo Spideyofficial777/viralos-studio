@@ -122,6 +122,73 @@
   </div>
 </section>
 
+
+<!-- ADMIN-ONLY: ANALYTICS, OAUTH ACCOUNTS & FEATURE CONTROLS -->
+<section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-emerald-500/30 p-4 sm:p-6 space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Analytics Control</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">IG &amp; YouTube Analytics + Per-User OAuth Isolation</h3>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-0.5">Manage global analytics toggles, scrub stale channel handles, and sync or inspect each creator's connected accounts.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" onclick="adminCleanupHandles()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30">
+        Clean Stale Handles
+      </button>
+      <button type="button" onclick="loadAdminAnalytics()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <!-- Global Feature Toggles -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+    <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+      <span class="font-medium text-slate-200">IG Analytics Enabled</span>
+      <input id="flagIgAnalytics" type="checkbox" checked onchange="saveAdminAnalyticsFlags()" class="v-switch is-live" />
+    </label>
+    <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+      <span class="font-medium text-slate-200">YouTube Analytics Enabled</span>
+      <input id="flagYtAnalytics" type="checkbox" checked onchange="saveAdminAnalyticsFlags()" class="v-switch is-live" />
+    </label>
+    <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+      <span class="font-medium text-slate-200">Auto 24h/72h/7d Insights Sync</span>
+      <input id="flagAutoSync" type="checkbox" checked onchange="saveAdminAnalyticsFlags()" class="v-switch is-live" />
+    </label>
+  </div>
+
+  <!-- Global Analytics Totals -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">IG Reels Tracked</p><p id="admTotIgReels" class="text-lg font-bold text-blue-400 tabular-nums mt-0.5">—</p></div>
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">IG Total Views</p><p id="admTotIgViews" class="text-lg font-bold text-white tabular-nums mt-0.5">—</p></div>
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">IG DM Leads</p><p id="admTotIgLeads" class="text-lg font-bold text-emerald-400 tabular-nums mt-0.5">—</p></div>
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">YT Shorts Tracked</p><p id="admTotYtShorts" class="text-lg font-bold text-rose-400 tabular-nums mt-0.5">—</p></div>
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">YT Total Views</p><p id="admTotYtViews" class="text-lg font-bold text-white tabular-nums mt-0.5">—</p></div>
+    <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800"><p class="text-[10px] text-slate-400">OAuth Connected</p><p id="admTotOauth" class="text-lg font-bold text-amber-400 tabular-nums mt-0.5">—</p></div>
+  </div>
+
+  <!-- Per-User Connected Accounts & Analytics Table -->
+  <div class="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+    <table class="w-full min-w-[740px] text-left border-collapse text-xs">
+      <thead>
+        <tr class="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+          <th class="py-2 pr-3">Creator</th>
+          <th class="py-2 px-2">Connected IG (OAuth)</th>
+          <th class="py-2 px-2">Connected YouTube</th>
+          <th class="py-2 px-2 text-right">IG Reels / Views</th>
+          <th class="py-2 px-2 text-right">YT Shorts / Views</th>
+          <th class="py-2 pl-2 text-right">Admin Actions</th>
+        </tr>
+      </thead>
+      <tbody id="admAnalyticsUsersBody" class="divide-y divide-slate-800/70">
+        <tr><td colspan="6" class="py-5 text-center text-slate-500">Loading analytics overview...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <!-- ADMIN-ONLY: GLOBAL MAILSETU & SYSTEM SETTINGS -->
 <section class="w-full min-w-0 overflow-hidden rounded-2xl v-panel border border-sky-500/30 p-4 sm:p-6 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -587,8 +654,92 @@
     }
   }
 
+
+  async function loadAdminAnalytics() {
+    try {
+      const r = await fetch('/admin/api/analytics/overview');
+      const d = await r.json();
+      if (!r.ok || !d.ok) return;
+      document.getElementById('flagIgAnalytics').checked = !!d.flags.feature_ig_analytics;
+      document.getElementById('flagYtAnalytics').checked = !!d.flags.feature_yt_analytics;
+      document.getElementById('flagAutoSync').checked = !!d.flags.feature_auto_insights_sync;
+      const t = d.totals || {};
+      document.getElementById('admTotIgReels').textContent = (t.ig_reels || 0).toLocaleString();
+      document.getElementById('admTotIgViews').textContent = (t.ig_views || 0).toLocaleString();
+      document.getElementById('admTotIgLeads').textContent = (t.ig_leads || 0).toLocaleString();
+      document.getElementById('admTotYtShorts').textContent = (t.yt_shorts || 0).toLocaleString();
+      document.getElementById('admTotYtViews').textContent = (t.yt_views || 0).toLocaleString();
+      document.getElementById('admTotOauth').textContent = `${t.connected_ig_users || 0} IG · ${t.connected_yt_users || 0} YT`;
+
+      const tbody = document.getElementById('admAnalyticsUsersBody');
+      tbody.innerHTML = (d.users || []).map(u => `
+        <tr class="hover:bg-slate-800/30">
+          <td class="py-2.5 pr-3">
+            <div class="font-semibold text-white">${u.name}</div>
+            <div class="text-[11px] text-slate-400">${u.email}</div>
+          </td>
+          <td class="py-2.5 px-2">
+            ${u.ig_handles && u.ig_handles.length
+              ? u.ig_handles.map(h => `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30 mr-1">${h}</span>`).join('')
+              : '<span class="text-[11px] text-slate-500">Not connected</span>'}
+          </td>
+          <td class="py-2.5 px-2">
+            ${u.yt_email || u.yt_handle
+              ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30">${u.yt_handle || u.yt_email}</span>`
+              : '<span class="text-[11px] text-slate-500">Not connected</span>'}
+          </td>
+          <td class="py-2.5 px-2 text-right font-mono text-slate-200">${u.ig_reels} / ${(u.ig_views || 0).toLocaleString()}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-slate-200">${u.yt_shorts} / ${(u.yt_views || 0).toLocaleString()}</td>
+          <td class="py-2.5 pl-2 text-right whitespace-nowrap space-x-1">
+            <button type="button" onclick="adminSyncUserAnalytics(${u.id}, 'ig')" class="px-2 py-1 text-[11px] rounded-lg bg-blue-500/15 text-blue-300 border border-blue-500/30 font-semibold">Sync IG</button>
+            <button type="button" onclick="adminSyncUserAnalytics(${u.id}, 'yt')" class="px-2 py-1 text-[11px] rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold">Sync YT</button>
+            <button type="button" onclick="adminClearUserAnalytics(${u.id})" class="px-2 py-1 text-[11px] rounded-lg bg-slate-800 text-slate-300 border border-slate-700">Clear</button>
+          </td>
+        </tr>
+      `).join('');
+    } catch (e) {}
+  }
+
+  async function saveAdminAnalyticsFlags() {
+    const payload = {
+      feature_ig_analytics: document.getElementById('flagIgAnalytics').checked,
+      feature_yt_analytics: document.getElementById('flagYtAnalytics').checked,
+      feature_auto_insights_sync: document.getElementById('flagAutoSync').checked,
+    };
+    const r = await fetch('/admin/api/analytics/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    if (r.ok) toast('Analytics feature controls updated.');
+  }
+
+  async function adminCleanupHandles() {
+    const r = await fetch('/admin/api/analytics/cleanup-handles', { method: 'POST' });
+    const d = await r.json();
+    if (r.ok && d.ok) {
+      toast(`Cleaned ${d.ig_cleaned} IG & ${d.yt_cleaned} YT stale handles.`);
+      loadAdminAnalytics();
+    }
+  }
+
+  async function adminSyncUserAnalytics(uid, platform) {
+    const r = await fetch(`/admin/api/analytics/users/${uid}/sync`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ platform })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) toast(d.error || 'Sync failed', false);
+    else { toast(`Synced ${d.synced || 0} ${platform.toUpperCase()} record(s).`); loadAdminAnalytics(); }
+  }
+
+  async function adminClearUserAnalytics(uid) {
+    if (!confirm('Clear all analytics rows for this user?')) return;
+    const r = await fetch(`/admin/api/analytics/users/${uid}/clear`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ platform: 'all' })
+    });
+    const d = await r.json();
+    if (r.ok && d.ok) { toast(`Cleared ${d.ig_deleted} IG & ${d.yt_deleted} YT rows.`); loadAdminAnalytics(); }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     refreshAdminEmailPreview();
+    loadAdminAnalytics();
   });
 </script>
 {% endblock %}

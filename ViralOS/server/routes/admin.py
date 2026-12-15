@@ -30,6 +30,7 @@ from ViralOS.server.services.runtime import (
     THUMB_DIR,
     UPLOAD_DIR,
     analytics_service,
+    youtube_analytics_service,
     db,
     default_admin,
     gem_processor,
@@ -371,3 +372,111 @@ def admin_delete_user(target_id: int):
     return jsonify({"status": "deleted"})
 
 
+
+
+# ======================== ADMIN ANALYTICS & OAUTH CONTROL CENTER ========================
+@admin_bp.route("/admin/api/analytics/overview", methods=["GET"])
+@require_admin_otp
+def admin_analytics_overview():
+    users = db.list_users_admin()
+    aid = default_admin["id"]
+    flags = {
+        "feature_ig_analytics": db.get_setting(aid, "feature_ig_analytics", "true").lower() == "true",
+        "feature_yt_analytics": db.get_setting(aid, "feature_yt_analytics", "true").lower() == "true",
+        "feature_auto_insights_sync": db.get_setting(aid, "feature_auto_insights_sync", "true").lower() == "true",
+    }
+    user_rows = []
+    tot_ig_reels = tot_ig_views = tot_ig_leads = 0
+    tot_yt_shorts = tot_yt_views = tot_yt_subs = 0
+    connected_ig_users = connected_yt_users = 0
+
+    for u in users:
+        uid = int(u["id"])
+        ig_s = analytics_service.admin_user_summary(uid)
+        yt_s = youtube_analytics_service.admin_user_summary(uid)
+        tot_ig_reels += ig_s["count"]
+        tot_ig_views += ig_s["total_views"]
+        tot_ig_leads += ig_s["total_leads"]
+        tot_yt_shorts += yt_s["count"]
+        tot_yt_views += yt_s["total_views"]
+        tot_yt_subs += yt_s["total_subs"]
+        if ig_s["connected_handles"]:
+            connected_ig_users += 1
+        if yt_s["connected_email"] or yt_s["connected_handle"]:
+            connected_yt_users += 1
+        user_rows.append({
+            "id": uid,
+            "name": u["name"],
+            "email": u["email"],
+            "username": u.get("username") or "",
+            "ig_handles": ig_s["connected_handles"],
+            "ig_reels": ig_s["count"],
+            "ig_views": ig_s["total_views"],
+            "ig_leads": ig_s["total_leads"],
+            "yt_email": yt_s["connected_email"],
+            "yt_handle": yt_s["connected_handle"],
+            "yt_shorts": yt_s["count"],
+            "yt_views": yt_s["total_views"],
+            "yt_subs": yt_s["total_subs"],
+        })
+
+    return jsonify({
+        "ok": True,
+        "flags": flags,
+        "totals": {
+            "ig_reels": tot_ig_reels,
+            "ig_views": tot_ig_views,
+            "ig_leads": tot_ig_leads,
+            "yt_shorts": tot_yt_shorts,
+            "yt_views": tot_yt_views,
+            "yt_subs": tot_yt_subs,
+            "connected_ig_users": connected_ig_users,
+            "connected_yt_users": connected_yt_users,
+        },
+        "users": user_rows,
+    })
+
+
+@admin_bp.route("/admin/api/analytics/settings", methods=["POST"])
+@require_admin_otp
+def admin_analytics_settings():
+    data = request.get_json(silent=True) or {}
+    aid = default_admin["id"]
+    for key in ("feature_ig_analytics", "feature_yt_analytics", "feature_auto_insights_sync"):
+        if key in data:
+            db.set_setting(aid, key, "true" if bool(data[key]) else "false")
+    db.log_event("admin.analytics_settings", "Updated global analytics feature controls", user_id=g.user["id"])
+    return jsonify({"ok": True})
+
+
+@admin_bp.route("/admin/api/analytics/cleanup-handles", methods=["POST"])
+@require_admin_otp
+def admin_analytics_cleanup_handles():
+    ig_cleaned = analytics_service.cleanup_stale_channel_handles()
+    yt_cleaned = youtube_analytics_service.cleanup_stale_channel_handles()
+    db.log_event("admin.cleanup_handles", f"Cleaned {ig_cleaned} IG and {yt_cleaned} YT stale channel handles", user_id=g.user["id"])
+    return jsonify({"ok": True, "ig_cleaned": ig_cleaned, "yt_cleaned": yt_cleaned})
+
+
+@admin_bp.route("/admin/api/analytics/users/<int:target_id>/sync", methods=["POST"])
+@require_admin_otp
+def admin_analytics_sync_user(target_id: int):
+    data = request.get_json(silent=True) or {}
+    platform = (data.get("platform") or "ig").strip().lower()
+    up = get_user_uploaders(target_id)
+    if platform == "yt":
+        res = youtube_analytics_service.sync_youtube_stats(target_id, up)
+    else:
+        res = analytics_service.sync_instagram_insights(target_id, up)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@admin_bp.route("/admin/api/analytics/users/<int:target_id>/clear", methods=["POST"])
+@require_admin_otp
+def admin_analytics_clear_user(target_id: int):
+    data = request.get_json(silent=True) or {}
+    platform = (data.get("platform") or "all").strip().lower()
+    ig_del = analytics_service.clear_user_records(target_id) if platform in ("ig", "all") else 0
+    yt_del = youtube_analytics_service.clear_user_records(target_id) if platform in ("yt", "all") else 0
+    db.log_event("admin.analytics_clear", f"Cleared analytics for user {target_id}: IG={ig_del}, YT={yt_del}", user_id=g.user["id"])
+    return jsonify({"ok": True, "ig_deleted": ig_del, "yt_deleted": yt_del})
