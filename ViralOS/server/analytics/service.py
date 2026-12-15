@@ -1,0 +1,948 @@
+"""Analytics persistence, auto-sync, Instagram Insights integration, and AI-ready exports."""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import secrets
+import sqlite3
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import requests
+
+from ViralOS.server.analytics.models import (
+    CATEGORIES,
+    CHANNEL_HANDLES,
+    CONTENT_PILLARS,
+    COVER_STYLES,
+    CSV_COLUMNS,
+    HOOK_TYPES,
+    STATUSES,
+    THEME_CSV_COLUMNS,
+    UPLOAD_SLOTS,
+    compute_derived_metrics,
+    extract_drive_analytics_meta,
+    format_iso_date,
+    format_iso_datetime,
+    infer_upload_slot,
+    map_job_status,
+    normalize_channel_handle,
+    normalize_yes_no,
+    safe_float,
+    safe_int,
+)
+
+# Refresh windows post-publish (in seconds): 24h, 72h, 7d
+AUTO_REFRESH_WINDOWS = (
+    ("24h", 24 * 3600),
+    ("72h", 72 * 3600),
+    ("7d", 7 * 24 * 3600),
+)
+
+
+class AnalyticsService:
+    """Self-contained SQLite-backed Analytics engine for ViralOS Studio."""
+
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.init_schema()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def init_schema(self):
+        with self._conn() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS video_analytics (
+                    video_id TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    job_id TEXT DEFAULT '',
+                    ig_media_id TEXT DEFAULT '',
+                    channel_handle TEXT DEFAULT '@spideyxtech',
+                    episode_number TEXT DEFAULT '',
+                    title TEXT NOT NULL DEFAULT '',
+                    upload_date TEXT DEFAULT '',
+                    published_at TEXT DEFAULT '',
+                    published_ts REAL DEFAULT 0,
+                    upload_slot TEXT DEFAULT 'Custom',
+                    content_pillar TEXT DEFAULT 'Core Tech Repo',
+                    category TEXT DEFAULT 'AI Tool',
+                    visual_theme TEXT DEFAULT 'Default',
+                    hook_type TEXT DEFAULT 'Demo',
+                    cover_style TEXT DEFAULT 'Auto Frame',
+                    comment_keyword TEXT DEFAULT '',
+                    pdf_guide_used TEXT DEFAULT 'No',
+                    status TEXT DEFAULT 'Queued',
+                    duration_sec REAL DEFAULT 0,
+                    source_url TEXT DEFAULT '',
+                    views INTEGER DEFAULT 0,
+                    unique_viewers INTEGER DEFAULT 0,
+                    likes INTEGER DEFAULT 0,
+                    comments INTEGER DEFAULT 0,
+                    shares INTEGER DEFAULT 0,
+                    saves INTEGER DEFAULT 0,
+                    follows_gained INTEGER DEFAULT 0,
+                    avg_watch_time_sec REAL DEFAULT 0,
+                    skip_rate_3s_pct REAL DEFAULT NULL,
+                    non_follower_reach_pct REAL DEFAULT NULL,
+                    last_synced_at TEXT DEFAULT '',
+                    sync_checkpoints_json TEXT DEFAULT '[]',
+                    notes TEXT DEFAULT '',
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_va_user_id ON video_analytics(user_id);
+                CREATE INDEX IF NOT EXISTS idx_va_channel ON video_analytics(user_id, channel_handle);
+                CREATE INDEX IF NOT EXISTS idx_va_status ON video_analytics(user_id, status);
+                """
+            )
+
+    def _row_to_dict(self, row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
+        if not row:
+            return None
+        d = dict(row)
+        try:
+            d["sync_checkpoints"] = json.loads(d.get("sync_checkpoints_json") or "[]")
+        except Exception:
+            d["sync_checkpoints"] = []
+        return compute_derived_metrics(d)
+
+    def _default_channel_for_user(self, user_id: int) -> str:
+        """Infer a sensible default channel_handle from user settings or fallback."""
+        try:
+            with self._conn() as conn:
+                row = conn.execute(
+                    "SELECT value FROM user_settings WHERE user_id=? AND key IN ('default_channel_handle', 'ig_username')",
+                    (user_id,),
+                ).fetchone()
+                if row and (row["value"] or "").strip():
+                    return normalize_channel_handle(row["value"])
+        except Exception:
+            pass
+        return CHANNEL_HANDLES[0]
+
+    def migrate_existing_jobs(self) -> int:
+        """Safely auto-migrate existing `jobs` rows into `video_analytics` on startup."""
+        migrated = 0
+        try:
+            with self._conn() as conn:
+                tbl = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'"
+                ).fetchone()
+                if not tbl:
+                    return 0
+                jobs = conn.execute("SELECT * FROM jobs ORDER BY created_at ASC").fetchall()
+            for j in jobs:
+                jd = dict(j)
+                if not self.get_video(int(jd["user_id"]), jd["job_id"]):
+                    self.sync_from_job(jd)
+                    migrated += 1
+        except Exception:
+            pass
+        return migrated
+
+    def sync_from_job(self, job: Dict[str, Any], extra_meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Auto-create or update a video_analytics row from a ViralOS job + optional Drive .json metadata."""
+        if not job or not job.get("job_id"):
+            raise ValueError("Job must include job_id")
+
+        video_id = str(job["job_id"])
+        user_id = int(job["user_id"])
+        now = time.time()
+        meta = extract_drive_analytics_meta(extra_meta) if extra_meta else {}
+        status = map_job_status(job.get("status", "queued"))
+        created_ts = float(job.get("created_at") or now)
+        updated_ts = float(job.get("updated_at") or now)
+        scheduled_ts = float(job.get("scheduled_for") or 0)
+        ig_media_id = str(job.get("instagram_id") or "").strip()
+        duration_sec = max(
+            0.0,
+            safe_float(meta.get("duration_sec"), None)
+            if meta.get("duration_sec") is not None
+            else (safe_float(job.get("duration_sec"), 0.0) or 0.0),
+        )
+        source_url = (
+            meta.get("source_url")
+            or str(job.get("youtube_url") or "").strip()
+            or (str(job.get("source_ref") or "").strip() if str(job.get("source_ref") or "").startswith("http") else "")
+        )
+        has_cover = bool((job.get("cover_ref") or "").strip())
+        default_cover_style = "Hybrid" if has_cover else "Auto Frame"
+
+        with self._conn() as conn:
+            existing = conn.execute(
+                "SELECT * FROM video_analytics WHERE video_id=?", (video_id,)
+            ).fetchone()
+
+            if existing:
+                ex = dict(existing)
+                published_ts = float(ex.get("published_ts") or 0)
+                published_at = ex.get("published_at") or ""
+                if status == "Posted" and published_ts <= 0:
+                    published_ts = updated_ts or now
+                    published_at = format_iso_datetime(published_ts)
+
+                new_title = (job.get("title") or "").strip() or ex["title"]
+                new_ig_id = ig_media_id or ex["ig_media_id"]
+                new_dur = duration_sec if duration_sec > 0 else float(ex.get("duration_sec") or 0)
+                new_src = source_url or ex["source_url"]
+                new_channel = meta.get("channel_handle") or ex["channel_handle"]
+                new_ep = meta.get("episode_number") if meta.get("episode_number") is not None else ex["episode_number"]
+                new_pillar = meta.get("content_pillar") or ex["content_pillar"]
+                new_cat = meta.get("category") or ex["category"]
+                new_theme = meta.get("visual_theme") or ex["visual_theme"]
+                new_hook = meta.get("hook_type") or ex["hook_type"]
+                new_cover = meta.get("cover_style") or ex["cover_style"]
+                new_kw = meta.get("comment_keyword") or ex["comment_keyword"]
+                new_pdf = meta.get("pdf_guide_used") or ex["pdf_guide_used"]
+                new_slot = meta.get("upload_slot") or ex["upload_slot"]
+                if new_slot == "Custom" and (scheduled_ts > 0 or published_ts > 0):
+                    new_slot = infer_upload_slot(published_ts or scheduled_ts)
+
+                conn.execute(
+                    """
+                    UPDATE video_analytics SET
+                        ig_media_id=?, channel_handle=?, episode_number=?, title=?,
+                        published_at=?, published_ts=?, upload_slot=?,
+                        content_pillar=?, category=?, visual_theme=?, hook_type=?,
+                        cover_style=?, comment_keyword=?, pdf_guide_used=?,
+                        status=?, duration_sec=?, source_url=?, updated_at=?
+                    WHERE video_id=?
+                    """,
+                    (
+                        new_ig_id, new_channel, new_ep, new_title,
+                        published_at, published_ts, new_slot,
+                        new_pillar, new_cat, new_theme, new_hook,
+                        new_cover, new_kw, new_pdf,
+                        status, new_dur, new_src, now, video_id,
+                    ),
+                )
+            else:
+                published_ts = (updated_ts or now) if status == "Posted" else 0.0
+                published_at = format_iso_datetime(published_ts) if published_ts > 0 else ""
+                upload_date = format_iso_date(created_ts)
+                slot_ref_ts = published_ts or scheduled_ts or created_ts
+                upload_slot = infer_upload_slot(slot_ref_ts, meta.get("upload_slot", ""))
+                channel_handle = meta.get("channel_handle") or self._default_channel_for_user(user_id)
+
+                conn.execute(
+                    """
+                    INSERT INTO video_analytics (
+                        video_id, user_id, job_id, ig_media_id, channel_handle,
+                        episode_number, title, upload_date, published_at, published_ts,
+                        upload_slot, content_pillar, category, visual_theme, hook_type,
+                        cover_style, comment_keyword, pdf_guide_used, status,
+                        duration_sec, source_url, notes, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        video_id,
+                        user_id,
+                        video_id,
+                        ig_media_id,
+                        channel_handle,
+                        meta.get("episode_number", ""),
+                        (job.get("title") or "Untitled Clip").strip(),
+                        upload_date,
+                        published_at,
+                        published_ts,
+                        upload_slot,
+                        meta.get("content_pillar", "Core Tech Repo"),
+                        meta.get("category", "AI Tool"),
+                        meta.get("visual_theme", "Default"),
+                        meta.get("hook_type", "Demo"),
+                        meta.get("cover_style", default_cover_style),
+                        meta.get("comment_keyword", ""),
+                        meta.get("pdf_guide_used", "No"),
+                        status,
+                        duration_sec,
+                        source_url,
+                        meta.get("notes", ""),
+                        created_ts,
+                        now,
+                    ),
+                )
+
+        return self.get_video(user_id, video_id)  # type: ignore[return-value]
+
+    def create_manual_video(self, user_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+        now = time.time()
+        video_id = (data.get("video_id") or "").strip() or f"an_{secrets.token_hex(4)}"
+        title = (data.get("title") or "Untitled Reel").strip()
+        status = (data.get("status") or "Posted").strip()
+        if status not in STATUSES:
+            status = map_job_status(status)
+        upload_date = (data.get("upload_date") or format_iso_date(now)).strip()
+        published_at = (data.get("published_at") or (format_iso_datetime(now) if status == "Posted" else "")).strip()
+        published_ts = now if status == "Posted" else 0.0
+
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO video_analytics (
+                    video_id, user_id, job_id, ig_media_id, channel_handle,
+                    episode_number, title, upload_date, published_at, published_ts,
+                    upload_slot, content_pillar, category, visual_theme, hook_type,
+                    cover_style, comment_keyword, pdf_guide_used, status,
+                    duration_sec, source_url, views, unique_viewers, likes, comments,
+                    shares, saves, follows_gained, avg_watch_time_sec,
+                    skip_rate_3s_pct, non_follower_reach_pct, notes, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    video_id,
+                    user_id,
+                    (data.get("job_id") or "").strip(),
+                    (data.get("ig_media_id") or "").strip(),
+                    normalize_channel_handle(data.get("channel_handle"), self._default_channel_for_user(user_id)),
+                    str(data.get("episode_number") or "").strip(),
+                    title,
+                    upload_date,
+                    published_at,
+                    published_ts,
+                    (data.get("upload_slot") or "Custom").strip(),
+                    (data.get("content_pillar") or "Core Tech Repo").strip(),
+                    (data.get("category") or "AI Tool").strip(),
+                    (data.get("visual_theme") or "Default").strip(),
+                    (data.get("hook_type") or "Demo").strip(),
+                    (data.get("cover_style") or "Auto Frame").strip(),
+                    (data.get("comment_keyword") or "").strip(),
+                    normalize_yes_no(data.get("pdf_guide_used")),
+                    status,
+                    max(0.0, safe_float(data.get("duration_sec"), 0.0) or 0.0),
+                    (data.get("source_url") or "").strip(),
+                    safe_int(data.get("views"), 0),
+                    safe_int(data.get("unique_viewers"), 0),
+                    safe_int(data.get("likes"), 0),
+                    safe_int(data.get("comments"), 0),
+                    safe_int(data.get("shares"), 0),
+                    safe_int(data.get("saves"), 0),
+                    safe_int(data.get("follows_gained"), 0),
+                    max(0.0, safe_float(data.get("avg_watch_time_sec"), 0.0) or 0.0),
+                    safe_float(data.get("skip_rate_3s_pct"), None),
+                    safe_float(data.get("non_follower_reach_pct"), None),
+                    (data.get("notes") or "").strip(),
+                    now,
+                    now,
+                ),
+            )
+        return self.get_video(user_id, video_id)  # type: ignore[return-value]
+
+    def get_video(self, user_id: int, video_id: str) -> Optional[Dict[str, Any]]:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM video_analytics WHERE user_id=? AND video_id=?",
+                (user_id, video_id),
+            ).fetchone()
+        return self._row_to_dict(row)
+
+    def update_video(self, user_id: int, video_id: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        existing = self.get_video(user_id, video_id)
+        if not existing:
+            return None
+
+        text_fields = {
+            "ig_media_id", "episode_number", "title", "upload_date", "published_at",
+            "upload_slot", "content_pillar", "category", "visual_theme", "hook_type",
+            "cover_style", "comment_keyword", "status", "source_url", "notes",
+        }
+        int_fields = {"views", "unique_viewers", "likes", "comments", "shares", "saves", "follows_gained"}
+        float_fields = {"duration_sec", "avg_watch_time_sec"}
+        nullable_float_fields = {"skip_rate_3s_pct", "non_follower_reach_pct"}
+
+        updates: Dict[str, Any] = {}
+        for k, v in (patch or {}).items():
+            if k == "channel_handle" and v is not None:
+                updates[k] = normalize_channel_handle(v)
+            elif k == "pdf_guide_used" and v is not None:
+                updates[k] = normalize_yes_no(v)
+            elif k in text_fields and v is not None:
+                updates[k] = str(v).strip()
+            elif k in int_fields and v is not None:
+                updates[k] = safe_int(v, 0)
+            elif k in float_fields and v is not None:
+                updates[k] = max(0.0, safe_float(v, 0.0) or 0.0)
+            elif k in nullable_float_fields:
+                updates[k] = None if v in (None, "") else max(0.0, min(100.0, safe_float(v, 0.0) or 0.0))
+
+        if not updates:
+            return existing
+
+        if updates.get("status") == "Posted" and not existing.get("published_ts"):
+            now = time.time()
+            updates["published_ts"] = now
+            if not updates.get("published_at") and not existing.get("published_at"):
+                updates["published_at"] = format_iso_datetime(now)
+
+        updates["updated_at"] = time.time()
+        cols = ", ".join(f"{col}=?" for col in updates.keys())
+        vals = list(updates.values()) + [user_id, video_id]
+        with self._conn() as conn:
+            conn.execute(f"UPDATE video_analytics SET {cols} WHERE user_id=? AND video_id=?", vals)
+        return self.get_video(user_id, video_id)
+
+    def delete_video(self, user_id: int, video_id: str) -> bool:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM video_analytics WHERE user_id=? AND video_id=?",
+                (user_id, video_id),
+            )
+            return cur.rowcount > 0
+
+    def list_videos(
+        self,
+        user_id: int,
+        filters: Optional[Dict[str, str]] = None,
+        sort_by: str = "created_at",
+        sort_dir: str = "desc",
+    ) -> List[Dict[str, Any]]:
+        f = filters or {}
+        clauses = ["user_id=?"]
+        params: List[Any] = [user_id]
+
+        for col in ("channel_handle", "content_pillar", "status", "category", "visual_theme", "cover_style", "hook_type", "upload_slot"):
+            val = (f.get(col) or "").strip()
+            if val and val.lower() != "all":
+                clauses.append(f"lower({col})=?")
+                params.append(val.lower())
+
+        date_from = (f.get("date_from") or "").strip()
+        if date_from:
+            clauses.append("upload_date >= ?")
+            params.append(date_from)
+
+        date_to = (f.get("date_to") or "").strip()
+        if date_to:
+            clauses.append("upload_date <= ?")
+            params.append(date_to)
+
+        q = (f.get("q") or "").strip().lower()
+        if q:
+            clauses.append("(lower(title) LIKE ? OR lower(visual_theme) LIKE ? OR lower(comment_keyword) LIKE ? OR lower(video_id) LIKE ? OR lower(episode_number) LIKE ?)")
+            like_q = f"%{q}%"
+            params.extend([like_q, like_q, like_q, like_q, like_q])
+
+        where = " AND ".join(clauses)
+        with self._conn() as conn:
+            rows = conn.execute(f"SELECT * FROM video_analytics WHERE {where}", params).fetchall()
+
+        records = [self._row_to_dict(r) for r in rows if r]
+        valid_sort = {
+            "views", "viral_score", "share_rate_pct", "save_rate_pct",
+            "retention_pct", "engagement_rate_pct", "likes", "shares",
+            "saves", "skip_rate_3s_pct", "upload_date", "created_at", "published_ts",
+        }
+        key = sort_by if sort_by in valid_sort else "created_at"
+        reverse = (sort_dir or "desc").lower() != "asc"
+
+        def _sort_key(item: Dict[str, Any]):
+            val = item.get(key)
+            if val is None:
+                return (-1e9 if reverse else 1e9)
+            if isinstance(val, (int, float)):
+                return val
+            return str(val)
+
+        records.sort(key=_sort_key, reverse=reverse)
+        return records  # type: ignore[return-value]
+
+    def get_filter_options(self, user_id: int) -> Dict[str, List[str]]:
+        all_rows = self.list_videos(user_id)
+        channels = sorted(set(CHANNEL_HANDLES) | {r["channel_handle"] for r in all_rows if r.get("channel_handle")})
+        pillars = sorted(set(CONTENT_PILLARS) | {r["content_pillar"] for r in all_rows if r.get("content_pillar")})
+        categories = sorted(set(CATEGORIES) | {r["category"] for r in all_rows if r.get("category")})
+        themes = sorted({r["visual_theme"] for r in all_rows if r.get("visual_theme")} or {"Default"})
+        hooks = sorted(set(HOOK_TYPES) | {r["hook_type"] for r in all_rows if r.get("hook_type")})
+        covers = sorted(set(COVER_STYLES) | {r["cover_style"] for r in all_rows if r.get("cover_style")})
+        slots = sorted(set(UPLOAD_SLOTS) | {r["upload_slot"] for r in all_rows if r.get("upload_slot")})
+        return {
+            "channels": channels,
+            "pillars": pillars,
+            "categories": categories,
+            "themes": themes,
+            "hooks": hooks,
+            "covers": covers,
+            "slots": slots,
+            "statuses": list(STATUSES),
+        }
+
+    def compute_kpis(self, records: List[Dict[str, Any]]) -> Dict[str, Any]:
+        total_videos = len(records)
+        total_views = sum(safe_int(r.get("views")) for r in records)
+        avg_views = round(total_views / total_videos, 1) if total_videos else 0.0
+
+        with_views = [r for r in records if safe_int(r.get("views")) > 0]
+        avg_share_rate = (
+            round(sum(float(r.get("share_rate_pct") or 0) for r in with_views) / len(with_views), 2)
+            if with_views else 0.0
+        )
+        avg_engagement_rate = (
+            round(sum(float(r.get("engagement_rate_pct") or 0) for r in with_views) / len(with_views), 2)
+            if with_views else 0.0
+        )
+        avg_viral_score = (
+            round(sum(float(r.get("viral_score") or 0) for r in with_views) / len(with_views), 1)
+            if with_views else 0.0
+        )
+        skip_vals = [float(r["skip_rate_3s_pct"]) for r in records if r.get("skip_rate_3s_pct") is not None]
+        avg_skip_rate_3s = round(sum(skip_vals) / len(skip_vals), 2) if skip_vals else None
+
+        by_theme = self._group_metric(records, "visual_theme")
+        best_theme = by_theme[0]["label"] if by_theme else "—"
+
+        by_cover = self._group_metric(records, "cover_style")
+        best_cover = by_cover[0]["label"] if by_cover else "—"
+
+        return {
+            "total_videos": total_videos,
+            "total_views": total_views,
+            "avg_views": avg_views,
+            "avg_share_rate_pct": avg_share_rate,
+            "avg_engagement_rate_pct": avg_engagement_rate,
+            "avg_viral_score": avg_viral_score,
+            "avg_skip_rate_3s_pct": avg_skip_rate_3s,
+            "best_theme": best_theme,
+            "best_cover_style": best_cover,
+        }
+
+    def _group_metric(self, records: List[Dict[str, Any]], field: str) -> List[Dict[str, Any]]:
+        buckets: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for r in records:
+            label = (r.get(field) or "Unspecified").strip() or "Unspecified"
+            buckets[label].append(r)
+
+        out = []
+        for label, items in buckets.items():
+            n = len(items)
+            tot_views = sum(safe_int(i.get("views")) for i in items)
+            avg_views = round(tot_views / n, 1) if n else 0.0
+            avg_share = round(sum(float(i.get("share_rate_pct") or 0) for i in items) / n, 2)
+            avg_save = round(sum(float(i.get("save_rate_pct") or 0) for i in items) / n, 2)
+            avg_eng = round(sum(float(i.get("engagement_rate_pct") or 0) for i in items) / n, 2)
+            avg_ret = round(sum(float(i.get("retention_pct") or 0) for i in items) / n, 2)
+            avg_vs = round(sum(float(i.get("viral_score") or 0) for i in items) / n, 1)
+            skip_vals = [float(i["skip_rate_3s_pct"]) for i in items if i.get("skip_rate_3s_pct") is not None]
+            avg_skip = round(sum(skip_vals) / len(skip_vals), 2) if skip_vals else None
+            out.append({
+                "label": label,
+                "reels_count": n,
+                "total_views": tot_views,
+                "avg_views": avg_views,
+                "avg_share_rate_pct": avg_share,
+                "avg_save_rate_pct": avg_save,
+                "avg_engagement_rate_pct": avg_eng,
+                "avg_retention_pct": avg_ret,
+                "avg_viral_score": avg_vs,
+                "avg_skip_rate_3s_pct": avg_skip,
+            })
+        out.sort(key=lambda x: (x["avg_viral_score"], x["avg_views"], x["reels_count"]), reverse=True)
+        return out
+
+    def compute_breakdowns(self, records: List[Dict[str, Any]]) -> Dict[str, Any]:
+        # Time series ordered chronologically by upload_date / created_at
+        chron = sorted(records, key=lambda r: (r.get("upload_date") or "", float(r.get("created_at") or 0)))
+        trend = [
+            {
+                "label": (r.get("episode_number") or r.get("upload_date") or r.get("video_id", "")[:8]),
+                "title": r.get("title", ""),
+                "upload_date": r.get("upload_date", ""),
+                "views": safe_int(r.get("views")),
+                "viral_score": float(r.get("viral_score") or 0),
+                "share_rate_pct": float(r.get("share_rate_pct") or 0),
+            }
+            for r in chron[-30:]
+        ]
+        return {
+            "by_theme": self._group_metric(records, "visual_theme"),
+            "by_hook": self._group_metric(records, "hook_type"),
+            "by_cover": self._group_metric(records, "cover_style"),
+            "by_pillar": self._group_metric(records, "content_pillar"),
+            "by_slot": self._group_metric(records, "upload_slot"),
+            "trend": trend,
+        }
+
+    # --- Live Instagram Insights Sync (Meta Graph API) ---
+    def fetch_ig_media_insights(self, uploader: Any, ig_media_id: str) -> Tuple[Dict[str, Any], List[str]]:
+        """Fetch live Reels metrics from Meta Graph API, failing gracefully per metric."""
+        base = getattr(uploader, "_ig_graph_base", "https://graph.facebook.com/v22.0")
+        token = getattr(uploader, "meta_token", "")
+        if not token:
+            raise RuntimeError("Meta Access Token not configured.")
+
+        warnings: List[str] = []
+        metrics: Dict[str, Any] = {}
+
+        # 1) Basic media fields (likes, comments)
+        try:
+            r_basic = requests.get(
+                f"{base}/{ig_media_id}",
+                params={"fields": "id,like_count,comments_count,timestamp,permalink", "access_token": token},
+                timeout=20,
+            )
+            if r_basic.ok:
+                b = r_basic.json()
+                if b.get("like_count") is not None:
+                    metrics["likes"] = safe_int(b["like_count"])
+                if b.get("comments_count") is not None:
+                    metrics["comments"] = safe_int(b["comments_count"])
+            else:
+                warnings.append(f"Basic fields HTTP {r_basic.status_code}")
+        except Exception as exc:
+            warnings.append(f"Basic fields error: {exc}")
+
+        # 2) Reels Insights metrics (Meta v22 uses `views` / legacy `plays`)
+        metric_candidates = [
+            "views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time",
+            "plays,reach,likes,comments,shares,saved,ig_reels_avg_watch_time",
+            "reach,likes,comments,shares,saved",
+        ]
+        insights_data: List[Dict[str, Any]] = []
+        last_err = ""
+        for metric_csv in metric_candidates:
+            try:
+                r = requests.get(
+                    f"{base}/{ig_media_id}/insights",
+                    params={"metric": metric_csv, "access_token": token},
+                    timeout=20,
+                )
+                if r.ok:
+                    insights_data = r.json().get("data") or []
+                    last_err = ""
+                    break
+                else:
+                    try:
+                        last_err = r.json().get("error", {}).get("message") or f"HTTP {r.status_code}"
+                    except Exception:
+                        last_err = f"HTTP {r.status_code}"
+            except Exception as exc:
+                last_err = str(exc)
+
+        if last_err and not insights_data:
+            warnings.append(f"Insights API: {last_err}")
+
+        for item in insights_data:
+            name = (item.get("name") or "").strip().lower()
+            vals = item.get("values") or []
+            raw_val = vals[0].get("value") if vals and isinstance(vals[0], dict) else item.get("total_value", {}).get("value")
+            if raw_val is None:
+                continue
+            if name in ("views", "plays"):
+                metrics["views"] = max(safe_int(metrics.get("views"), 0), safe_int(raw_val))
+            elif name == "reach":
+                metrics["unique_viewers"] = safe_int(raw_val)
+            elif name == "likes":
+                metrics["likes"] = safe_int(raw_val)
+            elif name == "comments":
+                metrics["comments"] = safe_int(raw_val)
+            elif name == "shares":
+                metrics["shares"] = safe_int(raw_val)
+            elif name == "saved":
+                metrics["saves"] = safe_int(raw_val)
+            elif name == "ig_reels_avg_watch_time":
+                # Meta returns milliseconds for ig_reels_avg_watch_time
+                val_f = safe_float(raw_val, 0.0) or 0.0
+                metrics["avg_watch_time_sec"] = round(val_f / 1000.0, 2) if val_f > 300 else round(val_f, 2)
+
+        return metrics, warnings
+
+    def sync_instagram_insights(
+        self,
+        user_id: int,
+        uploader: Any,
+        video_ids: Optional[List[str]] = None,
+        only_due_windows: bool = False,
+    ) -> Dict[str, Any]:
+        """Sync live IG Insights for posted videos with ig_media_id. Never overwrites manual skip_rate_3s_pct or non_follower_reach_pct."""
+        if not getattr(uploader, "instagram_ready", False):
+            return {
+                "ok": False,
+                "synced": 0,
+                "failed": 0,
+                "skipped": 0,
+                "error": "Instagram User ID and Meta Access Token are not configured in Integrations.",
+                "results": [],
+            }
+
+        records = self.list_videos(user_id)
+        targets = [
+            r for r in records
+            if (r.get("ig_media_id") or "").strip()
+            and (not video_ids or r["video_id"] in video_ids)
+        ]
+        now = time.time()
+        synced = 0
+        failed = 0
+        skipped = 0
+        results: List[Dict[str, Any]] = []
+
+        for rec in targets:
+            due_checkpoint = ""
+            checkpoints = list(rec.get("sync_checkpoints") or [])
+            if only_due_windows:
+                pub_ts = float(rec.get("published_ts") or 0)
+                if pub_ts <= 0:
+                    skipped += 1
+                    continue
+                age = now - pub_ts
+                for label, secs in AUTO_REFRESH_WINDOWS:
+                    if age >= secs and label not in checkpoints:
+                        due_checkpoint = label
+                        break
+                if not due_checkpoint:
+                    skipped += 1
+                    continue
+
+            try:
+                metrics, warnings = self.fetch_ig_media_insights(uploader, rec["ig_media_id"])
+                if not metrics and warnings:
+                    failed += 1
+                    results.append({
+                        "video_id": rec["video_id"],
+                        "ig_media_id": rec["ig_media_id"],
+                        "ok": False,
+                        "error": "; ".join(warnings),
+                    })
+                    continue
+
+                # Never overwrite manual skip_rate_3s_pct or non_follower_reach_pct unless explicitly returned
+                update_cols = {
+                    k: v for k, v in metrics.items()
+                    if k in ("views", "unique_viewers", "likes", "comments", "shares", "saves", "follows_gained", "avg_watch_time_sec")
+                }
+                if due_checkpoint and due_checkpoint not in checkpoints:
+                    checkpoints.append(due_checkpoint)
+
+                update_cols["last_synced_at"] = format_iso_datetime(now)
+                update_cols["sync_checkpoints_json"] = json.dumps(checkpoints)
+                update_cols["updated_at"] = now
+
+                col_sql = ", ".join(f"{k}=?" for k in update_cols.keys())
+                with self._conn() as conn:
+                    conn.execute(
+                        f"UPDATE video_analytics SET {col_sql} WHERE user_id=? AND video_id=?",
+                        list(update_cols.values()) + [user_id, rec["video_id"]],
+                    )
+                synced += 1
+                results.append({
+                    "video_id": rec["video_id"],
+                    "ig_media_id": rec["ig_media_id"],
+                    "ok": True,
+                    "updated_fields": list(metrics.keys()),
+                    "warnings": warnings,
+                })
+            except Exception as exc:
+                failed += 1
+                results.append({
+                    "video_id": rec["video_id"],
+                    "ig_media_id": rec["ig_media_id"],
+                    "ok": False,
+                    "error": str(exc),
+                })
+
+        return {
+            "ok": True,
+            "synced": synced,
+            "failed": failed,
+            "skipped": skipped,
+            "total_eligible": len(targets),
+            "results": results,
+        }
+
+    # --- AI-Ready Exports (UTF-8 with BOM) ---
+    def export_videos_csv(self, user_id: int, filters: Optional[Dict[str, str]] = None) -> bytes:
+        records = self.list_videos(user_id, filters=filters)
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        for rec in records:
+            row = {col: ("" if rec.get(col) is None else rec.get(col)) for col in CSV_COLUMNS}
+            writer.writerow(row)
+        return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+    def export_themes_csv(self, user_id: int, filters: Optional[Dict[str, str]] = None) -> bytes:
+        records = self.list_videos(user_id, filters=filters)
+        buckets: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
+        for r in records:
+            key = (
+                r.get("channel_handle") or "@spideyxtech",
+                r.get("visual_theme") or "Default",
+                r.get("cover_style") or "Auto Frame",
+            )
+            buckets[key].append(r)
+
+        rows = []
+        for (ch, theme, cover), items in buckets.items():
+            n = len(items)
+            tot_views = sum(safe_int(i.get("views")) for i in items)
+            hook_counts = Counter((i.get("hook_type") or "Demo") for i in items)
+            top_hook = hook_counts.most_common(1)[0][0] if hook_counts else "Demo"
+            rows.append({
+                "channel_handle": ch,
+                "visual_theme": theme,
+                "cover_style": cover,
+                "reels_count": n,
+                "total_views": tot_views,
+                "avg_views": round(tot_views / n, 1) if n else 0.0,
+                "avg_share_rate_pct": round(sum(float(i.get("share_rate_pct") or 0) for i in items) / n, 2),
+                "avg_engagement_rate_pct": round(sum(float(i.get("engagement_rate_pct") or 0) for i in items) / n, 2),
+                "avg_retention_pct": round(sum(float(i.get("retention_pct") or 0) for i in items) / n, 2),
+                "avg_viral_score": round(sum(float(i.get("viral_score") or 0) for i in items) / n, 1),
+                "top_hook_type": top_hook,
+            })
+        rows.sort(key=lambda x: (x["avg_viral_score"], x["avg_views"]), reverse=True)
+
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=THEME_CSV_COLUMNS)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+        return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+    def build_summary_json(self, user_id: int, filters: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        records = self.list_videos(user_id, filters=filters)
+        kpis = self.compute_kpis(records)
+        breakdowns = self.compute_breakdowns(records)
+
+        # (1) Recent 10 posted videos per channel
+        by_channel: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for r in records:
+            if r.get("status") == "Posted":
+                by_channel[r.get("channel_handle") or "@spideyxtech"].append(r)
+        recent_per_channel: Dict[str, List[Dict[str, Any]]] = {}
+        for ch, items in by_channel.items():
+            items.sort(key=lambda x: (float(x.get("published_ts") or 0), float(x.get("created_at") or 0)), reverse=True)
+            recent_per_channel[ch] = [
+                {
+                    "video_id": i["video_id"],
+                    "episode_number": i.get("episode_number", ""),
+                    "title": i.get("title", ""),
+                    "upload_date": i.get("upload_date", ""),
+                    "visual_theme": i.get("visual_theme", ""),
+                    "hook_type": i.get("hook_type", ""),
+                    "cover_style": i.get("cover_style", ""),
+                    "content_pillar": i.get("content_pillar", ""),
+                    "views": i.get("views", 0),
+                    "share_rate_pct": i.get("share_rate_pct", 0.0),
+                    "retention_pct": i.get("retention_pct", 0.0),
+                    "viral_score": i.get("viral_score", 0.0),
+                }
+                for i in items[:10]
+            ]
+
+        # (2) & (3) Winning & underperforming combos (visual_theme + hook_type + cover_style + content_pillar)
+        combo_buckets: Dict[Tuple[str, str, str, str], List[Dict[str, Any]]] = defaultdict(list)
+        for r in records:
+            combo_key = (
+                r.get("visual_theme") or "Default",
+                r.get("hook_type") or "Demo",
+                r.get("cover_style") or "Auto Frame",
+                r.get("content_pillar") or "Core Tech Repo",
+            )
+            combo_buckets[combo_key].append(r)
+
+        combos = []
+        for (theme, hook, cover, pillar), items in combo_buckets.items():
+            n = len(items)
+            combos.append({
+                "visual_theme": theme,
+                "hook_type": hook,
+                "cover_style": cover,
+                "content_pillar": pillar,
+                "reels_count": n,
+                "avg_views": round(sum(safe_int(i.get("views")) for i in items) / n, 1),
+                "avg_share_rate_pct": round(sum(float(i.get("share_rate_pct") or 0) for i in items) / n, 2),
+                "avg_viral_score": round(sum(float(i.get("viral_score") or 0) for i in items) / n, 1),
+            })
+
+        combos_sorted = sorted(combos, key=lambda c: (c["avg_viral_score"], c["avg_share_rate_pct"], c["avg_views"]), reverse=True)
+        top_3_combos = combos_sorted[:3]
+        bottom_3_combos = list(reversed(combos_sorted[-3:])) if len(combos_sorted) > 1 else []
+
+        # (4) Best performing posting slot & recommended next topic pillar
+        best_slot = breakdowns["by_slot"][0] if breakdowns["by_slot"] else None
+        best_pillar = breakdowns["by_pillar"][0] if breakdowns["by_pillar"] else None
+
+        return {
+            "generated_at": format_iso_datetime(time.time()),
+            "kpis": kpis,
+            "recent_posted_per_channel": recent_per_channel,
+            "top_3_winning_combos": top_3_combos,
+            "bottom_3_underperforming_patterns": bottom_3_combos,
+            "best_posting_slot": best_slot,
+            "recommended_next_pillar": best_pillar,
+            "breakdowns": {
+                "by_theme": breakdowns["by_theme"][:10],
+                "by_hook": breakdowns["by_hook"],
+                "by_cover": breakdowns["by_cover"],
+                "by_pillar": breakdowns["by_pillar"],
+            },
+        }
+
+    def build_ai_brief_markdown(self, user_id: int, filters: Optional[Dict[str, str]] = None) -> str:
+        s = self.build_summary_json(user_id, filters=filters)
+        k = s["kpis"]
+        lines = [
+            f"# ViralOS Analytics AI Brief ({s['generated_at']})",
+            "",
+            "## KPI Snapshot",
+            f"- Total Videos: {k['total_videos']} | Total Views: {k['total_views']:,} | Avg Views: {k['avg_views']:,.1f}",
+            f"- Avg Share Rate: {k['avg_share_rate_pct']}% | Avg Engagement: {k['avg_engagement_rate_pct']}% | Avg Viral Score: {k['avg_viral_score']}/100",
+            f"- Avg 3s Skip Rate: {str(k['avg_skip_rate_3s_pct']) + '%' if k['avg_skip_rate_3s_pct'] is not None else 'N/A'} | Best Theme: {k['best_theme']} | Best Cover: {k['best_cover_style']}",
+            "",
+            "## Top 3 Winning Combos (Theme + Hook + Cover + Pillar)",
+        ]
+        if s["top_3_winning_combos"]:
+            for idx, c in enumerate(s["top_3_winning_combos"], 1):
+                lines.append(
+                    f"{idx}. **{c['visual_theme']}** + **{c['hook_type']}** + **{c['cover_style']}** ({c['content_pillar']}) "
+                    f"— Viral Score {c['avg_viral_score']}, Share {c['avg_share_rate_pct']}%, Avg Views {c['avg_views']:,.0f} ({c['reels_count']} reels)"
+                )
+        else:
+            lines.append("- No data yet.")
+
+        lines.append("")
+        lines.append("## Bottom 3 Underperforming Patterns")
+        if s["bottom_3_underperforming_patterns"]:
+            for idx, c in enumerate(s["bottom_3_underperforming_patterns"], 1):
+                lines.append(
+                    f"{idx}. {c['visual_theme']} + {c['hook_type']} + {c['cover_style']} ({c['content_pillar']}) "
+                    f"— Viral Score {c['avg_viral_score']}, Share {c['avg_share_rate_pct']}%, Avg Views {c['avg_views']:,.0f}"
+                )
+        else:
+            lines.append("- Not enough variety yet.")
+
+        lines.append("")
+        lines.append("## Optimal Slot & Recommended Next Pillar")
+        bs = s.get("best_posting_slot")
+        bp = s.get("recommended_next_pillar")
+        lines.append(
+            f"- Best Posting Slot: **{bs['label']}** (Avg Viral Score {bs['avg_viral_score']}, Avg Views {bs['avg_views']:,.0f})"
+            if bs else "- Best Posting Slot: N/A"
+        )
+        lines.append(
+            f"- Recommended Next Topic Pillar: **{bp['label']}** (Avg Viral Score {bp['avg_viral_score']}, Share {bp['avg_share_rate_pct']}%)"
+            if bp else "- Recommended Next Topic Pillar: N/A"
+        )
+
+        lines.append("")
+        lines.append("## Recent Posted Videos (up to 10 per channel)")
+        if s["recent_posted_per_channel"]:
+            for ch, items in s["recent_posted_per_channel"].items():
+                lines.append(f"### {ch}")
+                for it in items:
+                    ep = f"[{it['episode_number']}] " if it.get("episode_number") else ""
+                    lines.append(
+                        f"- {ep}{it['title']} ({it['upload_date']}) | {it['visual_theme']} / {it['hook_type']} / {it['cover_style']} "
+                        f"| Views: {it['views']:,} | Share: {it['share_rate_pct']}% | Ret: {it['retention_pct']}% | Viral: {it['viral_score']}"
+                    )
+        else:
+            lines.append("- No posted videos yet.")
+
+        return "\n".join(lines)
