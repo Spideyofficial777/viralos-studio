@@ -333,7 +333,7 @@ def _background_scheduler():
                 if run_ig_window_sync:
                     try:
                         up = get_user_uploaders(uid)
-                        if up.instagram_ready:
+                        if analytics_service.has_ig_credentials(uid, up):
                             analytics_service.sync_instagram_insights(uid, up, only_due_windows=True)
                         if up.youtube_ready:
                             youtube_analytics_service.sync_youtube_stats(uid, up, only_due_windows=True)

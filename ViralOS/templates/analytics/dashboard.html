@@ -762,7 +762,11 @@
       if (!data.ok) {
         showToast(data.error || 'IG Sync failed', false);
       } else {
-        showToast(`Synced ${data.synced} reel(s)${data.failed ? ` (${data.failed} failed)` : ''}.`, true);
+        const linkedTxt = data.linked_media_ids ? `, linked ${data.linked_media_ids} IG ID(s)` : '';
+        const firstErr = (data.results || []).find(r => !r.ok && r.error)?.error || '';
+        const noViewsNote = (data.synced > 0 && !(data.results || []).some(r => (r.updated_fields || []).includes('views')))
+          ? ' — Views require instagram_business_manage_insights scope.' : '';
+        showToast(`Synced ${data.synced} reel(s)${linkedTxt}${data.failed ? ` (${data.failed} failed)` : ''}${firstErr ? `: ${firstErr}` : ''}${noViewsNote}`, data.synced > 0 || !data.failed);
         loadAnalytics();
       }
     } catch (err) {

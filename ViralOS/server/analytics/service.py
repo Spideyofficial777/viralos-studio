@@ -35,8 +35,10 @@ from ViralOS.server.analytics.models import (
     safe_int,
 )
 
-# Refresh windows post-publish (in seconds): 24h, 72h, 7d
+# Refresh windows post-publish (in seconds): 1h, 6h, 24h, 72h, 7d
 AUTO_REFRESH_WINDOWS = (
+    ("1h", 3600),
+    ("6h", 6 * 3600),
     ("24h", 24 * 3600),
     ("72h", 72 * 3600),
     ("7d", 7 * 24 * 3600),
@@ -46,9 +48,10 @@ AUTO_REFRESH_WINDOWS = (
 class AnalyticsService:
     """Self-contained SQLite-backed Analytics engine for ViralOS Studio."""
 
-    def __init__(self, db_path: Path):
+    def __init__(self, db_path: Path, ig_store: Any = None):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.ig_store = ig_store
         self.init_schema()
 
     def _conn(self) -> sqlite3.Connection:
@@ -619,10 +622,116 @@ class AnalyticsService:
         }
 
     # --- Live Instagram Insights Sync (Meta Graph API) ---
-    def fetch_ig_media_insights(self, uploader: Any, ig_media_id: str) -> Tuple[Dict[str, Any], List[str]]:
-        """Fetch live Reels metrics from Meta Graph API, failing gracefully per metric."""
-        base = getattr(uploader, "_ig_graph_base", "https://graph.facebook.com/v22.0")
-        token = getattr(uploader, "meta_token", "")
+    @staticmethod
+    def _extract_insight_value(item: Dict[str, Any]) -> Optional[float]:
+        """Extract numeric value from Meta Graph API v22+ insight item (`values` or `total_value`)."""
+        if not isinstance(item, dict):
+            return None
+        vals = item.get("values")
+        raw_val: Any = None
+        if isinstance(vals, list) and vals:
+            first = vals[0]
+            if isinstance(first, dict):
+                raw_val = first.get("value")
+            else:
+                raw_val = first
+        if raw_val is None and isinstance(item.get("total_value"), dict):
+            raw_val = item["total_value"].get("value")
+        if raw_val is None and "value" in item:
+            raw_val = item.get("value")
+        if isinstance(raw_val, dict):
+            # Sum breakdown dicts if Meta returns segmented counts
+            nums = [safe_float(v, None) for v in raw_val.values()]
+            valid = [n for n in nums if n is not None]
+            return sum(valid) if valid else None
+        return safe_float(raw_val, None)
+
+    def _resolve_ig_credentials(self, user_id: int, uploader: Any = None) -> List[Dict[str, str]]:
+        """Collect all valid per-user IG API credentials (OAuth `ig_accounts` + manual Integrations token)."""
+        creds: List[Dict[str, str]] = []
+        seen = set()
+
+        def _add(base: str, token: str, ig_user_id: str, meta_login: str, source: str):
+            tok = (token or "").strip()
+            b = (base or "").strip().rstrip("/")
+            if not tok or not b:
+                return
+            key = (b, tok)
+            if key in seen:
+                return
+            seen.add(key)
+            creds.append({
+                "base": b,
+                "token": tok,
+                "ig_user_id": str(ig_user_id or "").strip(),
+                "meta_login": (meta_login or "INSTAGRAM").upper(),
+                "source": source,
+            })
+
+        # 1) Manual Integrations uploader credentials (if configured)
+        if uploader is not None and getattr(uploader, "instagram_ready", False):
+            tok = getattr(uploader, "meta_token", "")
+            base = getattr(uploader, "_ig_graph_base", "https://graph.facebook.com/v22.0")
+            ig_uid = getattr(uploader, "ig_user_id", "")
+            login_mode = "INSTAGRAM" if str(tok).startswith("IGA") or "graph.instagram.com" in str(base) else "UNIFIED"
+            _add(base, tok, ig_uid, login_mode, "integrations")
+
+        # 2) Per-user OAuth-connected IG accounts (with `instagram_business_manage_insights` scope)
+        if self.ig_store is not None:
+            try:
+                from ViralOS.server.instagram.meta_api import graph_base_url
+                oauth_accs = self.ig_store.list_accounts(user_id=user_id, active_only=True, include_token=True) or []
+                for acc in oauth_accs:
+                    tok = (acc.get("access_token") or "").strip()
+                    if not tok:
+                        continue
+                    ml = (acc.get("meta_login") or "INSTAGRAM").upper()
+                    _add(graph_base_url(ml), tok, acc.get("instagram_id") or "", ml, "oauth")
+            except Exception:
+                pass
+
+        return creds
+
+    def has_ig_credentials(self, user_id: int, uploader: Any = None) -> bool:
+        return bool(self._resolve_ig_credentials(user_id, uploader))
+
+    def _parse_insights_items(self, insights_data: List[Dict[str, Any]], metrics: Dict[str, Any]) -> None:
+        for item in insights_data:
+            name = (item.get("name") or "").strip().lower()
+            raw_val = self._extract_insight_value(item)
+            if raw_val is None:
+                continue
+            if name in ("views", "plays", "video_views"):
+                metrics["views"] = max(safe_int(metrics.get("views"), 0), safe_int(raw_val))
+            elif name == "impressions":
+                if "views" not in metrics or safe_int(metrics.get("views"), 0) == 0:
+                    metrics["views"] = max(safe_int(metrics.get("views"), 0), safe_int(raw_val))
+            elif name == "reach":
+                metrics["unique_viewers"] = max(safe_int(metrics.get("unique_viewers"), 0), safe_int(raw_val))
+            elif name == "likes":
+                metrics["likes"] = max(safe_int(metrics.get("likes"), 0), safe_int(raw_val))
+            elif name == "comments":
+                metrics["comments"] = max(safe_int(metrics.get("comments"), 0), safe_int(raw_val))
+            elif name == "shares":
+                metrics["shares"] = max(safe_int(metrics.get("shares"), 0), safe_int(raw_val))
+            elif name == "saved":
+                metrics["saves"] = max(safe_int(metrics.get("saves"), 0), safe_int(raw_val))
+            elif name == "ig_reels_avg_watch_time":
+                # Meta returns milliseconds for ig_reels_avg_watch_time
+                val_f = float(raw_val)
+                metrics["avg_watch_time_sec"] = round(val_f / 1000.0, 2) if val_f > 300 else round(val_f, 2)
+
+    def fetch_ig_media_insights(
+        self,
+        uploader: Any,
+        ig_media_id: str,
+        *,
+        base_url: Optional[str] = None,
+        access_token: Optional[str] = None,
+    ) -> Tuple[Dict[str, Any], List[str]]:
+        """Fetch live Reels/Video metrics from Meta Graph API v22+, isolating fragile metrics so `views` is never dropped."""
+        base = (base_url or getattr(uploader, "_ig_graph_base", "https://graph.facebook.com/v22.0")).rstrip("/")
+        token = (access_token or getattr(uploader, "meta_token", "")).strip()
         if not token:
             raise RuntimeError("Meta Access Token not configured.")
 
@@ -633,7 +742,7 @@ class AnalyticsService:
         try:
             r_basic = requests.get(
                 f"{base}/{ig_media_id}",
-                params={"fields": "id,like_count,comments_count,timestamp,permalink", "access_token": token},
+                params={"fields": "id,like_count,comments_count,timestamp,permalink,media_type,media_product_type", "access_token": token},
                 timeout=20,
             )
             if r_basic.ok:
@@ -647,15 +756,16 @@ class AnalyticsService:
         except Exception as exc:
             warnings.append(f"Basic fields error: {exc}")
 
-        # 2) Reels Insights metrics (Meta v22 uses `views` / legacy `plays`)
-        metric_candidates = [
-            "views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time",
-            "plays,reach,likes,comments,shares,saved,ig_reels_avg_watch_time",
+        # 2) Core Insights batch WITHOUT fragile watch-time metrics (so watch-time errors never break `views`)
+        core_batches = [
+            "views,reach,likes,comments,shares,saved",
+            "views,reach,shares,saved",
             "reach,likes,comments,shares,saved",
+            "reach,shares,saved",
         ]
-        insights_data: List[Dict[str, Any]] = []
         last_err = ""
-        for metric_csv in metric_candidates:
+        got_core = False
+        for metric_csv in core_batches:
             try:
                 r = requests.get(
                     f"{base}/{ig_media_id}/insights",
@@ -663,7 +773,9 @@ class AnalyticsService:
                     timeout=20,
                 )
                 if r.ok:
-                    insights_data = r.json().get("data") or []
+                    data = r.json().get("data") or []
+                    self._parse_insights_items(data, metrics)
+                    got_core = True
                     last_err = ""
                     break
                 else:
@@ -674,33 +786,111 @@ class AnalyticsService:
             except Exception as exc:
                 last_err = str(exc)
 
-        if last_err and not insights_data:
+        # 3) Guaranteed individual `views` probe if batch missed `views` (e.g., mixed metric rejection or non-Reels media)
+        if "views" not in metrics:
+            views_probes = [
+                ("views", None),
+                ("views", "lifetime"),
+                ("plays", None),
+                ("video_views", None),
+                ("impressions", None),
+            ]
+            for metric_name, period in views_probes:
+                try:
+                    params = {"metric": metric_name, "access_token": token}
+                    if period:
+                        params["period"] = period
+                    r_v = requests.get(f"{base}/{ig_media_id}/insights", params=params, timeout=15)
+                    if r_v.ok:
+                        v_data = r_v.json().get("data") or []
+                        self._parse_insights_items(v_data, metrics)
+                        if "views" in metrics:
+                            break
+                except Exception:
+                    continue
+
+        if last_err and not got_core and "views" not in metrics:
             warnings.append(f"Insights API: {last_err}")
 
-        for item in insights_data:
-            name = (item.get("name") or "").strip().lower()
-            vals = item.get("values") or []
-            raw_val = vals[0].get("value") if vals and isinstance(vals[0], dict) else item.get("total_value", {}).get("value")
-            if raw_val is None:
-                continue
-            if name in ("views", "plays"):
-                metrics["views"] = max(safe_int(metrics.get("views"), 0), safe_int(raw_val))
-            elif name == "reach":
-                metrics["unique_viewers"] = safe_int(raw_val)
-            elif name == "likes":
-                metrics["likes"] = safe_int(raw_val)
-            elif name == "comments":
-                metrics["comments"] = safe_int(raw_val)
-            elif name == "shares":
-                metrics["shares"] = safe_int(raw_val)
-            elif name == "saved":
-                metrics["saves"] = safe_int(raw_val)
-            elif name == "ig_reels_avg_watch_time":
-                # Meta returns milliseconds for ig_reels_avg_watch_time
-                val_f = safe_float(raw_val, 0.0) or 0.0
-                metrics["avg_watch_time_sec"] = round(val_f / 1000.0, 2) if val_f > 300 else round(val_f, 2)
+        # 4) Fetch Reel average watch time independently (failure here never blocks `views`)
+        try:
+            r_wt = requests.get(
+                f"{base}/{ig_media_id}/insights",
+                params={"metric": "ig_reels_avg_watch_time", "access_token": token},
+                timeout=15,
+            )
+            if r_wt.ok:
+                self._parse_insights_items(r_wt.json().get("data") or [], metrics)
+        except Exception:
+            pass
 
         return metrics, warnings
+
+    def _backfill_missing_ig_media_ids(
+        self,
+        user_id: int,
+        records: List[Dict[str, Any]],
+        creds_list: List[Dict[str, str]],
+    ) -> int:
+        """Auto-match Posted/existing records missing `ig_media_id` against THIS user's connected IG account media."""
+        missing = [r for r in records if not (r.get("ig_media_id") or "").strip()]
+        if not missing or not creds_list:
+            return 0
+
+        media_items: List[Dict[str, Any]] = []
+        for cred in creds_list:
+            node = cred["ig_user_id"] if cred["meta_login"] == "UNIFIED" and cred["ig_user_id"] else "me"
+            try:
+                r = requests.get(
+                    f"{cred['base']}/{node}/media",
+                    params={
+                        "fields": "id,caption,media_type,media_product_type,timestamp,permalink",
+                        "limit": 50,
+                        "access_token": cred["token"],
+                    },
+                    timeout=20,
+                )
+                if r.ok:
+                    media_items = r.json().get("data") or []
+                    if media_items:
+                        break
+            except Exception:
+                continue
+
+        if not media_items:
+            return 0
+
+        already_used = {(r.get("ig_media_id") or "").strip() for r in records if (r.get("ig_media_id") or "").strip()}
+        linked = 0
+        now = time.time()
+
+        def _norm(s: str) -> str:
+            return " ".join((s or "").lower().split())
+
+        for rec in missing:
+            title_norm = _norm(rec.get("title", ""))
+            if len(title_norm) < 4:
+                continue
+            title_prefix = title_norm[:32]
+            matched_id = ""
+            for m in media_items:
+                mid = str(m.get("id") or "").strip()
+                if not mid or mid in already_used:
+                    continue
+                cap_norm = _norm(m.get("caption", ""))
+                if title_prefix and (title_prefix in cap_norm or (cap_norm and cap_norm[:32] in title_norm)):
+                    matched_id = mid
+                    break
+            if matched_id:
+                with self._conn() as conn:
+                    conn.execute(
+                        "UPDATE video_analytics SET ig_media_id=?, updated_at=? WHERE user_id=? AND video_id=?",
+                        (matched_id, now, user_id, rec["video_id"]),
+                    )
+                rec["ig_media_id"] = matched_id
+                already_used.add(matched_id)
+                linked += 1
+        return linked
 
     def sync_instagram_insights(
         self,
@@ -709,18 +899,24 @@ class AnalyticsService:
         video_ids: Optional[List[str]] = None,
         only_due_windows: bool = False,
     ) -> Dict[str, Any]:
-        """Sync live IG Insights for posted videos with ig_media_id. Never overwrites manual skip_rate_3s_pct or non_follower_reach_pct."""
-        if not getattr(uploader, "instagram_ready", False):
+        """Sync live IG Insights for posted videos with ig_media_id using manual token or OAuth ig_accounts. Never overwrites manual skip_rate_3s_pct or non_follower_reach_pct."""
+        creds_list = self._resolve_ig_credentials(user_id, uploader)
+        if not creds_list:
             return {
                 "ok": False,
                 "synced": 0,
                 "failed": 0,
                 "skipped": 0,
-                "error": "Instagram User ID and Meta Access Token are not configured in Integrations.",
+                "linked_media_ids": 0,
+                "error": "Connect your Instagram account via OAuth (Instagram Automation) or configure Instagram User ID & Meta Access Token in Integrations.",
                 "results": [],
             }
 
         records = self.list_videos(user_id)
+        linked_media_ids = 0
+        if not only_due_windows:
+            linked_media_ids = self._backfill_missing_ig_media_ids(user_id, records, creds_list)
+
         targets = [
             r for r in records
             if (r.get("ig_media_id") or "").strip()
@@ -750,7 +946,25 @@ class AnalyticsService:
                     continue
 
             try:
-                metrics, warnings = self.fetch_ig_media_insights(uploader, rec["ig_media_id"])
+                best_metrics: Dict[str, Any] = {}
+                all_warnings: List[str] = []
+                for cred in creds_list:
+                    m, w = self.fetch_ig_media_insights(
+                        uploader,
+                        rec["ig_media_id"],
+                        base_url=cred["base"],
+                        access_token=cred["token"],
+                    )
+                    all_warnings.extend(w)
+                    # Merge: prefer credential that actually returns views / more metrics
+                    for k, v in m.items():
+                        if k not in best_metrics or (isinstance(v, (int, float)) and v > (best_metrics.get(k) or 0)):
+                            best_metrics[k] = v
+                    if "views" in best_metrics:
+                        break
+
+                metrics = best_metrics
+                warnings = all_warnings
                 if not metrics and warnings:
                     failed += 1
                     results.append({
@@ -801,6 +1015,7 @@ class AnalyticsService:
             "synced": synced,
             "failed": failed,
             "skipped": skipped,
+            "linked_media_ids": linked_media_ids,
             "total_eligible": len(targets),
             "results": results,
         }

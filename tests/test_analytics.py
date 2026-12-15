@@ -358,3 +358,125 @@ def test_exports_csv_themes_summary_and_ai_brief():
     assert "ViralOS Analytics AI Brief" in brief
     assert "Top 3 Winning Combos" in brief
     assert "Cyber Terminal" in brief
+
+
+def test_fetch_ig_media_insights_isolates_views_when_watch_time_fails(tmp_path, monkeypatch):
+    """If Meta rejects watch-time or a combined batch, `views` must still be fetched via clean batch or individual probe."""
+    from ViralOS.server.analytics.service import AnalyticsService
+    svc = AnalyticsService(tmp_path / "analytics.db")
+
+    class DummyResp:
+        def __init__(self, ok, payload, status_code=200):
+            self.ok = ok
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, timeout=20):
+        params = params or {}
+        if url.endswith("/ig_media_999"):
+            return DummyResp(True, {"id": "ig_media_999", "like_count": 42, "comments_count": 5})
+        if url.endswith("/ig_media_999/insights"):
+            m = params.get("metric", "")
+            # Simulate Meta rejecting `ig_reels_avg_watch_time` and combined `views,reach,likes,...`
+            if "ig_reels_avg_watch_time" in m:
+                return DummyResp(False, {"error": {"message": "Unsupported metric"}}, 400)
+            if "views," in m:
+                return DummyResp(False, {"error": {"message": "Invalid combination"}}, 400)
+            if m == "reach,likes,comments,shares,saved":
+                return DummyResp(True, {"data": [
+                    {"name": "reach", "values": [{"value": 1200}]},
+                    {"name": "shares", "values": [{"value": 18}]},
+                    {"name": "saved", "values": [{"value": 24}]},
+                ]})
+            if m == "views":
+                # Meta v22 total_value shape
+                return DummyResp(True, {"data": [
+                    {"name": "views", "total_value": {"value": 3450}},
+                ]})
+        return DummyResp(False, {"error": {"message": "Not found"}}, 404)
+
+    monkeypatch.setattr("ViralOS.server.analytics.service.requests.get", fake_get)
+
+    class FakeUploader:
+        instagram_ready = True
+        meta_token = "IGA_TEST_TOKEN"
+        ig_user_id = "178414000000"
+        _ig_graph_base = "https://graph.instagram.com/v22.0"
+
+    metrics, warnings = svc.fetch_ig_media_insights(FakeUploader(), "ig_media_999")
+    assert metrics["views"] == 3450
+    assert metrics["unique_viewers"] == 1200
+    assert metrics["shares"] == 18
+    assert metrics["saves"] == 24
+    assert metrics["likes"] == 42
+
+
+def test_sync_instagram_insights_uses_oauth_token_and_backfills_missing_media_id(tmp_path, monkeypatch):
+    """OAuth-connected ig_accounts work even when manual uploader.instagram_ready is False, and backfill missing ig_media_id."""
+    class FakeIgStore:
+        def list_accounts(self, user_id=None, active_only=True, include_token=False):
+            return [{
+                "instagram_id": "178414999999",
+                "username": "spideyxofficial777",
+                "meta_login": "INSTAGRAM",
+                "access_token": "IGA_OAUTH_SECRET" if include_token else "",
+            }]
+
+    from ViralOS.server.analytics.service import AnalyticsService
+    svc = AnalyticsService(tmp_path / "analytics.db", ig_store=FakeIgStore())
+    rec = svc.create_manual_video(1, {
+        "title": "Top 5 Open Source AI Agents in 2026",
+        "status": "Posted",
+        "ig_media_id": "",
+    })
+
+    class DummyResp:
+        def __init__(self, ok, payload, status_code=200):
+            self.ok = ok
+            self._payload = payload
+            self.status_code = status_code
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, timeout=20):
+        params = params or {}
+        if url.endswith("/me/media"):
+            return DummyResp(True, {"data": [
+                {"id": "18000000000012345", "caption": "Top 5 Open Source AI Agents in 2026 #ai #tech"}
+            ]})
+        if url.endswith("/18000000000012345"):
+            return DummyResp(True, {"id": "18000000000012345", "like_count": 310, "comments_count": 21})
+        if url.endswith("/18000000000012345/insights"):
+            m = params.get("metric", "")
+            if m == "views,reach,likes,comments,shares,saved":
+                return DummyResp(True, {"data": [
+                    {"name": "views", "values": [{"value": 9876}]},
+                    {"name": "reach", "values": [{"value": 6400}]},
+                    {"name": "shares", "values": [{"value": 120}]},
+                    {"name": "saved", "values": [{"value": 85}]},
+                ]})
+            if m == "ig_reels_avg_watch_time":
+                return DummyResp(True, {"data": [{"name": "ig_reels_avg_watch_time", "values": [{"value": 14500}]}]})
+        return DummyResp(False, {"error": {"message": "Not found"}}, 404)
+
+    monkeypatch.setattr("ViralOS.server.analytics.service.requests.get", fake_get)
+
+    class EmptyUploader:
+        instagram_ready = False
+        meta_token = ""
+        ig_user_id = ""
+
+    res = svc.sync_instagram_insights(1, EmptyUploader())
+    assert res["ok"] is True
+    assert res["linked_media_ids"] == 1
+    assert res["synced"] == 1
+
+    updated = svc.get_video(1, rec["video_id"])
+    assert updated["ig_media_id"] == "18000000000012345"
+    assert updated["views"] == 9876
+    assert updated["unique_viewers"] == 6400
+    assert updated["avg_watch_time_sec"] == 14.5

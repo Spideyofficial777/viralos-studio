@@ -260,3 +260,4 @@ ig_funnel = FunnelEngine(
     get_mailsetu_client=get_user_mailsetu,
 )
 ig_worker = InstagramAutomationWorker(store=ig_store, funnel=ig_funnel)
+analytics_service.ig_store = ig_store
