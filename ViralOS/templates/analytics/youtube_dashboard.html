@@ -35,6 +35,45 @@
     </div>
   </div>
 
+
+  <!-- Connected YouTube Account Strip & Top Short Spotlight -->
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+    <div class="v-panel rounded-2xl border p-4 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        {% if filter_options.connected_yt.email or filter_options.connected_yt.handle %}
+        <div class="w-11 h-11 rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">YT</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+            <span class="text-[11px] font-semibold text-emerald-400">YouTube Connected</span>
+          </div>
+          <p class="text-sm font-display font-bold truncate" style="color: var(--v-text);">{{ filter_options.connected_yt.handle or filter_options.connected_yt.email }}</p>
+          <p class="text-[11px] truncate" style="color: var(--v-text-subtle);">{{ filter_options.connected_yt.email or 'Private to your login' }}</p>
+        </div>
+        {% else %}
+        <div class="w-11 h-11 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 font-bold text-sm flex items-center justify-center shrink-0">YT</div>
+        <div class="min-w-0">
+          <p class="text-sm font-display font-bold" style="color: var(--v-text);">No YouTube Connected</p>
+          <p class="text-[11px]" style="color: var(--v-text-subtle);">Connect YouTube via Google OAuth to auto-sync stats</p>
+        </div>
+        {% endif %}
+      </div>
+      <a href="{{ url_for('connections_page') }}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shrink-0 hover:bg-rose-500/15 hover:text-rose-400 transition" style="border-color: var(--v-border); color: var(--v-text-muted);">Manage</a>
+    </div>
+
+    <div class="v-panel rounded-2xl border p-4 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[11px] font-medium text-rose-400">Top YouTube Short</p>
+        <p id="ytSpotTopTitle" class="text-sm font-display font-bold truncate mt-0.5" style="color: var(--v-text);">—</p>
+        <p id="ytSpotTopMeta" class="text-[11px] truncate mt-0.5" style="color: var(--v-text-subtle);">Score &amp; Content DNA recipe</p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-[10px]" style="color: var(--v-text-subtle);">Viral Spikes (&ge;70)</p>
+        <p id="ytSpotSpikes" class="text-xl font-display font-bold text-emerald-400 tabular-nums">0</p>
+      </div>
+    </div>
+  </section>
+
   <!-- Channel Switcher & Multi-Filter Bar -->
   <section class="v-panel rounded-2xl border p-4 space-y-3.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -380,6 +419,15 @@
       ? `${Number(k.avg_stayed_to_watch_pct).toFixed(1)}%` : '—';
     document.getElementById('kpiTotalSubs').textContent = `+${fmtNum(k.total_subscribers_gained)}`;
     document.getElementById('kpiBestTheme').textContent = k.best_theme || '—';
+    document.getElementById('ytSpotSpikes').textContent = fmtNum(k.viral_spikes_count || 0);
+    const topV = k.top_video;
+    if (topV) {
+      document.getElementById('ytSpotTopTitle').textContent = topV.title || '—';
+      document.getElementById('ytSpotTopMeta').textContent = `Score ${Number(topV.yt_viral_score || 0).toFixed(1)} · ${topV.visual_theme} + ${topV.hook_type}`;
+    } else {
+      document.getElementById('ytSpotTopTitle').textContent = 'No Shorts logged yet';
+      document.getElementById('ytSpotTopMeta').textContent = 'Upload or click + Log Short';
+    }
   }
 
   function renderBreakdown() {

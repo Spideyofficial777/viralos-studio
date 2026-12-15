@@ -492,8 +492,8 @@ class YouTubeAnalyticsService:
         all_rows = self.list_videos(user_id)
         conn_yt = self.get_connected_yt_account(user_id)
         connected_handles = [conn_yt["handle"]] if conn_yt.get("handle") else []
-        row_handles = sorted({r["channel_handle"] for r in all_rows if (r.get("channel_handle") or "").strip()})
-        channels = list(dict.fromkeys(connected_handles + row_handles))
+        # Strictly show ONLY this logged-in user's active OAuth-connected YouTube account
+        channels = list(dict.fromkeys(connected_handles))
         default_channel = connected_handles[0] if connected_handles else self._default_channel_for_user(user_id)
         return {
             "channels": channels,
@@ -543,6 +543,8 @@ class YouTubeAnalyticsService:
             "total_subscribers_gained": total_subs,
             "avg_yt_viral_score": avg_score,
             "best_theme": best_theme,
+            "viral_spikes_count": sum(1 for r in records if float(r.get("yt_viral_score") or 0) >= 70.0),
+            "top_video": max(records, key=lambda r: (float(r.get("yt_viral_score") or 0), safe_int(r.get("views"))), default=None),
         }
 
     def _group_metric(self, records: List[Dict[str, Any]], field: str) -> List[Dict[str, Any]]:
@@ -869,3 +871,49 @@ class YouTubeAnalyticsService:
         lines.append(f"- Best Slot: **{bs['label']}** (Score {bs['avg_yt_viral_score']})" if bs else "- Best Slot: N/A")
         lines.append(f"- Recommended Pillar: **{bp['label']}** (Score {bp['avg_yt_viral_score']})" if bp else "- Recommended Pillar: N/A")
         return "\n".join(lines)
+
+    LEGACY_HARDCODED_HANDLES = ("@spideyxtech", "@spidey_official_777", "@spideyxofficial777")
+
+    def cleanup_stale_channel_handles(self, user_id: Optional[int] = None) -> int:
+        cleaned = 0
+        try:
+            with self._conn() as conn:
+                if user_id is not None:
+                    uids = [int(user_id)]
+                else:
+                    uids = [int(r["user_id"]) for r in conn.execute("SELECT DISTINCT user_id FROM youtube_analytics").fetchall()]
+            for uid in uids:
+                conn_yt = self.get_connected_yt_account(uid)
+                valid_handle = (conn_yt.get("handle") or "").strip()
+                with self._conn() as conn:
+                    rows = conn.execute(
+                        "SELECT video_id, channel_handle FROM youtube_analytics WHERE user_id=?",
+                        (uid,),
+                    ).fetchall()
+                    for r in rows:
+                        ch = (r["channel_handle"] or "").strip()
+                        if ch.lower() in self.LEGACY_HARDCODED_HANDLES and ch.lower() != valid_handle.lower():
+                            conn.execute(
+                                "UPDATE youtube_analytics SET channel_handle=? WHERE user_id=? AND video_id=?",
+                                (valid_handle, uid, r["video_id"]),
+                            )
+                            cleaned += 1
+        except Exception:
+            pass
+        return cleaned
+
+    def clear_user_records(self, user_id: int) -> int:
+        with self._conn() as conn:
+            cur = conn.execute("DELETE FROM youtube_analytics WHERE user_id=?", (user_id,))
+            return int(cur.rowcount or 0)
+
+    def admin_user_summary(self, user_id: int) -> Dict[str, Any]:
+        recs = self.list_videos(user_id)
+        conn_yt = self.get_connected_yt_account(user_id)
+        return {
+            "count": len(recs),
+            "total_views": sum(safe_int(r.get("views")) for r in recs),
+            "total_subs": sum(safe_int(r.get("subscribers_gained")) for r in recs),
+            "connected_email": conn_yt.get("email", ""),
+            "connected_handle": conn_yt.get("handle", ""),
+        }
