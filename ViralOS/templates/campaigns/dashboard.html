@@ -8,14 +8,14 @@
     <div>
       <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold border mb-2"
            style="background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent);">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-        <span>Zero-Touch Drive &rarr; Reels &rarr; Comment-to-DM</span>
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 v-pulse"></span>
+        <span>Zero-Touch Drive &rarr; Reels &rarr; Comment-to-DM &rarr; Revenue</span>
       </div>
       <h1 class="text-2xl sm:text-3xl font-display font-bold tracking-tight" style="color: var(--v-text);">
         Auto-Campaigns
       </h1>
       <p class="text-sm mt-1" style="color: var(--v-text-muted);">
-        Auto-created from Drive <code>.json</code> sidecars with 10-comment threshold buffering, anti-spam replies, 5-min read fallback, and Follow-Gate.
+        Auto-created from Drive <code>.json</code> sidecars with 10-comment threshold buffering, anti-spam replies, 5-min read fallback, Follow-Gate, and <code>/c/</code> Click-to-Revenue Funnel Analytics.
       </p>
     </div>
     <div class="flex items-center gap-2.5 shrink-0">
@@ -45,7 +45,7 @@
           </span>
         </div>
         <p class="text-xs mt-0.5" style="color: var(--v-text-subtle);">
-          Private to your login &middot; Campaigns &amp; settings here never affect any other user or Instagram account.
+          Private to your login &middot; Campaigns, clicks, revenue &amp; settings here never affect any other user or Instagram account.
         </p>
       </div>
     </div>
@@ -71,15 +71,13 @@
     </div>
   </div>
 
-  <!-- KPI Strip -->
-  <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+  <!-- KPI Strip (6 Cards incl. Clicks, CTR & Revenue) -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
     <div class="v-panel rounded-2xl border p-4">
-      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Total Campaigns</p>
-      <p id="kpiTotal" class="text-2xl font-display font-bold tabular-nums mt-1" style="color: var(--v-text);">0</p>
-    </div>
-    <div class="v-panel rounded-2xl border p-4">
-      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Live Now</p>
-      <p id="kpiLive" class="text-2xl font-display font-bold tabular-nums mt-1 text-emerald-400">0</p>
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Live / Total</p>
+      <p class="text-2xl font-display font-bold tabular-nums mt-1" style="color: var(--v-text);">
+        <span id="kpiLive" class="text-emerald-400">0</span><span class="text-sm font-normal" style="color: var(--v-text-subtle);"> / <span id="kpiTotal">0</span></span>
+      </p>
     </div>
     <div class="v-panel rounded-2xl border p-4">
       <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Waiting Threshold</p>
@@ -89,17 +87,32 @@
       <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">DMs Delivered</p>
       <p id="kpiCompleted" class="text-2xl font-display font-bold tabular-nums mt-1 text-blue-400">0</p>
     </div>
-    <div class="v-panel rounded-2xl border p-4 col-span-2 sm:col-span-1">
+    <div class="v-panel rounded-2xl border p-4">
       <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Follow Conversions</p>
       <p id="kpiFollows" class="text-2xl font-display font-bold tabular-nums mt-1 text-violet-400">0</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Link Clicks (CTR)</p>
+      <p class="text-2xl font-display font-bold tabular-nums mt-1 text-cyan-400">
+        <span id="kpiClicks">0</span>
+        <span id="kpiCtr" class="text-xs font-semibold ml-1 text-cyan-300/80">0%</span>
+      </p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Est. DM Revenue</p>
+      <p id="kpiRevenue" class="text-2xl font-display font-bold tabular-nums mt-1 text-emerald-400">&#8377;0</p>
     </div>
   </div>
 
   <!-- View Switcher Tabs -->
-  <div class="inline-flex p-1 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+  <div class="inline-flex flex-wrap p-1 rounded-xl border gap-1" style="background: var(--v-inset); border-color: var(--v-border);">
     <button type="button" id="tabBtnCampaigns" onclick="switchTab('campaigns')"
-            class="px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white">
+            class="px-4 py-2 rounded-lg text-xs font-semibold transition btn-primary !min-h-0">
       Active &amp; Armed Campaigns
+    </button>
+    <button type="button" id="tabBtnFunnel" onclick="switchTab('funnel')"
+            class="px-4 py-2 rounded-lg text-xs font-semibold transition" style="color: var(--v-text-muted);">
+      Funnel &amp; Revenue Analytics
     </button>
     <button type="button" id="tabBtnSettings" onclick="switchTab('settings')"
             class="px-4 py-2 rounded-lg text-xs font-semibold transition" style="color: var(--v-text-muted);">
@@ -116,7 +129,90 @@
     </div>
   </section>
 
-  <!-- TAB 2: Per-Account Campaign Settings -->
+  <!-- TAB 2: Funnel & Revenue Analytics -->
+  <section id="panelFunnel" class="hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Conversion Funnel Visual -->
+      <div class="lg:col-span-2 v-panel rounded-2xl border p-5 space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2 border-b pb-3" style="border-color: var(--v-border);">
+          <div>
+            <h2 class="text-base font-display font-bold" style="color: var(--v-text);">DM-to-Revenue Conversion Funnel</h2>
+            <p class="text-xs mt-0.5" style="color: var(--v-text-subtle);">
+              End-to-end drop-off from Reel comment to tracked <code>/c/</code> button click for this Instagram account.
+            </p>
+          </div>
+          <span id="funnelCtrBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">
+            DM CTR: 0%
+          </span>
+        </div>
+        <div id="funnelStagesWrap" class="space-y-3"></div>
+      </div>
+
+      <!-- Revenue Breakdown Card -->
+      <div class="v-panel rounded-2xl border p-5 space-y-4 h-fit">
+        <div>
+          <h2 class="text-base font-display font-bold" style="color: var(--v-text);">Revenue Attribution</h2>
+          <p class="text-xs mt-0.5" style="color: var(--v-text-subtle);">Auto click-value + logged affiliate/sponsor revenue.</p>
+        </div>
+        <div class="space-y-2.5">
+          <div class="v-inset rounded-xl p-3 flex items-center justify-between">
+            <span class="text-xs" style="color: var(--v-text-muted);">Total Estimated Revenue</span>
+            <span id="revTotal" class="text-lg font-display font-bold text-emerald-400 tabular-nums">&#8377;0</span>
+          </div>
+          <div class="v-inset rounded-xl p-3 flex items-center justify-between">
+            <span class="text-xs" style="color: var(--v-text-muted);">Click-Attributed Value</span>
+            <span id="revClick" class="text-sm font-semibold tabular-nums" style="color: var(--v-text);">&#8377;0</span>
+          </div>
+          <div class="v-inset rounded-xl p-3 flex items-center justify-between">
+            <span class="text-xs" style="color: var(--v-text-muted);">Manual Logged Revenue</span>
+            <span id="revManual" class="text-sm font-semibold tabular-nums" style="color: var(--v-text);">&#8377;0</span>
+          </div>
+          <div class="v-inset rounded-xl p-3 flex items-center justify-between">
+            <span class="text-xs" style="color: var(--v-text-muted);">Revenue / Delivered DM</span>
+            <span id="revPerDm" class="text-sm font-semibold text-blue-400 tabular-nums">&#8377;0</span>
+          </div>
+          <div class="v-inset rounded-xl p-3 flex items-center justify-between">
+            <span class="text-xs" style="color: var(--v-text-muted);">Total / Unique Clicks</span>
+            <span id="revClicksSplit" class="text-sm font-semibold text-cyan-300 tabular-nums">0 / 0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Converting Campaigns Table -->
+    <div class="v-panel rounded-2xl border p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-display font-bold" style="color: var(--v-text);">Top Converting Campaigns</h3>
+          <p class="text-xs" style="color: var(--v-text-subtle);">Ranked by estimated revenue and unique button clicks.</p>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="border-b" style="border-color: var(--v-border); color: var(--v-text-subtle);">
+              <th class="py-2 pr-3">Campaign</th>
+              <th class="py-2 px-2">Keyword</th>
+              <th class="py-2 px-2 text-right">DMs Sent</th>
+              <th class="py-2 px-2 text-right">Unique Clicks</th>
+              <th class="py-2 px-2 text-right">CTR</th>
+              <th class="py-2 px-2 text-right">Revenue</th>
+              <th class="py-2 pl-2 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="topCampaignsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Recent Tracked Clicks Feed -->
+    <div class="v-panel rounded-2xl border p-5 space-y-3">
+      <h3 class="text-sm font-display font-bold" style="color: var(--v-text);">Recent Tracked DM Clicks</h3>
+      <div id="recentClicksList" class="space-y-2 text-xs"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Per-Account Campaign Settings -->
   <section id="panelSettings" class="hidden space-y-5">
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <!-- Left 2 cols: Automation Defaults -->
@@ -155,22 +251,50 @@
         </div>
 
         <!-- Toggles -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label class="v-inset rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
             <div>
-              <p class="text-xs font-semibold" style="color: var(--v-text);">Follow Required (Follow-Gate)</p>
-              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Verify follower status before sending link DM.</p>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Follow-Gate</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Verify follow first.</p>
             </div>
             <input id="setFollowRequired" type="checkbox" class="v-switch is-live" {{ 'checked' if settings.follow_required else '' }} />
           </label>
 
           <label class="v-inset rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
             <div>
-              <p class="text-xs font-semibold" style="color: var(--v-text);">Opening DM (24h Window)</p>
-              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Send Opening DM + auto-fallback after read.</p>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Opening DM</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">24h window + fallback.</p>
             </div>
             <input id="setOpeningEnabled" type="checkbox" class="v-switch is-live" {{ 'checked' if settings.opening_dm_enabled else '' }} />
           </label>
+
+          <label class="v-inset rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Click Tracking</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Wrap via <code>/c/</code> link.</p>
+            </div>
+            <input id="setClickTracking" type="checkbox" class="v-switch is-live" {{ 'checked' if settings.click_tracking_enabled else '' }} />
+          </label>
+        </div>
+
+        <!-- Revenue Defaults -->
+        <div class="v-inset rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--v-text-muted);">Default Est. Value per Click</label>
+            <input id="setRevPerClick" type="number" step="0.01" min="0" value="{{ settings.default_revenue_per_click }}"
+                   class="w-full px-3 py-2 rounded-xl border text-sm"
+                   style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--v-text-muted);">Account Currency</label>
+            <select id="setCurrency" class="w-full px-3 py-2 rounded-xl border text-sm"
+                    style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+              <option value="INR" {{ 'selected' if settings.currency == 'INR' else '' }}>INR (&#8377;)</option>
+              <option value="USD" {{ 'selected' if settings.currency == 'USD' else '' }}>USD ($)</option>
+              <option value="EUR" {{ 'selected' if settings.currency == 'EUR' else '' }}>EUR (&euro;)</option>
+              <option value="GBP" {{ 'selected' if settings.currency == 'GBP' else '' }}>GBP (&pound;)</option>
+            </select>
+          </div>
         </div>
 
         <!-- Opening DM Config -->
@@ -250,8 +374,8 @@
         </div>
 
         <div class="v-inset rounded-xl p-3 text-[11px] space-y-1.5" style="color: var(--v-text-muted);">
-          <p class="font-semibold" style="color: var(--v-text);">How Drive Sidecars Work</p>
-          <p>Include <code>comment_keyword</code> and <code>source_url</code> in your Reel's Drive <code>.json</code> file. As soon as ViralOS publishes the Reel, a campaign is auto-created in <code>WAITING_THRESHOLD</code> and flips to <code>LIVE</code> with automatic backfill once comments reach your threshold.</p>
+          <p class="font-semibold" style="color: var(--v-text);">How Tracked Links Work</p>
+          <p>When Click Tracking is ON, every user receives a unique <code>/c/&lt;token&gt;</code> button URL in their final DM that instantly 302-redirects to your <code>source_url</code> while logging unique clicks, CTR, and attributed revenue.</p>
         </div>
       </div>
     </div>
@@ -319,7 +443,22 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3 pt-1">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Est. Value / Click</label>
+          <input id="mRevPerClick" type="number" step="0.01" min="0" value="0"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Logged Manual Revenue</label>
+          <input id="mManualRev" type="number" step="0.01" min="0" value="0"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 pt-1">
         <label class="flex items-center gap-2 text-xs font-medium cursor-pointer" style="color: var(--v-text);">
           <input id="mFollowReq" type="checkbox" class="v-switch is-live" checked />
           <span>Follow-Gate</span>
@@ -327,6 +466,10 @@
         <label class="flex items-center gap-2 text-xs font-medium cursor-pointer" style="color: var(--v-text);">
           <input id="mOpeningOn" type="checkbox" class="v-switch is-live" checked />
           <span>Opening DM</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs font-medium cursor-pointer" style="color: var(--v-text);">
+          <input id="mClickTrack" type="checkbox" class="v-switch is-live" checked />
+          <span>Track Clicks</span>
         </label>
       </div>
     </div>
@@ -338,6 +481,37 @@
     </div>
   </div>
 </div>
+
+<!-- Log Revenue Modal -->
+<div id="revenueModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+  <div class="v-panel rounded-2xl border w-full max-w-sm p-5 space-y-4">
+    <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--v-border);">
+      <h3 class="text-base font-display font-bold" style="color: var(--v-text);">Log Campaign Revenue</h3>
+      <button type="button" onclick="closeRevenueModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+    </div>
+    <input type="hidden" id="revCampId" value="" />
+    <p id="revCampTitle" class="text-xs font-semibold" style="color: var(--v-text-muted);"></p>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Est. Value per Click</label>
+        <input id="revInputRpc" type="number" step="0.01" min="0"
+               class="w-full px-3 py-2 rounded-xl border text-sm"
+               style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Total Logged Revenue (Sponsor / Affiliate)</label>
+        <input id="revInputManual" type="number" step="0.01" min="0"
+               class="w-full px-3 py-2 rounded-xl border text-sm"
+               style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-3 border-t" style="border-color: var(--v-border);">
+      <button type="button" onclick="closeRevenueModal()" class="btn-soft border"
+              style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Cancel</button>
+      <button type="button" onclick="submitRevenueModal()" class="btn-pro btn-primary">Save Revenue</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -345,6 +519,14 @@
   let activeAccountId = {{ active_account.instagram_id | tojson }};
   let cachedCampaigns = [];
   let cachedSettings = {{ settings | tojson }};
+  let activeCurrency = (cachedSettings && cachedSettings.currency) || 'INR';
+
+  const CURRENCY_SYM = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
+  function fmtMoney(val, cur = activeCurrency) {
+    const sym = CURRENCY_SYM[cur] || '₹';
+    const num = Number(val || 0);
+    return sym + (Number.isInteger(num) ? num.toLocaleString() : num.toFixed(2));
+  }
 
   function showToast(msg, isError = false) {
     const el = document.getElementById('toast');
@@ -361,18 +543,17 @@
   }
 
   function switchTab(tab) {
-    const isCamp = tab === 'campaigns';
-    document.getElementById('panelCampaigns').classList.toggle('hidden', !isCamp);
-    document.getElementById('panelSettings').classList.toggle('hidden', isCamp);
-    const b1 = document.getElementById('tabBtnCampaigns');
-    const b2 = document.getElementById('tabBtnSettings');
-    if (isCamp) {
-      b1.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
-      b2.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-400';
-    } else {
-      b2.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
-      b1.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-400';
-    }
+    const tabs = ['campaigns', 'funnel', 'settings'];
+    const mapPanel = { campaigns: 'panelCampaigns', funnel: 'panelFunnel', settings: 'panelSettings' };
+    const mapBtn = { campaigns: 'tabBtnCampaigns', funnel: 'tabBtnFunnel', settings: 'tabBtnSettings' };
+    tabs.forEach(t => {
+      const active = t === tab;
+      document.getElementById(mapPanel[t]).classList.toggle('hidden', !active);
+      const btn = document.getElementById(mapBtn[t]);
+      btn.className = active
+        ? 'px-4 py-2 rounded-lg text-xs font-semibold transition btn-primary !min-h-0'
+        : 'px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-400';
+    });
   }
 
   function switchAccount(acctId) {
@@ -413,7 +594,7 @@
   function statusBadge(c) {
     if (c.status === 'LIVE') {
       return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> LIVE
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 v-pulse"></span> LIVE
       </span>`;
     }
     if (c.status === 'PAUSED') {
@@ -456,7 +637,8 @@
                   Keyword: ${escHtml(c.comment_keyword)}
                 </span>
                 ${c.follow_required ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/25">Follow-Gate</span>' : ''}
-                ${c.opening_dm_enabled ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">Opening DM (${c.opening_dm_fallback_minutes}m fallback)</span>` : ''}
+                ${c.opening_dm_enabled ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">Opening DM (${c.opening_dm_fallback_minutes}m)</span>` : ''}
+                ${c.click_tracking_enabled ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">/c/ Click Tracked</span>' : ''}
               </div>
               <h3 class="text-sm sm:text-base font-display font-bold truncate" style="color: var(--v-text);">
                 ${escHtml(c.post_title || ('Reel ' + c.media_id))}
@@ -469,6 +651,7 @@
 
             <div class="flex items-center gap-1.5 flex-wrap shrink-0">
               ${c.status === 'WAITING_THRESHOLD' ? `<button type="button" onclick="goLiveNow(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Go Live Now</button>` : ''}
+              <button type="button" onclick="openRevenueModal(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25">Log Revenue</button>
               ${c.status === 'PAUSED'
                 ? `<button type="button" onclick="resumeCampaign(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Resume</button>`
                 : `<button type="button" onclick="pauseCampaign(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Pause</button>`}
@@ -484,7 +667,7 @@
             </div>
           </div>` : ''}
 
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1 text-xs">
             <div class="v-inset rounded-xl px-3 py-2">
               <span class="block text-[10px]" style="color: var(--v-text-subtle);">Comments</span>
               <span class="font-bold tabular-nums" style="color: var(--v-text);">${cur}</span>
@@ -494,56 +677,143 @@
               <span class="font-bold tabular-nums text-amber-300">${st.buffered || 0}</span>
             </div>
             <div class="v-inset rounded-xl px-3 py-2">
-              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Opening Sent</span>
-              <span class="font-bold tabular-nums text-cyan-300">${st.opening_sent || 0}</span>
-            </div>
-            <div class="v-inset rounded-xl px-3 py-2">
               <span class="block text-[10px]" style="color: var(--v-text-subtle);">DMs Delivered</span>
-              <span class="font-bold tabular-nums text-emerald-400">${st.completed || 0}</span>
+              <span class="font-bold tabular-nums text-blue-400">${st.completed || 0}</span>
             </div>
             <div class="v-inset rounded-xl px-3 py-2">
-              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Follow Conversions</span>
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Follows</span>
               <span class="font-bold tabular-nums text-violet-400">${st.follow_conversions || 0}</span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Clicks (CTR)</span>
+              <span class="font-bold tabular-nums text-cyan-300">${st.unique_clicks || 0} <span class="font-normal text-[10px] opacity-80">(${st.ctr_pct || 0}%)</span></span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Est. Revenue</span>
+              <span class="font-bold tabular-nums text-emerald-400">${fmtMoney(st.estimated_revenue || 0)}</span>
             </div>
           </div>
         </div>`;
     }).join('');
   }
 
+  function renderFunnel(funnel) {
+    if (!funnel) return;
+    activeCurrency = funnel.currency || activeCurrency;
+    const s = funnel.summary || {};
+    document.getElementById('funnelCtrBadge').textContent = `DM CTR: ${s.ctr_pct || 0}%`;
+    document.getElementById('revTotal').textContent = fmtMoney(s.estimated_revenue || 0, activeCurrency);
+    document.getElementById('revClick').textContent = fmtMoney(s.click_revenue || 0, activeCurrency);
+    document.getElementById('revManual').textContent = fmtMoney(s.manual_revenue || 0, activeCurrency);
+    document.getElementById('revPerDm').textContent = fmtMoney(s.revenue_per_dm || 0, activeCurrency);
+    document.getElementById('revClicksSplit').textContent = `${s.total_clicks || 0} / ${s.unique_clicks || 0}`;
+
+    const colors = ['bg-slate-400', 'bg-blue-500', 'bg-cyan-400', 'bg-violet-500', 'bg-indigo-400', 'bg-emerald-400'];
+    const stagesWrap = document.getElementById('funnelStagesWrap');
+    stagesWrap.innerHTML = (funnel.stages || []).map((st, idx) => {
+      const w = Math.max(st.count > 0 ? 6 : 0, Math.min(100, st.pct_of_top || 0));
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium" style="color: var(--v-text);">${escHtml(st.label)}</span>
+            <span class="tabular-nums font-semibold" style="color: var(--v-text-muted);">${st.count} <span class="text-[11px] opacity-75">(${st.pct_of_top}%)</span></span>
+          </div>
+          <div class="w-full h-2.5 rounded-full overflow-hidden" style="background: var(--v-inset);">
+            <div class="h-full ${colors[idx % colors.length]} rounded-full transition-all" style="width: ${w}%"></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const tbody = document.getElementById('topCampaignsBody');
+    const tops = funnel.top_campaigns || [];
+    if (!tops.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center" style="color: var(--v-text-subtle);">No campaign funnel data yet.</td></tr>`;
+    } else {
+      tbody.innerHTML = tops.map(c => `
+        <tr class="border-b" style="border-color: var(--v-border);">
+          <td class="py-2.5 pr-3 font-medium max-w-[200px] truncate" style="color: var(--v-text);">${escHtml(c.post_title)}</td>
+          <td class="py-2.5 px-2 font-mono text-blue-300">${escHtml(c.comment_keyword)}</td>
+          <td class="py-2.5 px-2 text-right tabular-nums">${c.dms_delivered}</td>
+          <td class="py-2.5 px-2 text-right tabular-nums text-cyan-300">${c.unique_clicks}</td>
+          <td class="py-2.5 px-2 text-right tabular-nums">${c.ctr_pct}%</td>
+          <td class="py-2.5 px-2 text-right tabular-nums font-semibold text-emerald-400">${fmtMoney(c.estimated_revenue, activeCurrency)}</td>
+          <td class="py-2.5 pl-2 text-right">
+            <button type="button" onclick="openRevenueModal(${c.id})" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                    style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-accent);">Log</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    const recentWrap = document.getElementById('recentClicksList');
+    const clicks = funnel.recent_clicks || [];
+    if (!clicks.length) {
+      recentWrap.innerHTML = `<p style="color: var(--v-text-subtle);">No tracked link clicks recorded yet. Once users tap your DM link button, live clicks appear here.</p>`;
+    } else {
+      recentWrap.innerHTML = clicks.map(ev => {
+        const dt = new Date((ev.clicked_at || 0) * 1000).toLocaleString();
+        const badge = ev.is_unique
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300">Unique</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/15 text-slate-300">Repeat</span>';
+        return `
+          <div class="v-inset rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 min-w-0">
+              ${badge}
+              <span class="font-medium truncate" style="color: var(--v-text);">${escHtml(ev.post_title)}</span>
+              ${ev.ig_username ? `<span style="color: var(--v-text-subtle);">@${escHtml(ev.ig_username)}</span>` : ''}
+            </div>
+            <span class="text-[11px] tabular-nums" style="color: var(--v-text-subtle);">${escHtml(dt)}</span>
+          </div>`;
+      }).join('');
+    }
+  }
+
   async function loadAll() {
     const q = activeAccountId ? `?ig_account_id=${encodeURIComponent(activeAccountId)}` : '';
     try {
-      const [cRes, sRes] = await Promise.all([
+      const [cRes, sRes, fRes] = await Promise.all([
         fetch('/campaigns/api/list' + q),
         fetch('/campaigns/api/settings' + q),
+        fetch('/campaigns/api/funnel' + q),
       ]);
       const cData = await cRes.json();
       const sData = await sRes.json();
-      if (cData.campaigns) {
-        cachedCampaigns = cData.campaigns;
-        renderCampaigns(cachedCampaigns);
-        const t = cData.totals || {};
-        document.getElementById('kpiTotal').textContent = t.total ?? 0;
-        document.getElementById('kpiLive').textContent = t.live ?? 0;
-        document.getElementById('kpiWaiting').textContent = t.waiting ?? 0;
-        document.getElementById('kpiCompleted').textContent = t.dms_completed ?? 0;
-        document.getElementById('kpiFollows').textContent = t.follow_conversions ?? 0;
-        if (cData.active_account) {
-          document.getElementById('activeAccountLabel').textContent =
-            cData.active_account.username ? '@' + cData.active_account.username : 'No Instagram Account Connected';
-        }
-      }
+      const fData = await fRes.json();
       if (sData.settings) {
         cachedSettings = sData.settings;
+        activeCurrency = cachedSettings.currency || 'INR';
         document.getElementById('setThreshold').value = cachedSettings.auto_live_threshold ?? 10;
         document.getElementById('setDmButtonTitle').value = cachedSettings.dm_button_title || 'Get Free Access';
         document.getElementById('setFollowRequired').checked = !!cachedSettings.follow_required;
         document.getElementById('setOpeningEnabled').checked = !!cachedSettings.opening_dm_enabled;
+        document.getElementById('setClickTracking').checked = cachedSettings.click_tracking_enabled !== false;
+        document.getElementById('setRevPerClick').value = cachedSettings.default_revenue_per_click ?? 0;
+        document.getElementById('setCurrency').value = activeCurrency;
         document.getElementById('setOpeningText').value = cachedSettings.opening_dm_text || '';
         document.getElementById('setOpeningBtn').value = cachedSettings.opening_dm_button || 'Send me the link';
         document.getElementById('setFallbackMins').value = cachedSettings.opening_dm_fallback_minutes ?? 5;
         document.getElementById('setVerifyToken').value = cachedSettings.webhook_verify_token || '';
         renderRepliesEditor(cachedSettings.default_public_replies || []);
+      }
+      if (cData.campaigns) {
+        cachedCampaigns = cData.campaigns;
+        const t = cData.totals || {};
+        activeCurrency = t.currency || activeCurrency;
+        renderCampaigns(cachedCampaigns);
+        document.getElementById('kpiTotal').textContent = t.total ?? 0;
+        document.getElementById('kpiLive').textContent = t.live ?? 0;
+        document.getElementById('kpiWaiting').textContent = t.waiting ?? 0;
+        document.getElementById('kpiCompleted').textContent = t.dms_completed ?? 0;
+        document.getElementById('kpiFollows').textContent = t.follow_conversions ?? 0;
+        document.getElementById('kpiClicks').textContent = t.unique_clicks ?? 0;
+        document.getElementById('kpiCtr').textContent = `${t.ctr_pct ?? 0}%`;
+        document.getElementById('kpiRevenue').textContent = fmtMoney(t.estimated_revenue ?? 0, activeCurrency);
+        if (cData.active_account) {
+          document.getElementById('activeAccountLabel').textContent =
+            cData.active_account.username ? '@' + cData.active_account.username : 'No Instagram Account Connected';
+        }
+      }
+      if (fData.funnel) {
+        renderFunnel(fData.funnel);
       }
       if (sData.webhook_url) {
         document.getElementById('webhookUrlInput').value = sData.webhook_url;
@@ -561,6 +831,9 @@
       dm_button_title: document.getElementById('setDmButtonTitle').value.trim(),
       follow_required: document.getElementById('setFollowRequired').checked,
       opening_dm_enabled: document.getElementById('setOpeningEnabled').checked,
+      click_tracking_enabled: document.getElementById('setClickTracking').checked,
+      default_revenue_per_click: parseFloat(document.getElementById('setRevPerClick').value || '0'),
+      currency: document.getElementById('setCurrency').value,
       opening_dm_text: document.getElementById('setOpeningText').value.trim(),
       opening_dm_button: document.getElementById('setOpeningBtn').value.trim(),
       opening_dm_fallback_minutes: parseInt(document.getElementById('setFallbackMins').value || '5', 10),
@@ -591,8 +864,11 @@
     document.getElementById('mDmMsg').value = c ? c.dm_message : "Hey! Here is the free AI tool from today's reel. Tap the button below to access it instantly.";
     document.getElementById('mBtnTitle').value = c ? c.dm_button_title : (cachedSettings.dm_button_title || 'Get Free Access');
     document.getElementById('mThreshold').value = c ? c.auto_live_threshold : (cachedSettings.auto_live_threshold ?? 10);
+    document.getElementById('mRevPerClick').value = c ? (c.revenue_per_click ?? 0) : (cachedSettings.default_revenue_per_click ?? 0);
+    document.getElementById('mManualRev').value = c ? (c.manual_revenue ?? 0) : 0;
     document.getElementById('mFollowReq').checked = c ? !!c.follow_required : !!cachedSettings.follow_required;
     document.getElementById('mOpeningOn').checked = c ? !!c.opening_dm_enabled : !!cachedSettings.opening_dm_enabled;
+    document.getElementById('mClickTrack').checked = c ? (c.click_tracking_enabled !== false) : (cachedSettings.click_tracking_enabled !== false);
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
@@ -614,8 +890,11 @@
       dm_message: document.getElementById('mDmMsg').value.trim(),
       dm_button_title: document.getElementById('mBtnTitle').value.trim(),
       auto_live_threshold: parseInt(document.getElementById('mThreshold').value || '10', 10),
+      revenue_per_click: parseFloat(document.getElementById('mRevPerClick').value || '0'),
+      manual_revenue: parseFloat(document.getElementById('mManualRev').value || '0'),
       follow_required: document.getElementById('mFollowReq').checked,
       opening_dm_enabled: document.getElementById('mOpeningOn').checked,
+      click_tracking_enabled: document.getElementById('mClickTrack').checked,
     };
     const url = editId ? `/campaigns/api/${editId}` : '/campaigns/api/create';
     const method = editId ? 'PUT' : 'POST';
@@ -628,6 +907,41 @@
     if (!res.ok) return showToast(data.error || 'Could not save campaign.', true);
     closeCampaignModal();
     showToast(editId ? 'Campaign updated!' : 'Campaign created!');
+    loadAll();
+  }
+
+  function openRevenueModal(id) {
+    const c = cachedCampaigns.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('revCampId').value = c.id;
+    document.getElementById('revCampTitle').textContent = c.post_title || ('Reel ' + c.media_id);
+    document.getElementById('revInputRpc').value = c.revenue_per_click ?? 0;
+    document.getElementById('revInputManual').value = c.manual_revenue ?? 0;
+    const modal = document.getElementById('revenueModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeRevenueModal() {
+    const modal = document.getElementById('revenueModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  async function submitRevenueModal() {
+    const cid = document.getElementById('revCampId').value;
+    const res = await fetch(`/campaigns/api/${cid}/revenue`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        revenue_per_click: parseFloat(document.getElementById('revInputRpc').value || '0'),
+        manual_revenue: parseFloat(document.getElementById('revInputManual').value || '0'),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error || 'Could not update revenue.', true);
+    closeRevenueModal();
+    showToast('Campaign revenue updated!');
     loadAll();
   }
 

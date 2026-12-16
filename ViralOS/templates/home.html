@@ -3,22 +3,22 @@
 
 {% block content %}
 <!-- Asymmetric Editorial Broadcast Hero -->
-<section class="py-4 sm:py-8">
+<section class="py-4 sm:py-10">
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
     <!-- Left Column: Direct Copy & Actions -->
     <div class="lg:col-span-7 space-y-6">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-medium"
-        style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text-muted);">
-        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-        Multi-user creator publishing &amp; Instagram DM workbench
+      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold"
+        style="background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent);">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 v-pulse"></span>
+        <span>Multi-user creator publishing &amp; Instagram DM workbench</span>
       </div>
 
       <h1 class="font-display text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight leading-[1.06]" style="color: var(--v-text);">
-        Schedule once. Publish everywhere. Turn comments into DMs.
+        Schedule once. Publish everywhere. <span class="neon-gradient-text">Turn comments into DMs.</span>
       </h1>
 
       <p class="text-base sm:text-lg leading-relaxed max-w-xl" style="color: var(--v-text-muted);">
-        Connect separate Google accounts for YouTube Shorts and Drive, sync vertical clips automatically, and run follow-gated Instagram Comment-to-DM funnels from one control room.
+        Connect separate Google accounts for YouTube Shorts and Drive, sync vertical clips automatically, and run follow-gated Instagram Comment-to-DM funnels with click-to-revenue tracking from one neon control room.
       </p>
 
       <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -26,9 +26,9 @@
           <a href="{{ url_for('dashboard') }}" class="btn-pro btn-primary px-6 py-3 text-sm">
             Open Studio
           </a>
-          <a href="{{ url_for('instagram_automation.instagram_campaigns_page') }}" class="btn-soft border px-5 py-3 text-sm"
+          <a href="{{ url_for('campaigns.campaigns_page') }}" class="btn-soft border px-5 py-3 text-sm"
             style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
-            IG Automation
+            Auto-Campaigns
           </a>
         {% else %}
           <a href="{{ url_for('login_page') }}" class="btn-pro btn-primary px-6 py-3 text-sm">
@@ -47,10 +47,10 @@
       <div class="v-panel rounded-2xl border p-5 sm:p-6 space-y-4">
         <div class="flex items-center justify-between border-b pb-3.5" style="border-color: var(--v-border);">
           <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 v-pulse"></span>
             <span class="font-display font-semibold text-sm" style="color: var(--v-text);">Broadcast Pipeline</span>
           </div>
-          <span class="font-mono text-[11px]" style="color: var(--v-text-subtle);">9:16 · 1080p</span>
+          <span class="font-mono text-[11px] px-2 py-0.5 rounded-md border" style="border-color: var(--v-border); color: var(--v-accent);">9:16 &middot; 1080p</span>
         </div>
 
         <div class="space-y-3">
@@ -59,7 +59,7 @@
               <p class="text-xs font-semibold" style="color: var(--v-text);">1. Drive Ingest &amp; Raw Cutter</p>
               <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Zero-storage 52s segment extraction directly into Google Drive.</p>
             </div>
-            <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-400 shrink-0">Ready</span>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">Ready</span>
           </div>
 
           <div class="v-inset rounded-xl p-3.5 flex items-start justify-between gap-3">
@@ -67,15 +67,15 @@
               <p class="text-xs font-semibold" style="color: var(--v-text);">2. Split Shorts &amp; Reels Queue</p>
               <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Independent scheduling, duplicate locks, and optional email approval.</p>
             </div>
-            <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-blue-500/15 text-blue-400 shrink-0">Active</span>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shrink-0">Active</span>
           </div>
 
           <div class="v-inset rounded-xl p-3.5 flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-xs font-semibold" style="color: var(--v-text);">3. Instagram Comment-to-DM</p>
-              <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">Opening DM, follow gate, lead capture, and tracked link clicks.</p>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">3. Zero-Touch DM &amp; Revenue Funnel</p>
+              <p class="text-xs mt-0.5" style="color: var(--v-text-muted);">10-comment auto-live threshold, follow gate, and <code>/c/</code> click attribution.</p>
             </div>
-            <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/15 text-amber-400 shrink-0">Synced</span>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0">Synced</span>
           </div>
         </div>
       </div>
@@ -83,37 +83,30 @@
   </div>
 </section>
 
-<!-- Architectural 3-Column Capabilities Strip -->
-<section class="border-t pt-8 grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8" style="border-color: var(--v-border);">
-  <div class="space-y-2">
+<!-- Capabilities Cards -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 pt-2">
+  <div class="v-panel rounded-2xl border p-5 space-y-2">
+    <div class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-400/25 text-cyan-300 flex items-center justify-center text-xs font-mono font-bold">01</div>
     <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Separate YouTube &amp; Drive OAuth</h2>
     <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
       Keep your YouTube channel on one Google account and your clip library on another, with credentials isolated per workspace.
     </p>
   </div>
 
-  <div class="space-y-2">
-    <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Duplicate lock &amp; email approval</h2>
+  <div class="v-panel rounded-2xl border p-5 space-y-2">
+    <div class="w-8 h-8 rounded-lg bg-violet-500/15 border border-violet-400/25 text-violet-300 flex items-center justify-center text-xs font-mono font-bold">02</div>
+    <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Duplicate Lock &amp; Email Approval</h2>
     <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
       Automatic fingerprinting prevents accidental double posts, while optional email approval lets you greenlight each batch before it goes live.
     </p>
   </div>
 
-  <div class="space-y-2">
-    <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Comment-to-DM growth engine</h2>
+  <div class="v-panel rounded-2xl border p-5 space-y-2">
+    <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center text-xs font-mono font-bold">03</div>
+    <h2 class="font-display text-base font-semibold" style="color: var(--v-text);">Per-Account DM Funnels &amp; ROI</h2>
     <p class="text-sm leading-relaxed" style="color: var(--v-text-muted);">
-      Reply to comments automatically with opening DMs, follow verification, email/phone lead capture, and click-tracked reward buttons.
+      Track every Reel from comment to button click and attributed revenue with strict per-user and per-Instagram-account isolation.
     </p>
   </div>
 </section>
-
-<!-- Minimal Footer -->
-<footer class="border-t pt-6 pb-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs" style="border-color: var(--v-border); color: var(--v-text-subtle);">
-  <span>© 2026 ViralOS Studio</span>
-  <div class="flex items-center gap-5 font-medium">
-    <a href="{{ url_for('login_page') }}" class="hover:underline" style="color: var(--v-text-muted);">Sign in</a>
-    <a href="{{ url_for('login_page') }}" class="hover:underline" style="color: var(--v-text-muted);">Sign in</a>
-    <a href="{{ url_for('health') }}" class="hover:underline" style="color: var(--v-text-muted);">System status</a>
-  </div>
-</footer>
 {% endblock %}
