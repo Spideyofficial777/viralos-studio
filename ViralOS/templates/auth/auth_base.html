@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark overflow-x-hidden max-w-full">
+<html lang="en" class="dark neon overflow-x-hidden max-w-full">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
@@ -10,10 +10,15 @@
   <script>
     (function() {
       try {
-        var saved = localStorage.getItem('viralos_theme');
+        var saved = localStorage.getItem('viralos_theme') || 'neon';
+        var root = document.documentElement;
+        root.classList.remove('light', 'dark', 'neon');
         if (saved === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
+          root.classList.add('light');
+        } else if (saved === 'dark') {
+          root.classList.add('dark');
+        } else {
+          root.classList.add('dark', 'neon');
         }
       } catch (e) {}
     })();
@@ -52,6 +57,33 @@
       --v-accent-border: rgba(59, 130, 246, 0.34);
       --v-live: #10B981;
       --v-danger: #EF4444;
+    }
+
+    html.neon {
+      --v-bg: #060912;
+      --v-surface: rgba(13, 18, 32, 0.82);
+      --v-surface-2: rgba(20, 28, 48, 0.9);
+      --v-inset: rgba(8, 12, 23, 0.84);
+      --v-border: rgba(56, 189, 248, 0.18);
+      --v-border-strong: rgba(56, 189, 248, 0.38);
+      --v-text: #F8FAFC;
+      --v-text-muted: #94A3B8;
+      --v-text-subtle: #64748B;
+      --v-accent: #22D3EE;
+      --v-accent-hover: #06B6D4;
+      --v-accent-soft: rgba(34, 211, 238, 0.14);
+      --v-accent-border: rgba(34, 211, 238, 0.40);
+      --v-live: #00F5A0;
+      --v-danger: #FB7185;
+    }
+    html.neon body {
+      background-image:
+        radial-gradient(800px circle at 20% 0%, rgba(34, 211, 238, 0.12), transparent 58%),
+        radial-gradient(760px circle at 85% 5%, rgba(168, 85, 247, 0.13), transparent 58%);
+    }
+    html.neon .btn-primary {
+      background: linear-gradient(135deg, #06B6D4 0%, #3B82F6 54%, #8B5CF6 100%) !important;
+      box-shadow: 0 6px 24px -4px rgba(6, 182, 212, 0.55);
     }
 
     html.light {
