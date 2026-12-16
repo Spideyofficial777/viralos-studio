@@ -1,0 +1,556 @@
+"""Core automation engine for Zero-Touch Instagram Comment-to-DM Campaigns."""
+from __future__ import annotations
+
+import logging
+import random
+import re
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+from ViralOS.server.campaigns.models import CampaignStore, DEFAULT_PUBLIC_REPLIES
+from ViralOS.server.instagram.meta_api import MetaGraphClient
+
+log = logging.getLogger("viralos.campaigns.service")
+
+URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+MD_LINK_RE = re.compile(r"^\[([^\]]+)\]\((https?://[^)\s]+)\)$")
+
+MAX_FOLLOW_RETRIES = 3
+
+
+def clean_url(raw_url: str) -> str:
+    """Normalize a URL, unwrapping accidental Markdown [label](url) syntax."""
+    s = str(raw_url or "").strip()
+    if not s:
+        return ""
+    m = MD_LINK_RE.match(s)
+    if m:
+        s = m.group(2).strip()
+    return s
+
+
+def strip_raw_urls(text: str) -> str:
+    """Strictly remove any raw http(s):// or www. URLs from DM body text."""
+    cleaned = URL_RE.sub("", str(text or ""))
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def keyword_matches(comment_text: str, keyword: str) -> bool:
+    """Case-insensitive keyword matching (supports '*' wildcard or whole-word/token match)."""
+    kw = str(keyword or "").strip()
+    if not kw:
+        return False
+    if kw == "*":
+        return True
+    text = str(comment_text or "").strip()
+    if not text:
+        return False
+    # Support comma-separated keywords if provided
+    parts = [p.strip() for p in kw.split(",") if p.strip()]
+    for part in parts:
+        pat = r"(?i)(?:^|[\s\W])" + re.escape(part) + r"(?:$|[\s\W])"
+        if re.search(pat, text):
+            return True
+    return False
+
+
+class CampaignService:
+    """Orchestrates Drive-sidecar auto-creation, 10-comment threshold + backfill, Opening DM + 5-min read fallback, Follow-Gate, and Button-Only DM links."""
+
+    def __init__(
+        self,
+        store: CampaignStore,
+        ig_store: Any = None,
+        client_factory: Optional[Callable[[int, str], Optional[MetaGraphClient]]] = None,
+        pace_delay_sec: float = 0.35,
+        rng: Optional[random.Random] = None,
+    ):
+        self.store = store
+        self.ig_store = ig_store
+        self._client_factory = client_factory
+        self.pace_delay_sec = max(0.0, float(pace_delay_sec))
+        self.rng = rng or random.Random()
+
+    # ------------------------------------------------------------------
+    # Account & Graph Client Resolution (Strictly Per-User & Per-Account)
+    # ------------------------------------------------------------------
+    def _resolve_active_ig_account(self, user_id: int, ig_account_id: str = "") -> Dict[str, str]:
+        """Resolve the user's own IG account metadata strictly scoped to user_id."""
+        if self.ig_store is not None:
+            try:
+                if ig_account_id:
+                    accs = self.ig_store.list_accounts(int(user_id))
+                    for a in accs:
+                        if str(a.get("instagram_id") or "") == str(ig_account_id):
+                            return {
+                                "ig_account_id": str(a.get("instagram_id") or ""),
+                                "ig_username": str(a.get("username") or "").lstrip("@"),
+                            }
+                active = self.ig_store.get_active_account(int(user_id), include_token=False)
+                if active:
+                    return {
+                        "ig_account_id": str(active.get("instagram_id") or ""),
+                        "ig_username": str(active.get("username") or "").lstrip("@"),
+                    }
+            except Exception as exc:
+                log.warning("Could not resolve active IG account for user %s: %s", user_id, exc)
+        return {"ig_account_id": str(ig_account_id or "").strip(), "ig_username": ""}
+
+    def _get_client(self, user_id: int, ig_account_id: str) -> Optional[MetaGraphClient]:
+        if self._client_factory is not None:
+            return self._client_factory(int(user_id), str(ig_account_id or ""))
+        if self.ig_store is None:
+            return None
+        try:
+            accs = self.ig_store.list_accounts(int(user_id), include_token=True)
+            for a in accs:
+                if str(a.get("instagram_id") or "") == str(ig_account_id):
+                    tok = a.get("access_token") or ""
+                    if tok:
+                        return MetaGraphClient(
+                            instagram_id=str(a["instagram_id"]),
+                            access_token=tok,
+                            meta_login=a.get("meta_login") or "INSTAGRAM",
+                        )
+            active = self.ig_store.get_active_account(int(user_id), include_token=True)
+            if active and (not ig_account_id or str(active.get("instagram_id") or "") == str(ig_account_id)):
+                tok = active.get("access_token") or ""
+                if tok:
+                    return MetaGraphClient(
+                        instagram_id=str(active["instagram_id"]),
+                        access_token=tok,
+                        meta_login=active.get("meta_login") or "INSTAGRAM",
+                    )
+        except Exception as exc:
+            log.warning("Could not build MetaGraphClient for user=%s acct=%s: %s", user_id, ig_account_id, exc)
+        return None
+
+    # ------------------------------------------------------------------
+    # 1. Drive .json Sidecar Auto-Creation on Publish
+    # ------------------------------------------------------------------
+    def auto_create_from_drive_publish(
+        self,
+        user_id: int,
+        media_id: str,
+        post_title: str,
+        sidecar_meta: Optional[Dict[str, Any]],
+        ig_account_id: str = "",
+        ig_username: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        """Parse Drive .json sidecar fields merged with the user+account's campaign_settings and create a campaign."""
+        meta = sidecar_meta if isinstance(sidecar_meta, dict) else {}
+        keyword = str(meta.get("comment_keyword") or "").strip()
+        source_url = clean_url(meta.get("source_url") or "")
+        if not keyword and not source_url:
+            return None
+
+        acct_info = self._resolve_active_ig_account(user_id, ig_account_id=ig_account_id)
+        resolved_acct_id = ig_account_id or acct_info["ig_account_id"]
+        resolved_username = ig_username or acct_info["ig_username"]
+
+        settings = self.store.get_settings(user_id, resolved_acct_id)
+
+        # Resolve public_replies with fallback to single public_reply -> account settings defaults
+        raw_replies = meta.get("public_replies")
+        replies: List[str] = []
+        if isinstance(raw_replies, list):
+            replies = [str(x).strip() for x in raw_replies if str(x).strip()]
+        if not replies and meta.get("public_reply"):
+            single = str(meta.get("public_reply") or "").strip()
+            if single:
+                replies = [single]
+        if not replies:
+            replies = list(settings.get("default_public_replies") or DEFAULT_PUBLIC_REPLIES)
+
+        dm_message = strip_raw_urls(
+            str(meta.get("dm_message") or "Hey! Here is the link from today's reel. Tap the button below to access it instantly.")
+        )
+        dm_button_title = str(meta.get("dm_button_title") or settings.get("dm_button_title") or "Get Link").strip()[:20]
+
+        follow_required = (
+            bool(meta["follow_required"])
+            if "follow_required" in meta and meta["follow_required"] is not None
+            else bool(settings["follow_required"])
+        )
+        opening_dm_enabled = (
+            bool(meta["opening_dm_enabled"])
+            if "opening_dm_enabled" in meta and meta["opening_dm_enabled"] is not None
+            else bool(settings["opening_dm_enabled"])
+        )
+        opening_dm_text = str(meta.get("opening_dm_text") or settings["opening_dm_text"]).strip()
+        opening_dm_button = str(meta.get("opening_dm_button") or settings["opening_dm_button"]).strip()[:20]
+        opening_dm_fallback_minutes = int(
+            meta["opening_dm_fallback_minutes"]
+            if "opening_dm_fallback_minutes" in meta and meta["opening_dm_fallback_minutes"] is not None
+            else settings["opening_dm_fallback_minutes"]
+        )
+        threshold = int(
+            meta["auto_live_threshold"]
+            if "auto_live_threshold" in meta and meta["auto_live_threshold"] is not None
+            else settings["auto_live_threshold"]
+        )
+        threshold = max(0, threshold)
+
+        camp = self.store.create_campaign(
+            {
+                "user_id": int(user_id),
+                "ig_account_id": resolved_acct_id,
+                "ig_username": resolved_username,
+                "media_id": str(media_id).strip(),
+                "post_title": str(post_title or "").strip(),
+                "comment_keyword": keyword or "LINK",
+                "source_url": source_url,
+                "dm_message": dm_message,
+                "dm_button_title": dm_button_title,
+                "public_replies": replies,
+                "follow_required": follow_required,
+                "opening_dm_enabled": opening_dm_enabled,
+                "opening_dm_text": opening_dm_text,
+                "opening_dm_button": opening_dm_button,
+                "opening_dm_fallback_minutes": max(1, opening_dm_fallback_minutes),
+                "auto_live_threshold": threshold,
+                "status": "LIVE" if threshold == 0 else "WAITING_THRESHOLD",
+            }
+        )
+        log.info(
+            "Auto-created Zero-Touch campaign #%s for user=%s acct=%s media=%s status=%s (threshold=%s)",
+            camp["id"], user_id, resolved_acct_id, media_id, camp["status"], threshold,
+        )
+        return camp
+
+    # ------------------------------------------------------------------
+    # 2. Randomized Anti-Spam Public Replies (No Consecutive Repeats)
+    # ------------------------------------------------------------------
+    def pick_public_reply(self, campaign: Dict[str, Any]) -> str:
+        replies = campaign.get("public_replies") or []
+        if not replies:
+            replies = list(DEFAULT_PUBLIC_REPLIES)
+        if len(replies) == 1:
+            self.store.set_last_reply_index(campaign["id"], 0)
+            campaign["last_reply_index"] = 0
+            return replies[0]
+
+        last_idx = int(campaign.get("last_reply_index") if campaign.get("last_reply_index") is not None else -1)
+        candidates = [i for i in range(len(replies)) if i != last_idx]
+        chosen_idx = self.rng.choice(candidates)
+        self.store.set_last_reply_index(campaign["id"], chosen_idx)
+        campaign["last_reply_index"] = chosen_idx
+        return replies[chosen_idx]
+
+    # ------------------------------------------------------------------
+    # 3. Comment Webhook Handling + 10-Comment Auto-Live Threshold
+    # ------------------------------------------------------------------
+    def handle_comment_event(
+        self,
+        entry_ig_id: str,
+        media_id: str,
+        comment_id: str,
+        ig_user_id: str,
+        ig_username: str,
+        comment_text: str,
+    ) -> Dict[str, Any]:
+        acct_id = str(entry_ig_id or "").strip()
+        mid = str(media_id or "").strip()
+        commenter_id = str(ig_user_id or "").strip()
+
+        if not acct_id or not mid or not commenter_id or commenter_id == acct_id:
+            return {"handled": False, "reason": "ignored_self_or_invalid"}
+
+        campaign = self.store.get_campaign_by_media(acct_id, mid)
+        if not campaign:
+            return {"handled": False, "reason": "no_campaign"}
+
+        if campaign["status"] == "PAUSED":
+            return {"handled": False, "reason": "paused", "campaign_id": campaign["id"]}
+
+        # Track live comment count on the Reel
+        new_count = self.store.increment_comment_count(campaign["id"])
+        campaign["current_comment_count"] = new_count
+
+        matched = keyword_matches(comment_text, campaign["comment_keyword"])
+        state = None
+        if matched:
+            state = self.store.create_dm_state_if_new(
+                campaign_id=campaign["id"],
+                user_id=campaign["user_id"],
+                ig_account_id=acct_id,
+                ig_user_id=commenter_id,
+                ig_username=ig_username,
+                comment_id=comment_id,
+                comment_text=comment_text,
+                status="BUFFERED",
+            )
+
+        # Threshold state machine
+        if campaign["status"] == "WAITING_THRESHOLD":
+            if new_count >= int(campaign["auto_live_threshold"]):
+                self.store.set_campaign_status(campaign["id"], "LIVE")
+                campaign["status"] = "LIVE"
+                backfilled = self.backfill_buffered_comments(campaign["id"])
+                return {
+                    "handled": True,
+                    "action": "threshold_reached_and_backfilled",
+                    "campaign_id": campaign["id"],
+                    "comment_count": new_count,
+                    "backfilled": backfilled,
+                }
+            return {
+                "handled": True,
+                "action": "buffered" if state else ("duplicate" if matched else "counted_non_matching"),
+                "campaign_id": campaign["id"],
+                "comment_count": new_count,
+                "threshold": campaign["auto_live_threshold"],
+            }
+
+        # LIVE campaign
+        if not matched:
+            return {"handled": False, "reason": "keyword_mismatch", "campaign_id": campaign["id"]}
+        if state is None:
+            return {"handled": False, "reason": "duplicate_user", "campaign_id": campaign["id"]}
+
+        result = self._process_eligible_state(campaign, state)
+        return {"handled": True, "action": result.get("status"), "campaign_id": campaign["id"], "state": result}
+
+    def backfill_buffered_comments(self, campaign_id: int) -> int:
+        """Retroactively process all BUFFERED comments #1..#N with gentle pacing."""
+        campaign = self.store.get_campaign(campaign_id)
+        if not campaign or campaign["status"] != "LIVE":
+            return 0
+        buffered = self.store.list_buffered_states(campaign_id)
+        processed = 0
+        for idx, st in enumerate(buffered):
+            if idx > 0 and self.pace_delay_sec > 0:
+                time.sleep(self.pace_delay_sec)
+            # Re-fetch campaign to preserve updated last_reply_index & pause checks
+            fresh = self.store.get_campaign(campaign_id)
+            if not fresh or fresh["status"] != "LIVE":
+                break
+            self._process_eligible_state(fresh, st)
+            processed += 1
+        return processed
+
+    def go_live_now(self, user_id: int, campaign_id: int) -> Optional[Dict[str, Any]]:
+        """Manual Go Live Now action scoped strictly to user_id, triggering backfill of buffered comments."""
+        camp = self.store.get_campaign(campaign_id, user_id=user_id)
+        if not camp:
+            return None
+        self.store.set_campaign_status(camp["id"], "LIVE")
+        backfilled = self.backfill_buffered_comments(camp["id"])
+        updated = self.store.get_campaign(camp["id"], user_id=user_id)
+        if updated:
+            updated["backfilled"] = backfilled
+            updated["stats"] = self.store.get_campaign_stats(camp["id"])
+        return updated
+
+    # ------------------------------------------------------------------
+    # 4. Opening DM / Follow-Gate / Button-Only Final DM Pipeline
+    # ------------------------------------------------------------------
+    def _process_eligible_state(self, campaign: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
+        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+        if client is None:
+            return self.store.update_dm_state(
+                state["id"], status="FAILED", last_error="Instagram OAuth account not connected."
+            ) or state
+
+        # Step 1: Randomized public reply to comment (if not already sent)
+        comment_id = state.get("comment_id") or ""
+        if comment_id and not state.get("public_reply_sent"):
+            try:
+                reply_msg = self.pick_public_reply(campaign)
+                client.reply_to_comment(comment_id, reply_msg)
+                state = self.store.update_dm_state(state["id"], public_reply_sent=1) or state
+            except Exception as exc:
+                log.warning("Public reply failed for comment %s: %s", comment_id, exc)
+
+        # Step 2: Opening DM (if enabled) OR direct Follow-Gate / Final Link DM
+        if campaign.get("opening_dm_enabled"):
+            try:
+                btn_label = (campaign.get("opening_dm_button") or "Send me the link").strip()[:20]
+                payload_str = f"OPEN_DM:{campaign['id']}:{state['ig_user_id']}"
+                client.send_button_template_dm(
+                    recipient_id=state["ig_user_id"],
+                    text=campaign.get("opening_dm_text") or "Hey! Tap the button below so I can send you the link right away 👇",
+                    buttons=[{"type": "postback", "title": btn_label, "payload": payload_str}],
+                    comment_id=comment_id or None,
+                    allow_plain_text_fallback=False,
+                )
+                return self.store.update_dm_state(
+                    state["id"],
+                    status="OPENING_SENT",
+                    opening_sent_at=time.time(),
+                    opening_read_at=None,
+                    last_error="",
+                ) or state
+            except Exception as exc:
+                log.warning("Opening DM failed for campaign %s user %s: %s", campaign["id"], state["ig_user_id"], exc)
+                return self.store.update_dm_state(state["id"], status="FAILED", last_error=str(exc)[:500]) or state
+
+        # Opening DM disabled -> proceed directly to Follow-Gate / Final Link DM
+        return self._advance_to_follow_or_final(campaign, state, client, use_comment_id=bool(comment_id))
+
+    def _advance_to_follow_or_final(
+        self,
+        campaign: Dict[str, Any],
+        state: Dict[str, Any],
+        client: MetaGraphClient,
+        use_comment_id: bool = False,
+        is_reverify: bool = False,
+    ) -> Dict[str, Any]:
+        comment_ref = (state.get("comment_id") or None) if use_comment_id else None
+
+        if campaign.get("follow_required"):
+            is_following = client.check_is_following(state["ig_user_id"])
+            if is_following is False:
+                retries = int(state.get("follow_retry_count") or 0)
+                if is_reverify:
+                    retries += 1
+                    if retries > MAX_FOLLOW_RETRIES:
+                        return self.store.update_dm_state(
+                            state["id"],
+                            status="WAITING_FOLLOW",
+                            follow_retry_count=retries,
+                            last_error="Max follow-gate retries reached.",
+                        ) or state
+
+                handle = f"@{campaign['ig_username']}" if campaign.get("ig_username") else "our account"
+                if is_reverify:
+                    prompt = (
+                        f"Looks like you haven't followed {handle} yet! "
+                        "Tap Follow on our profile and hit the button below once done 👇"
+                    )
+                else:
+                    prompt = (
+                        f"Please follow {handle} first so I can unlock the link for you! "
+                        "Once done, tap the button below 👇"
+                    )
+                verify_payload = f"VERIFY_FOLLOW:{campaign['id']}:{state['ig_user_id']}"
+                try:
+                    client.send_button_template_dm(
+                        recipient_id=state["ig_user_id"],
+                        text=prompt,
+                        buttons=[{"type": "postback", "title": "I've Followed ✅", "payload": verify_payload}],
+                        comment_id=comment_ref,
+                        allow_plain_text_fallback=False,
+                    )
+                    return self.store.update_dm_state(
+                        state["id"],
+                        status="WAITING_FOLLOW",
+                        follow_retry_count=retries,
+                        last_error="",
+                    ) or state
+                except Exception as exc:
+                    return self.store.update_dm_state(state["id"], status="FAILED", last_error=str(exc)[:500]) or state
+            else:
+                # True (confirmed following) or None (Graph API field unavailable -> safe fail-open)
+                if is_following is True:
+                    state = self.store.update_dm_state(state["id"], follow_verified=1) or state
+
+        return self._send_final_button_only_dm(campaign, state, client, comment_ref=comment_ref)
+
+    def _send_final_button_only_dm(
+        self,
+        campaign: Dict[str, Any],
+        state: Dict[str, Any],
+        client: MetaGraphClient,
+        comment_ref: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Deliver link EXCLUSIVELY via Button Template — strictly ZERO raw URLs in body text."""
+        clean_body = strip_raw_urls(campaign.get("dm_message") or "")
+        if not clean_body:
+            clean_body = "Here is the link you requested! Tap the button below to access it."
+        btn_title = (campaign.get("dm_button_title") or "Get Link").strip()[:20]
+        target_url = clean_url(campaign.get("source_url") or "")
+        if not target_url:
+            return self.store.update_dm_state(
+                state["id"], status="FAILED", last_error="Campaign source_url is missing."
+            ) or state
+
+        try:
+            client.send_button_template_dm(
+                recipient_id=state["ig_user_id"],
+                text=clean_body,
+                buttons=[{"type": "web_url", "title": btn_title, "url": target_url}],
+                comment_id=comment_ref,
+                allow_plain_text_fallback=False,
+            )
+            return self.store.update_dm_state(
+                state["id"],
+                status="COMPLETED",
+                completed_at=time.time(),
+                last_error="",
+            ) or state
+        except Exception as exc:
+            log.warning("Final link DM failed for campaign %s user %s: %s", campaign["id"], state["ig_user_id"], exc)
+            return self.store.update_dm_state(state["id"], status="FAILED", last_error=str(exc)[:500]) or state
+
+    # ------------------------------------------------------------------
+    # 5. Postback / Quick-Reply & Read-Receipt Webhook Handlers
+    # ------------------------------------------------------------------
+    def handle_postback_or_quick_reply(self, entry_ig_id: str, sender_id: str, payload: str) -> Dict[str, Any]:
+        raw = str(payload or "").strip()
+        parts = raw.split(":")
+        if len(parts) < 3:
+            return {"handled": False, "reason": "unrecognized_payload"}
+        action, camp_id_str, target_ig_uid = parts[0].upper(), parts[1], parts[2]
+        if action not in ("OPEN_DM", "VERIFY_FOLLOW"):
+            return {"handled": False, "reason": "not_campaign_action"}
+        try:
+            campaign_id = int(camp_id_str)
+        except ValueError:
+            return {"handled": False, "reason": "invalid_campaign_id"}
+
+        campaign = self.store.get_campaign(campaign_id)
+        if not campaign:
+            return {"handled": False, "reason": "campaign_not_found"}
+        # Strict account isolation check: webhook entry_ig_id must own this campaign
+        if entry_ig_id and campaign["ig_account_id"] and str(entry_ig_id) != str(campaign["ig_account_id"]):
+            return {"handled": False, "reason": "account_mismatch"}
+
+        ig_uid = str(sender_id or target_ig_uid).strip()
+        state = self.store.get_dm_state(campaign_id, ig_uid)
+        if not state:
+            return {"handled": False, "reason": "state_not_found"}
+        if state["status"] == "COMPLETED":
+            return {"handled": True, "action": "already_completed", "state": state}
+
+        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+        if client is None:
+            return {"handled": False, "reason": "no_client"}
+
+        if action == "OPEN_DM":
+            updated = self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=False)
+            return {"handled": True, "action": "open_dm_advanced", "state": updated}
+
+        # VERIFY_FOLLOW
+        updated = self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=True)
+        return {"handled": True, "action": "verify_follow_checked", "state": updated}
+
+    def handle_read_receipt(self, entry_ig_id: str, sender_id: str, watermark: Any, read_at: Optional[float] = None) -> int:
+        if not entry_ig_id or not sender_id or watermark is None:
+            return 0
+        try:
+            wm = float(watermark)
+        except (TypeError, ValueError):
+            return 0
+        return self.store.record_opening_read_receipt(str(entry_ig_id), str(sender_id), wm, read_at=read_at)
+
+    # ------------------------------------------------------------------
+    # 6. 5-Minute Read Auto-Fallback Worker Tick
+    # ------------------------------------------------------------------
+    def process_due_opening_fallbacks(self, now_ts: Optional[float] = None) -> int:
+        """Advance all OPENING_SENT rows where user read the Opening DM >= fallback minutes ago without tapping the button."""
+        due_rows = self.store.find_due_opening_fallbacks(now_ts=now_ts)
+        processed = 0
+        for row in due_rows:
+            campaign = self.store.get_campaign(row["campaign_id"])
+            if not campaign or campaign["status"] != "LIVE":
+                continue
+            client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+            if client is None:
+                continue
+            state = self.store.update_dm_state(row["id"], fallback_triggered=1) or row
+            self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=False)
+            processed += 1
+        return processed

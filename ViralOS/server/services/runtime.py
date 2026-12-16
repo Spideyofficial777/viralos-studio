@@ -21,6 +21,7 @@ from ViralOS.server.analytics.service import AnalyticsService
 from ViralOS.server.youtube_analytics.service import YouTubeAnalyticsService
 from ViralOS.server.instagram import InstagramAutomationWorker, InstagramStore
 from ViralOS.server.instagram.funnel import FunnelEngine
+from ViralOS.server.campaigns import CampaignFallbackWorker, CampaignService, CampaignStore
 from ViralOS.server.services.db import Database
 from ViralOS.server.services.mailsetu import MailSetuClient
 from ViralOS.server.services.uploaders import CloudUploaders
@@ -262,3 +263,8 @@ ig_funnel = FunnelEngine(
 )
 ig_worker = InstagramAutomationWorker(store=ig_store, funnel=ig_funnel)
 analytics_service.ig_store = ig_store
+
+# Zero-Touch Comment-to-DM Auto-Campaigns singletons
+campaign_store = CampaignStore(DATA_DIR / "viralos.db")
+campaign_service = CampaignService(store=campaign_store, ig_store=ig_store)
+campaign_worker = CampaignFallbackWorker(service=campaign_service, poll_interval_sec=30.0)

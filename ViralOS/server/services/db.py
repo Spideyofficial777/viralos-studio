@@ -61,6 +61,7 @@ class Database:
                     source_type TEXT DEFAULT 'api',
                     source_ref TEXT DEFAULT '',
                     cover_ref TEXT DEFAULT '',
+                    campaign_meta_json TEXT DEFAULT '',
                     thumbnail TEXT DEFAULT '',
                     duration_sec REAL DEFAULT 0,
                     status TEXT DEFAULT 'queued',
@@ -127,6 +128,8 @@ class Database:
             job_cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
             if "cover_ref" not in job_cols:
                 conn.execute("ALTER TABLE jobs ADD COLUMN cover_ref TEXT DEFAULT ''")
+            if "campaign_meta_json" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN campaign_meta_json TEXT DEFAULT ''")
             # Backfill missing usernames for existing accounts
             for row in conn.execute("SELECT id, email, username FROM users").fetchall():
                 if not (row["username"] or "").strip():
@@ -394,8 +397,8 @@ class Database:
                 """
                 INSERT INTO jobs (
                     job_id, user_id, source_key, title, yt_description, ig_caption, tags_json, platforms_json,
-                    privacy, source_type, source_ref, cover_ref, status, scheduled_for, max_retries, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    privacy, source_type, source_ref, cover_ref, campaign_meta_json, status, scheduled_for, max_retries, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     job["job_id"],
@@ -410,6 +413,7 @@ class Database:
                     job.get("source_type", "api"),
                     job.get("source_ref", ""),
                     job.get("cover_ref", ""),
+                    job.get("campaign_meta_json", ""),
                     job.get("status", "queued"),
                     float(job.get("scheduled_for", 0) or 0),
                     int(job.get("max_retries", 3)),

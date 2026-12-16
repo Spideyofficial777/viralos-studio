@@ -16,6 +16,7 @@ from ViralOS.server.services.runtime import (
     _active_jobs,
     _active_jobs_lock,
     analytics_service,
+    campaign_service,
     youtube_analytics_service,
     db,
     gem_processor,
@@ -153,6 +154,25 @@ def _execute_job_inner(job_id: str):
                     db.log_event("instagram.next_reel_attached", f"Auto-attached {attached} next_reel campaign(s) to Reel {ig_id}", user_id=uid)
             except Exception as aexc:
                 log.warning("next_reel attach error: %s", aexc)
+            try:
+                raw_camp_meta = (job.get("campaign_meta_json") or "").strip()
+                if raw_camp_meta:
+                    camp_meta = json.loads(raw_camp_meta)
+                    _camp_svc = resolve_app_attr("campaign_service", campaign_service)
+                    created_camp = _camp_svc.auto_create_from_drive_publish(
+                        user_id=uid,
+                        media_id=ig_id,
+                        post_title=yt_title,
+                        sidecar_meta=camp_meta,
+                    )
+                    if created_camp:
+                        db.log_event(
+                            "campaigns.auto_created",
+                            f"Auto-created campaign #{created_camp['id']} ({created_camp['status']}) for Reel {ig_id}",
+                            user_id=uid,
+                        )
+            except Exception as c_exc:
+                log.warning("Zero-touch campaign auto-create error (job=%s): %s", job_id, c_exc)
 
         db.update_job(job_id, status="done", youtube_url=yt_url, instagram_id=ig_id, error="")
         try:
@@ -273,6 +293,14 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
             "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
             "source_type": "drive", "source_ref": mp4["id"],
             "cover_ref": (cover_file or {}).get("id", ""),
+            "campaign_meta_json": json.dumps({
+                k: meta[k] for k in (
+                    "comment_keyword", "source_url", "dm_message", "dm_button_title",
+                    "public_replies", "public_reply", "follow_required",
+                    "opening_dm_enabled", "opening_dm_text", "opening_dm_button",
+                    "opening_dm_fallback_minutes", "auto_live_threshold",
+                ) if k in meta
+            }) if any(k in meta for k in ("comment_keyword", "source_url")) else "",
             "status": status,
             "scheduled_for": sched, "max_retries": user_max_retries(uid),
         })

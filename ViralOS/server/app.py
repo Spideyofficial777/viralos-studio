@@ -13,6 +13,7 @@ from ViralOS.server.analytics import create_analytics_blueprint
 from ViralOS.server.youtube_analytics import create_youtube_analytics_blueprint
 from ViralOS.server.fetcher import create_fetcher_blueprint
 from ViralOS.server.instagram import create_instagram_blueprint
+from ViralOS.server.campaigns import create_campaigns_blueprint
 from ViralOS.server.routes import (
     admin_bp,
     auth_bp,
@@ -37,6 +38,9 @@ from ViralOS.server.services.runtime import (
     THUMB_DIR,
     UPLOAD_DIR,
     analytics_service,
+    campaign_service,
+    campaign_store,
+    campaign_worker,
     youtube_analytics_service,
     db,
     default_admin,
@@ -171,7 +175,7 @@ _LEGACY_ENDPOINT_MAP = {
 
 
 def _wants_json_error() -> bool:
-    if request.path.startswith("/api/") or request.path.startswith("/analytics/api/"):
+    if request.path.startswith("/api/") or request.path.startswith("/analytics/api/") or request.path.startswith("/campaigns/api/"):
         return True
     best = request.accept_mimetypes.best_match(["application/json", "text/html"])
     return best == "application/json" and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
@@ -271,6 +275,16 @@ def create_app() -> Flask:
             get_user_uploaders=get_user_uploaders,
         )
     )
+    flask_app.register_blueprint(
+        create_campaigns_blueprint(
+            store=campaign_store,
+            service=campaign_service,
+            ig_store=ig_store,
+            require_login=require_login,
+            require_api_user=require_api_user,
+            get_public_base_url=user_public_base_url,
+        )
+    )
 
     for _err_code in (400, 403, 404, 405, 429, 500, 502, 503):
         @flask_app.errorhandler(_err_code)
@@ -287,6 +301,7 @@ app = create_app()
 if not cfg.DISABLE_POLLER:
     threading.Thread(target=_background_scheduler, daemon=True).start()
     ig_worker.start()
+    campaign_worker.start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=cfg.PORT, debug=False)
