@@ -1,0 +1,667 @@
+{% extends "base.html" %}
+{% block title %}Zero-Touch Auto-Campaigns — ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold border mb-2"
+           style="background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent);">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span>Zero-Touch Drive &rarr; Reels &rarr; Comment-to-DM</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-display font-bold tracking-tight" style="color: var(--v-text);">
+        Auto-Campaigns
+      </h1>
+      <p class="text-sm mt-1" style="color: var(--v-text-muted);">
+        Auto-created from Drive <code>.json</code> sidecars with 10-comment threshold buffering, anti-spam replies, 5-min read fallback, and Follow-Gate.
+      </p>
+    </div>
+    <div class="flex items-center gap-2.5 shrink-0">
+      <button type="button" onclick="loadAll()" class="btn-soft border"
+              style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">
+        Refresh
+      </button>
+      <button type="button" onclick="openCampaignModal()" class="btn-pro btn-primary">
+        + New Campaign
+      </button>
+    </div>
+  </div>
+
+  <!-- Per-User & Per-Account Isolation Bar -->
+  <div class="v-panel rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
+        {{ (active_account.username[0]|upper) if active_account.username else 'IG' }}
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-sm font-semibold truncate" style="color: var(--v-text);" id="activeAccountLabel">
+            {{ '@' ~ active_account.username if active_account.username else 'No Instagram Account Connected' }}
+          </span>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+            Account Isolated
+          </span>
+        </div>
+        <p class="text-xs mt-0.5" style="color: var(--v-text-subtle);">
+          Private to your login &middot; Campaigns &amp; settings here never affect any other user or Instagram account.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      {% if accounts|length > 1 %}
+      <label class="text-xs font-medium" style="color: var(--v-text-muted);" for="accountSelector">Account:</label>
+      <select id="accountSelector" onchange="switchAccount(this.value)"
+              class="px-3 py-2 rounded-xl border text-xs font-semibold"
+              style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+        {% for acc in accounts %}
+        <option value="{{ acc.instagram_id }}" {{ 'selected' if acc.instagram_id == active_account.instagram_id else '' }}>
+          @{{ acc.username or acc.instagram_id }}
+        </option>
+        {% endfor %}
+      </select>
+      {% elif not accounts %}
+      <a href="{{ url_for('connections_page') }}" class="btn-soft border text-xs"
+         style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-accent);">
+        Connect Instagram &rarr;
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- KPI Strip -->
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Total Campaigns</p>
+      <p id="kpiTotal" class="text-2xl font-display font-bold tabular-nums mt-1" style="color: var(--v-text);">0</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Live Now</p>
+      <p id="kpiLive" class="text-2xl font-display font-bold tabular-nums mt-1 text-emerald-400">0</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Waiting Threshold</p>
+      <p id="kpiWaiting" class="text-2xl font-display font-bold tabular-nums mt-1 text-amber-400">0</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">DMs Delivered</p>
+      <p id="kpiCompleted" class="text-2xl font-display font-bold tabular-nums mt-1 text-blue-400">0</p>
+    </div>
+    <div class="v-panel rounded-2xl border p-4 col-span-2 sm:col-span-1">
+      <p class="text-[11px] font-medium" style="color: var(--v-text-subtle);">Follow Conversions</p>
+      <p id="kpiFollows" class="text-2xl font-display font-bold tabular-nums mt-1 text-violet-400">0</p>
+    </div>
+  </div>
+
+  <!-- View Switcher Tabs -->
+  <div class="inline-flex p-1 rounded-xl border" style="background: var(--v-inset); border-color: var(--v-border);">
+    <button type="button" id="tabBtnCampaigns" onclick="switchTab('campaigns')"
+            class="px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white">
+      Active &amp; Armed Campaigns
+    </button>
+    <button type="button" id="tabBtnSettings" onclick="switchTab('settings')"
+            class="px-4 py-2 rounded-lg text-xs font-semibold transition" style="color: var(--v-text-muted);">
+      Account Campaign Settings &amp; Webhook
+    </button>
+  </div>
+
+  <!-- TAB 1: Campaigns List -->
+  <section id="panelCampaigns" class="space-y-4">
+    <div id="campaignsList" class="space-y-3">
+      <div class="v-panel rounded-2xl border p-8 text-center text-sm" style="color: var(--v-text-muted);">
+        Loading campaigns...
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Per-Account Campaign Settings -->
+  <section id="panelSettings" class="hidden space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Left 2 cols: Automation Defaults -->
+      <div class="lg:col-span-2 v-panel rounded-2xl border p-5 space-y-5">
+        <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--v-border);">
+          <div>
+            <h2 class="text-base font-display font-bold" style="color: var(--v-text);">Default Automation Settings</h2>
+            <p class="text-xs mt-0.5" style="color: var(--v-text-subtle);">
+              Applied automatically to new Drive-published Reels for this Instagram account only.
+            </p>
+          </div>
+          <button type="button" onclick="saveSettings()" class="btn-pro btn-primary !min-h-[38px] !py-1.5 !px-4 text-xs">
+            Save Settings
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold mb-1.5" style="color: var(--v-text-muted);">
+              Auto-Live Comment Threshold
+            </label>
+            <input id="setThreshold" type="number" min="0" max="10000" value="{{ settings.auto_live_threshold }}"
+                   class="w-full px-3 py-2 rounded-xl border text-sm"
+                   style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+            <p class="text-[11px] mt-1" style="color: var(--v-text-subtle);">Default: 10 comments (set 0 to go LIVE immediately).</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1.5" style="color: var(--v-text-muted);">
+              Default DM Button Title (max 20 chars)
+            </label>
+            <input id="setDmButtonTitle" type="text" maxlength="20" value="{{ settings.dm_button_title }}"
+                   class="w-full px-3 py-2 rounded-xl border text-sm"
+                   style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+          </div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="v-inset rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Follow Required (Follow-Gate)</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Verify follower status before sending link DM.</p>
+            </div>
+            <input id="setFollowRequired" type="checkbox" class="v-switch is-live" {{ 'checked' if settings.follow_required else '' }} />
+          </label>
+
+          <label class="v-inset rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Opening DM (24h Window)</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--v-text-subtle);">Send Opening DM + auto-fallback after read.</p>
+            </div>
+            <input id="setOpeningEnabled" type="checkbox" class="v-switch is-live" {{ 'checked' if settings.opening_dm_enabled else '' }} />
+          </label>
+        </div>
+
+        <!-- Opening DM Config -->
+        <div class="v-inset rounded-xl p-4 space-y-3">
+          <p class="text-xs font-semibold" style="color: var(--v-text);">Opening DM &amp; Read Auto-Fallback</p>
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--v-text-muted);">Opening DM Text</label>
+            <textarea id="setOpeningText" rows="2"
+                      class="w-full px-3 py-2 rounded-xl border text-sm"
+                      style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);">{{ settings.opening_dm_text }}</textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium mb-1" style="color: var(--v-text-muted);">Opening Button Label (max 20 chars)</label>
+              <input id="setOpeningBtn" type="text" maxlength="20" value="{{ settings.opening_dm_button }}"
+                     class="w-full px-3 py-2 rounded-xl border text-sm"
+                     style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium mb-1" style="color: var(--v-text-muted);">Auto-Fallback After Read (minutes)</label>
+              <input id="setFallbackMins" type="number" min="1" max="1440" value="{{ settings.opening_dm_fallback_minutes }}"
+                     class="w-full px-3 py-2 rounded-xl border text-sm"
+                     style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Randomized Anti-Spam Public Replies -->
+        <div class="v-inset rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-semibold" style="color: var(--v-text);">Default Anti-Spam Public Replies</p>
+              <p class="text-[11px]" style="color: var(--v-text-subtle);">Randomly rotated per comment — never repeats twice in a row.</p>
+            </div>
+            <button type="button" onclick="addReplyRow()" class="btn-soft border !min-h-[32px] !py-1 !px-3 text-xs"
+                    style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-accent);">
+              + Add Reply
+            </button>
+          </div>
+          <div id="repliesEditor" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Right col: Meta Webhook Setup -->
+      <div class="v-panel rounded-2xl border p-5 space-y-4 h-fit">
+        <div>
+          <h2 class="text-base font-display font-bold" style="color: var(--v-text);">Meta Webhook Setup</h2>
+          <p class="text-xs mt-1" style="color: var(--v-text-subtle);">
+            Paste these into Meta App Dashboard &rarr; Instagram &rarr; Webhooks (subscribe to <code>comments</code> and <code>messages</code>).
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold mb-1" style="color: var(--v-text-muted);">Callback URL</label>
+          <div class="flex items-center gap-2">
+            <input id="webhookUrlInput" type="text" readonly value="{{ webhook_url }}"
+                   class="w-full px-3 py-2 rounded-xl border text-xs font-mono"
+                   style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+            <button type="button" onclick="copyText('webhookUrlInput')" class="btn-soft border !min-h-[36px] !px-3 text-xs shrink-0"
+                    style="background: var(--v-surface-2); border-color: var(--v-border); color: var(--v-text);">
+              Copy
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold mb-1" style="color: var(--v-text-muted);">Verify Token</label>
+          <div class="flex items-center gap-2">
+            <input id="setVerifyToken" type="text" value="{{ settings.webhook_verify_token }}"
+                   class="w-full px-3 py-2 rounded-xl border text-xs font-mono"
+                   style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+            <button type="button" onclick="copyText('setVerifyToken')" class="btn-soft border !min-h-[36px] !px-3 text-xs shrink-0"
+                    style="background: var(--v-surface-2); border-color: var(--v-border); color: var(--v-text);">
+              Copy
+            </button>
+          </div>
+        </div>
+
+        <div class="v-inset rounded-xl p-3 text-[11px] space-y-1.5" style="color: var(--v-text-muted);">
+          <p class="font-semibold" style="color: var(--v-text);">How Drive Sidecars Work</p>
+          <p>Include <code>comment_keyword</code> and <code>source_url</code> in your Reel's Drive <code>.json</code> file. As soon as ViralOS publishes the Reel, a campaign is auto-created in <code>WAITING_THRESHOLD</code> and flips to <code>LIVE</code> with automatic backfill once comments reach your threshold.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Create / Edit Campaign Modal -->
+<div id="campaignModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+  <div class="v-panel rounded-2xl border w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4">
+    <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--v-border);">
+      <h3 id="modalTitle" class="text-base font-display font-bold" style="color: var(--v-text);">New Auto-Campaign</h3>
+      <button type="button" onclick="closeCampaignModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+    </div>
+
+    <input type="hidden" id="editCampaignId" value="" />
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Instagram Media ID *</label>
+          <input id="mMediaId" type="text" placeholder="17981234567890"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Comment Keyword *</label>
+          <input id="mKeyword" type="text" placeholder="AGENT"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Post Title</label>
+        <input id="mTitle" type="text" placeholder="Free AI Tool Reel"
+               class="w-full px-3 py-2 rounded-xl border text-sm"
+               style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Target URL (Button Only — Never in DM Text) *</label>
+        <input id="mUrl" type="url" placeholder="https://example.com/tool"
+               class="w-full px-3 py-2 rounded-xl border text-sm"
+               style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">DM Message (Raw URLs Auto-Stripped)</label>
+        <textarea id="mDmMsg" rows="2" placeholder="Hey! Here is the free AI tool from today's reel. Tap the button below to access it instantly."
+                  class="w-full px-3 py-2 rounded-xl border text-sm"
+                  style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">DM Button Title (max 20 chars)</label>
+          <input id="mBtnTitle" type="text" maxlength="20" placeholder="Get Free Access"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Auto-Live Threshold</label>
+          <input id="mThreshold" type="number" min="0" max="10000" value="10"
+                 class="w-full px-3 py-2 rounded-xl border text-sm"
+                 style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <label class="flex items-center gap-2 text-xs font-medium cursor-pointer" style="color: var(--v-text);">
+          <input id="mFollowReq" type="checkbox" class="v-switch is-live" checked />
+          <span>Follow-Gate</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs font-medium cursor-pointer" style="color: var(--v-text);">
+          <input id="mOpeningOn" type="checkbox" class="v-switch is-live" checked />
+          <span>Opening DM</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-2 pt-3 border-t" style="border-color: var(--v-border);">
+      <button type="button" onclick="closeCampaignModal()" class="btn-soft border"
+              style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Cancel</button>
+      <button type="button" onclick="submitCampaignModal()" class="btn-pro btn-primary">Save Campaign</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let activeAccountId = {{ active_account.instagram_id | tojson }};
+  let cachedCampaigns = [];
+  let cachedSettings = {{ settings | tojson }};
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm px-4 py-3 rounded-xl text-sm font-medium shadow-2xl border backdrop-blur z-50 ' +
+      (isError ? 'bg-rose-950/90 border-rose-500/40 text-rose-200' : 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200');
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 3600);
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function switchTab(tab) {
+    const isCamp = tab === 'campaigns';
+    document.getElementById('panelCampaigns').classList.toggle('hidden', !isCamp);
+    document.getElementById('panelSettings').classList.toggle('hidden', isCamp);
+    const b1 = document.getElementById('tabBtnCampaigns');
+    const b2 = document.getElementById('tabBtnSettings');
+    if (isCamp) {
+      b1.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
+      b2.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-400';
+    } else {
+      b2.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
+      b1.className = 'px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-400';
+    }
+  }
+
+  function switchAccount(acctId) {
+    activeAccountId = acctId || '';
+    const url = new URL(window.location.href);
+    if (activeAccountId) url.searchParams.set('ig_account_id', activeAccountId);
+    else url.searchParams.delete('ig_account_id');
+    window.history.replaceState({}, '', url.toString());
+    loadAll();
+  }
+
+  function copyText(inputId) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    navigator.clipboard.writeText(el.value || '').then(() => showToast('Copied to clipboard!'));
+  }
+
+  function renderRepliesEditor(list) {
+    const wrap = document.getElementById('repliesEditor');
+    wrap.innerHTML = '';
+    (list || []).forEach((txt) => addReplyRow(txt));
+    if (!wrap.children.length) addReplyRow('');
+  }
+
+  function addReplyRow(val = '') {
+    const wrap = document.getElementById('repliesEditor');
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-2';
+    row.innerHTML = `
+      <input type="text" class="reply-line w-full px-3 py-2 rounded-xl border text-xs"
+             style="background: var(--v-surface); border-color: var(--v-border); color: var(--v-text);"
+             value="${escHtml(val)}" placeholder="e.g. Sent to your DM! Check your inbox 🚀" />
+      <button type="button" onclick="this.parentElement.remove()" class="px-2.5 py-2 rounded-lg border border-rose-500/30 text-rose-400 text-xs hover:bg-rose-500/10">&times;</button>
+    `;
+    wrap.appendChild(row);
+  }
+
+  function statusBadge(c) {
+    if (c.status === 'LIVE') {
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> LIVE
+      </span>`;
+    }
+    if (c.status === 'PAUSED') {
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-500/15 text-slate-300 border border-slate-500/30">
+        PAUSED
+      </span>`;
+    }
+    const cur = c.current_comment_count || 0;
+    const thr = c.auto_live_threshold || 10;
+    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+      Waiting: ${cur} / ${thr} comments &rarr; LIVE
+    </span>`;
+  }
+
+  function renderCampaigns(items) {
+    const list = document.getElementById('campaignsList');
+    if (!items || !items.length) {
+      list.innerHTML = `
+        <div class="v-panel rounded-2xl border p-8 text-center space-y-2">
+          <p class="text-sm font-semibold" style="color: var(--v-text);">No Auto-Campaigns for this account yet</p>
+          <p class="text-xs max-w-md mx-auto" style="color: var(--v-text-muted);">
+            Publish a Reel from Google Drive with <code>comment_keyword</code> &amp; <code>source_url</code> in its <code>.json</code> sidecar, or click <strong>+ New Campaign</strong>.
+          </p>
+        </div>`;
+      return;
+    }
+
+    list.innerHTML = items.map(c => {
+      const st = c.stats || {};
+      const cur = c.current_comment_count || 0;
+      const thr = Math.max(1, c.auto_live_threshold || 1);
+      const pct = c.status === 'LIVE' ? 100 : Math.min(100, Math.round((cur / thr) * 100));
+      return `
+        <div class="v-panel rounded-2xl border p-4 sm:p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${statusBadge(c)}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/25">
+                  Keyword: ${escHtml(c.comment_keyword)}
+                </span>
+                ${c.follow_required ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/25">Follow-Gate</span>' : ''}
+                ${c.opening_dm_enabled ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">Opening DM (${c.opening_dm_fallback_minutes}m fallback)</span>` : ''}
+              </div>
+              <h3 class="text-sm sm:text-base font-display font-bold truncate" style="color: var(--v-text);">
+                ${escHtml(c.post_title || ('Reel ' + c.media_id))}
+              </h3>
+              <p class="text-xs truncate" style="color: var(--v-text-subtle);">
+                Media: <code>${escHtml(c.media_id)}</code> &middot; URL:
+                <a href="${escHtml(c.source_url)}" target="_blank" rel="noopener" class="text-blue-400 hover:underline">${escHtml(c.source_url)}</a>
+              </p>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+              ${c.status === 'WAITING_THRESHOLD' ? `<button type="button" onclick="goLiveNow(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Go Live Now</button>` : ''}
+              ${c.status === 'PAUSED'
+                ? `<button type="button" onclick="resumeCampaign(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Resume</button>`
+                : `<button type="button" onclick="pauseCampaign(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text-muted);">Pause</button>`}
+              <button type="button" onclick="openCampaignModal(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold border" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">Edit</button>
+              <button type="button" onclick="deleteCampaign(${c.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-rose-500/30 text-rose-400 hover:bg-rose-500/10">Delete</button>
+            </div>
+          </div>
+
+          ${c.status === 'WAITING_THRESHOLD' ? `
+          <div class="space-y-1">
+            <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--v-inset);">
+              <div class="h-full bg-amber-400 rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>` : ''}
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs">
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Comments</span>
+              <span class="font-bold tabular-nums" style="color: var(--v-text);">${cur}</span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Buffered</span>
+              <span class="font-bold tabular-nums text-amber-300">${st.buffered || 0}</span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Opening Sent</span>
+              <span class="font-bold tabular-nums text-cyan-300">${st.opening_sent || 0}</span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">DMs Delivered</span>
+              <span class="font-bold tabular-nums text-emerald-400">${st.completed || 0}</span>
+            </div>
+            <div class="v-inset rounded-xl px-3 py-2">
+              <span class="block text-[10px]" style="color: var(--v-text-subtle);">Follow Conversions</span>
+              <span class="font-bold tabular-nums text-violet-400">${st.follow_conversions || 0}</span>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function loadAll() {
+    const q = activeAccountId ? `?ig_account_id=${encodeURIComponent(activeAccountId)}` : '';
+    try {
+      const [cRes, sRes] = await Promise.all([
+        fetch('/campaigns/api/list' + q),
+        fetch('/campaigns/api/settings' + q),
+      ]);
+      const cData = await cRes.json();
+      const sData = await sRes.json();
+      if (cData.campaigns) {
+        cachedCampaigns = cData.campaigns;
+        renderCampaigns(cachedCampaigns);
+        const t = cData.totals || {};
+        document.getElementById('kpiTotal').textContent = t.total ?? 0;
+        document.getElementById('kpiLive').textContent = t.live ?? 0;
+        document.getElementById('kpiWaiting').textContent = t.waiting ?? 0;
+        document.getElementById('kpiCompleted').textContent = t.dms_completed ?? 0;
+        document.getElementById('kpiFollows').textContent = t.follow_conversions ?? 0;
+        if (cData.active_account) {
+          document.getElementById('activeAccountLabel').textContent =
+            cData.active_account.username ? '@' + cData.active_account.username : 'No Instagram Account Connected';
+        }
+      }
+      if (sData.settings) {
+        cachedSettings = sData.settings;
+        document.getElementById('setThreshold').value = cachedSettings.auto_live_threshold ?? 10;
+        document.getElementById('setDmButtonTitle').value = cachedSettings.dm_button_title || 'Get Free Access';
+        document.getElementById('setFollowRequired').checked = !!cachedSettings.follow_required;
+        document.getElementById('setOpeningEnabled').checked = !!cachedSettings.opening_dm_enabled;
+        document.getElementById('setOpeningText').value = cachedSettings.opening_dm_text || '';
+        document.getElementById('setOpeningBtn').value = cachedSettings.opening_dm_button || 'Send me the link';
+        document.getElementById('setFallbackMins').value = cachedSettings.opening_dm_fallback_minutes ?? 5;
+        document.getElementById('setVerifyToken').value = cachedSettings.webhook_verify_token || '';
+        renderRepliesEditor(cachedSettings.default_public_replies || []);
+      }
+      if (sData.webhook_url) {
+        document.getElementById('webhookUrlInput').value = sData.webhook_url;
+      }
+    } catch (e) {
+      showToast('Could not load campaign data.', true);
+    }
+  }
+
+  async function saveSettings() {
+    const replies = Array.from(document.querySelectorAll('.reply-line')).map(i => i.value.trim()).filter(Boolean);
+    const payload = {
+      ig_account_id: activeAccountId,
+      auto_live_threshold: parseInt(document.getElementById('setThreshold').value || '10', 10),
+      dm_button_title: document.getElementById('setDmButtonTitle').value.trim(),
+      follow_required: document.getElementById('setFollowRequired').checked,
+      opening_dm_enabled: document.getElementById('setOpeningEnabled').checked,
+      opening_dm_text: document.getElementById('setOpeningText').value.trim(),
+      opening_dm_button: document.getElementById('setOpeningBtn').value.trim(),
+      opening_dm_fallback_minutes: parseInt(document.getElementById('setFallbackMins').value || '5', 10),
+      default_public_replies: replies,
+      webhook_verify_token: document.getElementById('setVerifyToken').value.trim(),
+    };
+    const res = await fetch('/campaigns/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error || 'Failed to save settings.', true);
+    showToast('Account campaign settings saved!');
+    loadAll();
+  }
+
+  function openCampaignModal(id = null) {
+    const modal = document.getElementById('campaignModal');
+    const c = id ? cachedCampaigns.find(x => x.id === id) : null;
+    document.getElementById('editCampaignId').value = c ? c.id : '';
+    document.getElementById('modalTitle').textContent = c ? 'Edit Auto-Campaign' : 'New Auto-Campaign';
+    document.getElementById('mMediaId').value = c ? c.media_id : '';
+    document.getElementById('mMediaId').disabled = !!c;
+    document.getElementById('mKeyword').value = c ? c.comment_keyword : 'AGENT';
+    document.getElementById('mTitle').value = c ? c.post_title : '';
+    document.getElementById('mUrl').value = c ? c.source_url : '';
+    document.getElementById('mDmMsg').value = c ? c.dm_message : "Hey! Here is the free AI tool from today's reel. Tap the button below to access it instantly.";
+    document.getElementById('mBtnTitle').value = c ? c.dm_button_title : (cachedSettings.dm_button_title || 'Get Free Access');
+    document.getElementById('mThreshold').value = c ? c.auto_live_threshold : (cachedSettings.auto_live_threshold ?? 10);
+    document.getElementById('mFollowReq').checked = c ? !!c.follow_required : !!cachedSettings.follow_required;
+    document.getElementById('mOpeningOn').checked = c ? !!c.opening_dm_enabled : !!cachedSettings.opening_dm_enabled;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeCampaignModal() {
+    const modal = document.getElementById('campaignModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  async function submitCampaignModal() {
+    const editId = document.getElementById('editCampaignId').value;
+    const body = {
+      ig_account_id: activeAccountId,
+      media_id: document.getElementById('mMediaId').value.trim(),
+      comment_keyword: document.getElementById('mKeyword').value.trim(),
+      post_title: document.getElementById('mTitle').value.trim(),
+      source_url: document.getElementById('mUrl').value.trim(),
+      dm_message: document.getElementById('mDmMsg').value.trim(),
+      dm_button_title: document.getElementById('mBtnTitle').value.trim(),
+      auto_live_threshold: parseInt(document.getElementById('mThreshold').value || '10', 10),
+      follow_required: document.getElementById('mFollowReq').checked,
+      opening_dm_enabled: document.getElementById('mOpeningOn').checked,
+    };
+    const url = editId ? `/campaigns/api/${editId}` : '/campaigns/api/create';
+    const method = editId ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error || 'Could not save campaign.', true);
+    closeCampaignModal();
+    showToast(editId ? 'Campaign updated!' : 'Campaign created!');
+    loadAll();
+  }
+
+  async function goLiveNow(id) {
+    const res = await fetch(`/campaigns/api/${id}/go-live`, {method: 'POST'});
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error || 'Failed to go live.', true);
+    const bf = data.campaign?.backfilled ?? 0;
+    showToast(`Campaign is now LIVE! Backfilled ${bf} buffered comment(s).`);
+    loadAll();
+  }
+
+  async function pauseCampaign(id) {
+    const res = await fetch(`/campaigns/api/${id}/pause`, {method: 'POST'});
+    if (!res.ok) return showToast('Could not pause campaign.', true);
+    showToast('Campaign paused.');
+    loadAll();
+  }
+
+  async function resumeCampaign(id) {
+    const res = await fetch(`/campaigns/api/${id}/resume`, {method: 'POST'});
+    if (!res.ok) return showToast('Could not resume campaign.', true);
+    showToast('Campaign resumed.');
+    loadAll();
+  }
+
+  async function deleteCampaign(id) {
+    if (!confirm('Delete this campaign and its DM tracking history?')) return;
+    const res = await fetch(`/campaigns/api/${id}`, {method: 'DELETE'});
+    if (!res.ok) return showToast('Could not delete campaign.', true);
+    showToast('Campaign deleted.');
+    loadAll();
+  }
+
+  loadAll();
+</script>
+{% endblock %}
