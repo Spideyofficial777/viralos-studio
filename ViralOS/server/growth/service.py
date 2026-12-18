@@ -203,7 +203,7 @@ class GrowthService:
 
         try:
             mail = self.get_user_mailsetu(uid)
-            if mail and mail.configured():
+            if mail and mail.configured:
                 mail.send_health_alert(report["alerts"], disk_info=report["disk"], recipient=recipient)
                 self.db.set_setting(uid, "growth_last_health_alert_ts", str(int(now)))
                 self.db.log_event("growth.health_alert", f"Sent health alert ({len(report['alerts'])} warning(s))", user_id=uid)
@@ -669,7 +669,7 @@ class GrowthService:
 
         payload = self.build_daily_digest_payload(uid)
         mail = self.get_user_mailsetu(uid)
-        if not mail or not mail.configured():
+        if not mail or not mail.configured:
             return {"sent": False, "reason": "mail_not_configured"}
 
         mail.send_daily_digest(
