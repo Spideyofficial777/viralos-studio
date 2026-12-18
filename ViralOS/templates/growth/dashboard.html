@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% block title %}Growth & Health Hub — ViralOS Studio{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-6 pb-20">
+  <!-- Header -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="font-display text-2xl font-bold tracking-tight">Growth &amp; Health Hub</h1>
+      <p class="text-sm text-slate-400 mt-0.5">Auto Disk Guard, Peak-Time Scheduling, YouTube CTA Comments, Winner Repost &amp; Hook A/B Insights.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button onclick="cleanDiskNow()" class="btn-soft border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs px-3.5 py-2 rounded-xl">Clean Disk Now</button>
+      <button onclick="retryFailedNow()" class="btn-soft border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs px-3.5 py-2 rounded-xl">Retry All Failed</button>
+      <button onclick="sendDigestNow()" class="btn-pro btn-primary text-xs px-3.5 py-2 rounded-xl">Send Digest Now</button>
+    </div>
+  </div>
+
+  <!-- 1. Health & Disk Guard Cards -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs uppercase tracking-wider text-slate-400">Server Storage</span>
+        <span id="diskBadge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Loading...</span>
+      </div>
+      <div id="diskHeadline" class="text-xl font-bold">—</div>
+      <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+        <div id="diskBar" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
+      </div>
+      <div id="diskSub" class="text-xs text-slate-400">—</div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs uppercase tracking-wider text-slate-400">Tokens &amp; Cookies</span>
+        <span id="healthBadge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Checking...</span>
+      </div>
+      <div id="cookieStatus" class="text-sm font-medium text-slate-200">—</div>
+      <div id="igTokenStatus" class="text-xs text-slate-400">—</div>
+      <div id="failedCountStatus" class="text-xs text-slate-400">—</div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs uppercase tracking-wider text-slate-400">Smart Peak Slots</span>
+        <span id="peakSourceBadge" class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300">—</span>
+      </div>
+      <div id="peakSlotsList" class="flex flex-wrap gap-1.5 pt-1"></div>
+      <div id="nextSlotLabel" class="text-xs text-slate-400">Next smart slot: —</div>
+    </div>
+  </div>
+
+  <!-- Alerts Banner -->
+  <div id="alertsBox" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-1.5">
+    <div class="text-xs font-semibold uppercase tracking-wider text-amber-300">Active Health Warnings</div>
+    <ul id="alertsList" class="list-disc list-inside text-sm text-amber-100 space-y-1"></ul>
+  </div>
+
+  <!-- 2. Growth Automation Controls -->
+  <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-lg font-semibold">Automation Controls</h2>
+      <button onclick="saveGrowthSettings()" class="btn-pro btn-primary text-xs px-4 py-2 rounded-xl">Save Settings</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">Auto Disk Guard</div>
+          <div class="text-xs text-slate-400">Auto-clean pip cache, stale media &amp; logs above 80% storage</div>
+        </div>
+        <input id="set_auto_disk_guard" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">Proactive Health Alerts</div>
+          <div class="text-xs text-slate-400">Email warning on low disk, expiring IG token, or stale cookies</div>
+        </div>
+        <input id="set_health_alerts_enabled" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">Smart Peak-Time Auto-Scheduler</div>
+          <div class="text-xs text-slate-400">Auto-schedule Drive clips at your best-performing hours</div>
+        </div>
+        <input id="set_smart_peak_scheduling" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">Auto Cross-Post Winners</div>
+          <div class="text-xs text-slate-400">Auto-queue YT-only or IG-only winners to the missing platform</div>
+        </div>
+        <input id="set_auto_crosspost_winners" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">Daily Performance &amp; Health Digest</div>
+          <div class="text-xs text-slate-400">Send 24h summary email (top clip, leads, disk &amp; alerts)</div>
+        </div>
+        <input id="set_daily_digest_enabled" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+        <div>
+          <div class="font-medium">YouTube Auto CTA Comment</div>
+          <div class="text-xs text-slate-400">Post creator comment immediately after Shorts upload</div>
+        </div>
+        <input id="set_yt_auto_comment_enabled" type="checkbox" class="h-4 w-4 accent-cyan-500" />
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+      <div class="md:col-span-2">
+        <label class="block text-xs text-slate-400 mb-1">Default YouTube CTA Comment (overridden by sidecar <code>yt_comment</code>)</label>
+        <input id="set_yt_auto_comment_text" type="text" placeholder="Part 2 चाहिए? Comment PART 2 &amp; Subscribe!" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Container Disk Limit (MB)</label>
+        <input id="set_disk_limit_mb" type="number" min="0" step="50" value="500" class="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Hook & Hashtag A/B Insights -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-lg font-semibold">Hook Style A/B Insights</h2>
+        <span id="hookBestBadge" class="text-xs px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300">—</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">Hook Pattern</th>
+              <th class="py-2 text-right">Clips</th>
+              <th class="py-2 text-right">Avg Views</th>
+              <th class="py-2 text-right">Best</th>
+            </tr>
+          </thead>
+          <tbody id="hookTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+      <h2 class="font-display text-lg font-semibold">Top Performing Hashtags</h2>
+      <div id="hashtagList" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- 4. Winner Cross-Post & Evergreen Repost -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-lg font-semibold">Cross-Post Candidates</h2>
+        <button onclick="crosspostWinnersNow()" class="btn-soft border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-xs px-3 py-1.5 rounded-xl">Cross-Post Top 2</button>
+      </div>
+      <div id="crosspostList" class="space-y-2 text-sm"></div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+      <h2 class="font-display text-lg font-semibold">Evergreen Repost Winners (30+ Days)</h2>
+      <div id="evergreenList" class="space-y-2 text-sm"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function hdrs() { return { 'Content-Type': 'application/json' }; }
+
+  async function loadGrowthOverview() {
+    const r = await fetch('/api/growth/overview');
+    if (!r.ok) return;
+    const d = await r.json();
+
+    // Disk card
+    const disk = d.health.disk || {};
+    document.getElementById('diskHeadline').textContent = `${disk.used_mb || 0} / ${disk.total_mb || 0} MB`;
+    document.getElementById('diskBar').style.width = `${Math.min(100, disk.used_pct || 0)}%`;
+    document.getElementById('diskBar').className = 'h-full transition-all ' + (
+      disk.status === 'critical' ? 'bg-rose-500' : disk.status === 'warning' ? 'bg-amber-500' : 'bg-emerald-500'
+    );
+    document.getElementById('diskBadge').textContent = `${disk.used_pct || 0}% · ${(disk.status || 'ok').toUpperCase()}`;
+    const b = disk.breakdown_mb || {};
+    document.getElementById('diskSub').textContent = `Free: ${disk.free_mb || 0} MB · Media: ${b.media || 0} MB · DB: ${b.database || 0} MB`;
+
+    // Tokens & Cookies card
+    document.getElementById('healthBadge').textContent = (d.health.overall || 'ok').toUpperCase();
+    const ck = d.health.yt_cookies || {};
+    document.getElementById('cookieStatus').textContent = ck.present
+      ? `YouTube Cookies: ${ck.age_days} days old`
+      : 'YouTube Cookies: Not uploaded';
+    const expIg = d.health.expiring_ig_accounts || [];
+    document.getElementById('igTokenStatus').textContent = expIg.length
+      ? `Expiring IG: ${expIg.map(a => '@' + a.username + ' (' + a.days_left + 'd)').join(', ')}`
+      : 'Instagram tokens healthy';
+    document.getElementById('failedCountStatus').textContent = `Failed clips in queue: ${d.health.failed_jobs_count || 0}`;
+
+    // Alerts
+    const alerts = d.health.alerts || [];
+    const abox = document.getElementById('alertsBox');
+    if (alerts.length) {
+      abox.classList.remove('hidden');
+      document.getElementById('alertsList').innerHTML = alerts.map(a => `<li>${a}</li>`).join('');
+    } else {
+      abox.classList.add('hidden');
+    }
+
+    // Peak slots
+    const pk = d.peak_slots || {};
+    document.getElementById('peakSourceBadge').textContent = pk.source === 'analytics' ? 'From Analytics' : 'IST Defaults';
+    document.getElementById('peakSlotsList').innerHTML = (pk.peak_slots || [])
+      .map(s => `<span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-200 text-xs font-semibold">${s.label}</span>`)
+      .join('');
+    document.getElementById('nextSlotLabel').textContent = `Next smart slot: ${pk.next_slot_local || '—'}`;
+
+    // Settings
+    const s = d.settings || {};
+    for (const k of ['auto_disk_guard','health_alerts_enabled','smart_peak_scheduling','auto_crosspost_winners','daily_digest_enabled','yt_auto_comment_enabled']) {
+      const el = document.getElementById('set_' + k);
+      if (el) el.checked = !!s[k];
+    }
+    document.getElementById('set_yt_auto_comment_text').value = s.yt_auto_comment_text || '';
+    document.getElementById('set_disk_limit_mb').value = s.disk_limit_mb || 500;
+
+    // Hook insights
+    const hi = d.hook_insights || {};
+    document.getElementById('hookBestBadge').textContent = hi.best_hook_style || '—';
+    const tbody = document.getElementById('hookTableBody');
+    tbody.innerHTML = (hi.hook_styles || []).length
+      ? hi.hook_styles.map(r => `<tr><td class="py-2 font-medium">${r.style}</td><td class="py-2 text-right">${r.clips}</td><td class="py-2 text-right">${r.avg_views}</td><td class="py-2 text-right text-emerald-400">${r.max_views}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="py-4 text-center text-slate-500">Publish clips to build hook A/B insights.</td></tr>';
+
+    const hlist = document.getElementById('hashtagList');
+    hlist.innerHTML = (hi.top_hashtags || []).length
+      ? hi.top_hashtags.map(t => `<span class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-200 text-xs">${t.tag} · <span class="text-cyan-300">${t.avg_views} avg</span></span>`).join('')
+      : '<span class="text-sm text-slate-500">No hashtags analyzed yet.</span>';
+
+    // Cross-post candidates
+    const cp = d.crosspost_candidates || [];
+    document.getElementById('crosspostList').innerHTML = cp.length
+      ? cp.map(c => `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800"><div class="truncate"><div class="font-medium truncate">${c.title}</div><div class="text-xs text-slate-400">Missing: ${c.missing_platform} · Views: ${c.total_views}</div></div></div>`).join('')
+      : '<div class="text-slate-500">All published clips are already on both platforms.</div>';
+
+    // Evergreen candidates
+    const eg = d.evergreen_candidates || [];
+    document.getElementById('evergreenList').innerHTML = eg.length
+      ? eg.map(c => `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800"><div class="truncate"><div class="font-medium truncate">${c.title}</div><div class="text-xs text-slate-400">${c.age_days}d old · Views: ${c.total_views}</div></div><button onclick="repostClip('${c.job_id}')" class="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs">Repost</button></div>`).join('')
+      : '<div class="text-slate-500">No 30+ day winning clips eligible for repost yet.</div>';
+  }
+
+  async function saveGrowthSettings() {
+    const body = {
+      auto_disk_guard: document.getElementById('set_auto_disk_guard').checked,
+      health_alerts_enabled: document.getElementById('set_health_alerts_enabled').checked,
+      smart_peak_scheduling: document.getElementById('set_smart_peak_scheduling').checked,
+      auto_crosspost_winners: document.getElementById('set_auto_crosspost_winners').checked,
+      daily_digest_enabled: document.getElementById('set_daily_digest_enabled').checked,
+      yt_auto_comment_enabled: document.getElementById('set_yt_auto_comment_enabled').checked,
+      yt_auto_comment_text: document.getElementById('set_yt_auto_comment_text').value,
+      disk_limit_mb: Number(document.getElementById('set_disk_limit_mb').value || 500),
+    };
+    const r = await fetch('/api/growth/settings', { method: 'POST', headers: hdrs(), body: JSON.stringify(body) });
+    if (r.ok) { alert('Growth settings saved.'); loadGrowthOverview(); }
+  }
+
+  async function cleanDiskNow() {
+    const r = await fetch('/api/growth/disk-clean', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    alert(`Disk cleanup complete: ${d.before.used_mb} MB → ${d.after.used_mb} MB`);
+    loadGrowthOverview();
+  }
+
+  async function retryFailedNow() {
+    const r = await fetch('/api/jobs/retry-failed', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    alert(d.requeued ? `Retrying ${d.requeued} failed clip(s).` : 'No failed clips to retry.');
+    loadGrowthOverview();
+  }
+
+  async function sendDigestNow() {
+    const r = await fetch('/api/growth/send-digest', { method: 'POST', headers: hdrs() });
+    const d = await r.json();
+    alert(d.sent ? `Daily digest sent to ${d.recipient}` : `Digest not sent (${d.reason || 'check email settings'})`);
+  }
+
+  async function crosspostWinnersNow() {
+    const r = await fetch('/api/growth/crosspost-winners', { method: 'POST', headers: hdrs(), body: JSON.stringify({ max_per_run: 2 }) });
+    const d = await r.json();
+    alert(d.count ? `Queued ${d.count} clip(s) for cross-post.` : 'No eligible clips to cross-post.');
+    loadGrowthOverview();
+  }
+
+  async function repostClip(jobId) {
+    const r = await fetch(`/api/growth/repost/${jobId}`, { method: 'POST', headers: hdrs(), body: JSON.stringify({}) });
+    const d = await r.json();
+    alert(r.ok ? `Evergreen repost scheduled (Job ${d.job_id}).` : (d.error || 'Repost failed'));
+    loadGrowthOverview();
+  }
+
+  loadGrowthOverview();
+</script>
+{% endblock %}
