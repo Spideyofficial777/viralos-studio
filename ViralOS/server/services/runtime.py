@@ -61,9 +61,27 @@ uploaders = CloudUploaders()
 # Ensure Default Admin Account exists on startup
 default_admin = db.ensure_default_admin(DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_PASSWORD, name="Spidey")
 
-# Recover any jobs left stuck in "running" after a server restart/redeploy
-for _stuck in db.list_jobs(user_id=None, status_filter="running", limit=100):
-    db.update_job(_stuck["job_id"], status="failed", error="Interrupted by server restart — tap Post Now to upload.")
+# Recover any jobs left stuck in "running" or "queued" after a server restart/redeploy
+# Re-schedule them automatically (~15s after boot) so the background scheduler resumes them
+# without requiring a manual "Post Now" click, while respecting max_retries to avoid crash loops.
+for _stuck_status in ("running", "queued"):
+    for _stuck in db.list_jobs(user_id=None, status_filter=_stuck_status, limit=100):
+        _retries = int(_stuck.get("retry_count") or 0)
+        _max_r = int(_stuck.get("max_retries") or 3)
+        if _retries < _max_r:
+            db.update_job(
+                _stuck["job_id"],
+                status="scheduled",
+                scheduled_for=time.time() + 15,
+                retry_count=_retries + 1,
+                error="Resuming upload automatically after server restart...",
+            )
+        else:
+            db.update_job(
+                _stuck["job_id"],
+                status="failed",
+                error="Interrupted by server restart (max retries reached) — tap Post Now to upload.",
+            )
 
 # Instagram Automation singletons initialized below helpers
 
@@ -266,5 +284,5 @@ analytics_service.ig_store = ig_store
 
 # Zero-Touch Comment-to-DM Auto-Campaigns singletons
 campaign_store = CampaignStore(DATA_DIR / "viralos.db")
-campaign_service = CampaignService(store=campaign_store, ig_store=ig_store)
+campaign_service = CampaignService(store=campaign_store, ig_store=ig_store, get_public_base_url=user_public_base_url)
 campaign_worker = CampaignFallbackWorker(service=campaign_service, poll_interval_sec=30.0)

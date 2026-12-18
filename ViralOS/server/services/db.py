@@ -388,7 +388,7 @@ class Database:
             row = conn.execute(
                 "SELECT status FROM jobs WHERE user_id = ? AND source_key = ?", (user_id, source_key)
             ).fetchone()
-            return row is not None and row["status"] in ("queued", "scheduled", "running", "pending_approval", "done")
+            return row is not None
 
     def create_job(self, job: Dict[str, Any]):
         now = time.time()

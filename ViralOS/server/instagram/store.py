@@ -327,6 +327,11 @@ class InstagramStore:
             rows = c.execute(q, params).fetchall()
             return [self._account_row(r, include_token=include_token) for r in rows]
 
+    def get_active_account(self, user_id: int, include_token: bool = False) -> Optional[Dict[str, Any]]:
+        """Return the most recently updated active Instagram account for a user, or None."""
+        accs = self.list_accounts(user_id=int(user_id), active_only=True, include_token=include_token)
+        return accs[0] if accs else None
+
     def get_account(self, account_id: int, user_id: Optional[int] = None, include_token: bool = False) -> Optional[Dict[str, Any]]:
         q = "SELECT * FROM ig_accounts WHERE id=?"
         params: List[Any] = [account_id]

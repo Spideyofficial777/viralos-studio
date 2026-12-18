@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import secrets
 import threading
 import time
@@ -284,26 +285,30 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         cover_file = group.get(".jpg") or group.get(".jpeg") or group.get(".png") or group.get(".webp")
         if cover_file:
             _gem_proc.process_drive_cover_if_needed(uid, user_up, cover_file, folder_id)
-        db.create_job({
-            "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
-            "yt_description": meta.get("yt_description") or f"{yt_title} #shorts #gta6 #gaming",
-            "ig_caption": meta.get("ig_caption") or f"{yt_title} #reels #gta6 #gaming",
-            "tags": meta.get("tags") or ["gta6", "shorts", "gaming"],
-            "platforms": final_plats,
-            "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
-            "source_type": "drive", "source_ref": mp4["id"],
-            "cover_ref": (cover_file or {}).get("id", ""),
-            "campaign_meta_json": json.dumps({
-                k: meta[k] for k in (
-                    "comment_keyword", "source_url", "dm_message", "dm_button_title",
-                    "public_replies", "public_reply", "follow_required",
-                    "opening_dm_enabled", "opening_dm_text", "opening_dm_button",
-                    "opening_dm_fallback_minutes", "auto_live_threshold",
-                ) if k in meta
-            }) if any(k in meta for k in ("comment_keyword", "source_url")) else "",
-            "status": status,
-            "scheduled_for": sched, "max_retries": user_max_retries(uid),
-        })
+        try:
+            db.create_job({
+                "job_id": job_id, "user_id": uid, "source_key": source_key, "title": yt_title,
+                "yt_description": meta.get("yt_description") or f"{yt_title} #shorts #gta6 #gaming",
+                "ig_caption": meta.get("ig_caption") or f"{yt_title} #reels #gta6 #gaming",
+                "tags": meta.get("tags") or ["gta6", "shorts", "gaming"],
+                "platforms": final_plats,
+                "privacy": meta.get("privacy") or db.get_setting(uid, "default_privacy", "public"),
+                "source_type": "drive", "source_ref": mp4["id"],
+                "cover_ref": (cover_file or {}).get("id", ""),
+                "campaign_meta_json": json.dumps({
+                    k: meta[k] for k in (
+                        "comment_keyword", "source_url", "dm_message", "dm_button_title",
+                        "public_replies", "public_reply", "follow_required",
+                        "opening_dm_enabled", "opening_dm_text", "opening_dm_button",
+                        "opening_dm_fallback_minutes", "auto_live_threshold", "click_tracking_enabled", "revenue_per_click",
+                    ) if k in meta
+                }) if any(k in meta for k in ("comment_keyword", "source_url")) else "",
+                "status": status,
+                "scheduled_for": sched, "max_retries": user_max_retries(uid),
+            })
+        except sqlite3.IntegrityError:
+            log.info("Skipping already-registered Drive source %s for user %s", source_key, uid)
+            continue
         try:
             created_job = db.get_job(job_id)
             if created_job:
