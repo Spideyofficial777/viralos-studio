@@ -486,7 +486,7 @@ class MailSetuClient:
             recipients=[recipient] if recipient else None,
         )
 
-    def send_daily_digest(self, stats: Dict, recent_jobs: List[Dict], recipient: Optional[str] = None):
+    def send_daily_digest(self, stats: Dict, recent_jobs: List[Dict], recipient: Optional[str] = None, growth_summary: Optional[Dict] = None):
         row_parts = []
         for j in recent_jobs[:10]:
             yt_u = j.get("youtube_url") or ""
@@ -549,3 +549,33 @@ class MailSetuClient:
             ),
             recipients=[recipient],
         )
+
+    def send_health_alert(self, alerts: List[str], disk_info: Optional[Dict] = None, recipient: Optional[str] = None):
+        """Send a proactive server health alert (low disk space, expiring IG token, stale cookies)."""
+        if not alerts:
+            return {"ok": False, "reason": "no_alerts"}
+        disk_info = disk_info or {}
+        bullet_txt = "\n".join(f"- {a}" for a in alerts)
+        text_body = (
+            "ViralOS Proactive Health Alert\n\n"
+            f"Issues detected:\n{bullet_txt}\n\n"
+            f"Storage: {disk_info.get('used_mb', 0)} MB / {disk_info.get('total_mb', 0)} MB "
+            f"({disk_info.get('used_pct', 0)}% used)\n"
+        )
+        rows = [(f"Alert #{idx}", msg) for idx, msg in enumerate(alerts, 1)]
+        if disk_info:
+            rows.append((
+                "Server Storage",
+                f"{disk_info.get('used_mb', 0)} MB / {disk_info.get('total_mb', 0)} MB ({disk_info.get('used_pct', 0)}%)",
+            ))
+        html_body = _render_email(
+            badge="Health Alert",
+            accent="#f59e0b",
+            headline="Action Needed on Your ViralOS Server",
+            intro="ViralOS detected one or more health warnings that could interrupt upcoming auto-posts.",
+            detail_rows=rows,
+            cta_label="Open Growth & Health",
+            cta_url=f"{_normalize_base_url(self.public_base_url)}/growth" if self.public_base_url else "",
+            footer_note="Alerts are throttled to at most once every 24 hours per check.",
+        )
+        return self.send("[Alert] ViralOS Health Warning", text_body, html_body, recipient=recipient)
