@@ -11,7 +11,7 @@ log = logging.getLogger("viralos.mailsetu")
 
 def _normalize_base_url(raw: str) -> str:
     url = (raw or "").strip().rstrip("/")
-    for suffix in ("/v1/emails/send", "/v1/emails", "/v1"):
+    for suffix in ("/v1/emails/send", "/v1/emails/batch", "/v1/emails", "/api/v1/send", "/api/v1", "/v1"):
         if url.endswith(suffix):
             url = url[: -len(suffix)].rstrip("/")
             break
@@ -288,28 +288,89 @@ class MailSetuClient:
         try:
             self.smtp_id = int(raw_smtp)
         except ValueError:
-            self.smtp_id = 1
+            self.smtp_id = 0 if raw_smtp.lower() == "platform" else 1
         self.sender = (ov.get("mailsetu_from") or cfg.MAILSETU_FROM or "").strip()
+        self.reply_to = (ov.get("mailsetu_reply_to") or cfg.MAILSETU_REPLY_TO or "").strip()
         self.default_to = (ov.get("notify_email_to") or cfg.NOTIFY_EMAIL_TO or "").strip()
+
+        raw_mode = (ov.get("mailsetu_send_mode") or cfg.MAILSETU_SEND_MODE or "").strip().lower()
+        if raw_mode in ("platform", "smtp"):
+            self.send_mode = raw_mode
+        elif raw_smtp.lower() in ("platform", "0", "") or not self.sender:
+            self.send_mode = "platform"
+        else:
+            self.send_mode = "smtp"
 
     @property
     def configured(self) -> bool:
+        if self.send_mode == "platform":
+            return bool(self.api_key)
         return bool(self.api_key and self.sender)
 
-    def send(self, subject: str, text_body: str, html_body: str,
-             recipients: Optional[List[str]] = None) -> Optional[Dict]:
-        to_list = recipients or [e.strip() for e in self.default_to.split(",") if e.strip()]
-        if not (self.api_key and self.sender and to_list):
-            log.info("[MailSetu offline/unconfigured] Would send '%s' to %s", subject, to_list)
+    def missing_config_reason(self) -> str:
+        missing = []
+        if not self.api_key:
+            missing.append("MAILSETU_API_KEY")
+        if self.send_mode == "smtp" and not self.sender:
+            missing.append("MAILSETU_FROM (required in smtp mode; or set MAILSETU_SEND_MODE=platform)")
+        return f"Missing {', '.join(missing)}" if missing else ""
+
+    def send(
+        self,
+        subject: str,
+        text_body: str,
+        html_body: str,
+        recipients: Optional[List[str]] = None,
+        reply_to: Optional[str] = None,
+        cc: Optional[List[str]] = None,
+        bcc: Optional[List[str]] = None,
+        attachments: Optional[List[Dict]] = None,
+        webhook_url: Optional[str] = None,
+    ) -> Optional[Dict]:
+        if isinstance(recipients, str):
+            to_list = [e.strip() for e in recipients.split(",") if e.strip()]
+        else:
+            to_list = [e.strip() for e in (recipients or []) if e and e.strip()]
+        if not to_list:
+            to_list = [e.strip() for e in self.default_to.split(",") if e.strip()]
+
+        if not self.configured or not to_list:
+            reason = self.missing_config_reason() or "no recipient address"
+            log.warning(
+                "[MailSetu offline/unconfigured] %s (mode=%s) — would send '%s' to %s",
+                reason,
+                self.send_mode,
+                subject,
+                to_list,
+            )
             return None
-        payload = {
-            "smtp_id": self.smtp_id,
-            "from": self.sender,
+
+        payload: Dict = {
+            "send_mode": self.send_mode,
             "to": to_list,
             "subject": subject[:998],
             "text": text_body,
             "html": html_body,
         }
+        if self.send_mode == "smtp":
+            payload["smtp_id"] = self.smtp_id
+            payload["from"] = self.sender
+        elif self.sender:
+            # Per MailSetu v1 docs: omit smtp_id in platform mode; `from` is optional.
+            payload["from"] = self.sender
+
+        eff_reply_to = (reply_to or self.reply_to or "").strip()
+        if eff_reply_to:
+            payload["reply_to"] = eff_reply_to
+        if cc:
+            payload["cc"] = cc
+        if bcc:
+            payload["bcc"] = bcc
+        if attachments:
+            payload["attachments"] = attachments
+        if webhook_url:
+            payload["webhook_url"] = webhook_url
+
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -317,19 +378,39 @@ class MailSetuClient:
         endpoint = f"{self.base_url}/v1/emails/send"
         try:
             r = requests.post(endpoint, json=payload, headers=headers, timeout=30)
-            if not r.ok:
-                detail = ""
-                try:
-                    body = r.json()
-                    detail = body.get("detail") or body.get("error") or body.get("message") or str(body)
-                except Exception:
-                    detail = (r.text or "").strip()[:240]
-                msg = f"MailSetu HTTP {r.status_code}: {detail or r.reason} (check SMTP ID={self.smtp_id} & Sender Email)"
+            body: Dict = {}
+            try:
+                parsed = r.json()
+                if isinstance(parsed, dict):
+                    body = parsed
+            except Exception:
+                pass
+            if not r.ok or body.get("status") == "failed":
+                detail = (
+                    body.get("detail")
+                    or body.get("error")
+                    or body.get("message")
+                    or (r.text or "").strip()[:240]
+                    or r.reason
+                )
+                if self.send_mode == "smtp":
+                    hint = f" (mode=smtp, SMTP ID={self.smtp_id}, From={self.sender})"
+                else:
+                    hint = " (mode=platform; check MAILSETU_API_KEY & verified sender)"
+                msg = f"MailSetu HTTP {r.status_code}: {detail}{hint}"
                 log.warning("%s [url=%s]", msg, endpoint)
                 return {"error": msg, "status_code": r.status_code}
-            return r.json()
+            log.info(
+                "[MailSetu sent] mode=%s to=%s subject='%s' status=%s message_id=%s",
+                self.send_mode,
+                to_list,
+                subject[:80],
+                body.get("status", "ok"),
+                body.get("message_id", ""),
+            )
+            return body
         except Exception as exc:
-            log.warning("MailSetu connection error: %s", exc)
+            log.warning("MailSetu connection error: %s [url=%s]", exc, endpoint)
             return {"error": f"MailSetu connection error: {exc}"}
 
     def send_template_email(

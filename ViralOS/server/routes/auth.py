@@ -252,8 +252,26 @@ def api_auth_magic_start():
     base_url = request.url_root.rstrip("/")
     magic_url = f"{base_url}{url_for('auth_magic_verify')}?token={raw_token}"
     display_name = u["name"] if u else email.split("@")[0].replace(".", " ").title()
-    res = get_global_mailsetu().send_magic_login_link(email, display_name, magic_url)
+    ms = get_global_mailsetu()
+    if not ms.configured:
+        _MAGIC_CHALLENGES.pop(challenge_id, None)
+        _MAGIC_TOKEN_INDEX.pop(token_hash, None)
+        reason = ms.missing_config_reason() or "MailSetu is not configured"
+        log.warning("[MAGIC_LOGIN] Blocked because MailSetu is unconfigured: %s", reason)
+        return jsonify({
+            "success": False,
+            "error": f"Email delivery is not configured ({reason}). Set MAILSETU_API_KEY in server environment or Admin Panel.",
+        }), 503
+
+    res = ms.send_magic_login_link(email, display_name, magic_url)
     log.info("[MAGIC_LOGIN] email=%s url=%s", email, magic_url)
+    if res is None:
+        _MAGIC_CHALLENGES.pop(challenge_id, None)
+        _MAGIC_TOKEN_INDEX.pop(token_hash, None)
+        return jsonify({
+            "success": False,
+            "error": f"Could not send sign-in email: {ms.missing_config_reason() or 'MailSetu offline/unconfigured'}",
+        }), 503
     if isinstance(res, dict) and res.get("error"):
         _MAGIC_CHALLENGES.pop(challenge_id, None)
         _MAGIC_TOKEN_INDEX.pop(token_hash, None)

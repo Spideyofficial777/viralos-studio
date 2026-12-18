@@ -113,8 +113,10 @@ def admin_dashboard():
     ms_cfg = {
         "configured": ms.configured,
         "base_url": ms.base_url,
+        "send_mode": ms.send_mode,
         "smtp_id": ms.smtp_id,
         "sender": ms.sender,
+        "reply_to": ms.reply_to,
         "default_to": ms.default_to,
         "has_key": bool(ms.api_key),
         "public_base_url": get_global_base_url(),
@@ -138,11 +140,11 @@ def admin_save_mailsetu():
     aid = default_admin["id"]
     d = request.get_json(silent=True) or {}
     if d.get("clear"):
-        for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to", "public_base_url"):
+        for k in ("mailsetu_base_url", "mailsetu_send_mode", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "mailsetu_reply_to", "notify_email_to", "public_base_url"):
             db.set_setting(aid, k, "")
         db.log_event("admin.mailsetu_reset", "Reset global MailSetu settings to .env", user_id=g.user["id"])
         return jsonify({"status": "cleared"})
-    for k in ("mailsetu_base_url", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to", "public_base_url"):
+    for k in ("mailsetu_base_url", "mailsetu_send_mode", "mailsetu_smtp_id", "mailsetu_from", "mailsetu_reply_to", "notify_email_to", "public_base_url"):
         if k in d:
             db.set_setting(aid, k, (d.get(k) or "").strip())
     if (d.get("mailsetu_api_key") or "").strip():
@@ -165,7 +167,7 @@ def admin_test_mailsetu():
         message=f"Hi {g.user['name']}, your global ViralOS Studio MailSetu configuration is working and ready to deliver full-page Welcome and Link emails.",
     )
     if res is None:
-        return jsonify({"error": "Enter MailSetu API Key and Sender Email (From) first."}), 400
+        return jsonify({"error": ms.missing_config_reason() or "Configure MailSetu API Key first."}), 400
     if isinstance(res, dict) and res.get("error"):
         db.log_event("admin.mailsetu_error", res["error"], level="ERROR", user_id=g.user["id"])
         return jsonify({"error": res["error"]}), 502

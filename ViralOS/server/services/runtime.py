@@ -201,7 +201,7 @@ def get_user_creds(uid: int) -> Dict[str, str]:
         "drive_client_id", "drive_client_secret", "drive_refresh_token", "drive_connected_email",
         "google_client_id", "google_client_secret", "google_refresh_token",
         "ig_user_id", "meta_access_token", "meta_graph_version",
-        "mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to",
+        "mailsetu_base_url", "mailsetu_send_mode", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "mailsetu_reply_to", "notify_email_to",
     )
     return {k: db.get_setting(uid, k, "") for k in keys}
 
@@ -215,7 +215,7 @@ def get_global_mailsetu() -> MailSetuClient:
     """MailSetu is strictly Admin-managed (stored under default_admin settings, fallback to server .env)."""
     aid = default_admin["id"]
     overrides = {}
-    for k in ("mailsetu_base_url", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "notify_email_to"):
+    for k in ("mailsetu_base_url", "mailsetu_send_mode", "mailsetu_api_key", "mailsetu_smtp_id", "mailsetu_from", "mailsetu_reply_to", "notify_email_to"):
         v = db.get_setting(aid, k, "").strip()
         if v:
             overrides[k] = v

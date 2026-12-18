@@ -86,10 +86,12 @@ DEFAULTS: Dict[str, Any] = {
     "COMMENT_POLL_LOOKBACK_HOURS": 72,
     "COMMENT_POLL_MAX_PER_SWEEP": 30,
     # --- MailSetu Email & Magic Login ---
-    "MAILSETU_BASE_URL": "https://mailsetu.apps.bot-hosting.cloud/api/v1/send",
+    "MAILSETU_BASE_URL": "https://equivalent-alisa-spideyofficial777-c749c4c7.apps.mistral.run",
+    "MAILSETU_SEND_MODE": "platform",
     "MAILSETU_API_KEY": "",
     "MAILSETU_SMTP_ID": "1",
     "MAILSETU_FROM": "",
+    "MAILSETU_REPLY_TO": "",
     "NOTIFY_EMAIL_TO": "",
     # --- Gemini Watermark Remover API ---
     "GEMINI_WATERMARK_API_URL": "",
@@ -292,6 +294,10 @@ class Config:
         return self.str("MAILSETU_BASE_URL")
 
     @property
+    def MAILSETU_SEND_MODE(self) -> str:
+        return self.str("MAILSETU_SEND_MODE")
+
+    @property
     def MAILSETU_API_KEY(self) -> str:
         return self.str("MAILSETU_API_KEY")
 
@@ -302,6 +308,10 @@ class Config:
     @property
     def MAILSETU_FROM(self) -> str:
         return self.str("MAILSETU_FROM")
+
+    @property
+    def MAILSETU_REPLY_TO(self) -> str:
+        return self.str("MAILSETU_REPLY_TO")
 
     @property
     def NOTIFY_EMAIL_TO(self) -> str:

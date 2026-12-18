@@ -205,13 +205,20 @@
   </div>
 
   <form onsubmit="saveAdminMailSetu(event)" class="space-y-3 text-xs">
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
       <div class="sm:col-span-2">
         <label class="block text-slate-400 font-semibold mb-1">MailSetu Base URL</label>
         <input id="admMsUrl" type="url" value="{{ ms_cfg.base_url }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
       <div>
-        <label class="block text-slate-400 font-semibold mb-1">MailSetu SMTP ID</label>
+        <label class="block text-slate-400 font-semibold mb-1">Send Mode</label>
+        <select id="admMsMode" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+          <option value="platform" {{ 'selected' if ms_cfg.send_mode == 'platform' else '' }}>Platform Mail (No SMTP)</option>
+          <option value="smtp" {{ 'selected' if ms_cfg.send_mode == 'smtp' else '' }}>Custom SMTP</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-slate-400 font-semibold mb-1">SMTP ID <span class="text-slate-500 font-normal">(SMTP only)</span></label>
         <input id="admMsSmtp" type="number" min="1" value="{{ ms_cfg.smtp_id }}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white" />
       </div>
     </div>
@@ -539,6 +546,7 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mailsetu_base_url: document.getElementById('admMsUrl').value.trim(),
+        mailsetu_send_mode: document.getElementById('admMsMode').value.trim(),
         mailsetu_api_key: document.getElementById('admMsKey').value.trim(),
         mailsetu_smtp_id: document.getElementById('admMsSmtp').value.trim(),
         mailsetu_from: document.getElementById('admMsFrom').value.trim(),

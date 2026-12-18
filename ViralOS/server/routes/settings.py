@@ -82,7 +82,7 @@ def api_test_email():
         recipients=[target],
     )
     if res is None:
-        return jsonify({"error": "Configure MAILSETU_API_KEY and MAILSETU_FROM in server environment."}), 400
+        return jsonify({"error": ms.missing_config_reason() or "Configure MAILSETU_API_KEY in server environment."}), 400
     if isinstance(res, dict) and res.get("error"):
         db.log_event("mailsetu.error", res["error"], level="ERROR", user_id=g.api_user["id"])
         return jsonify({"error": res["error"]}), 502
