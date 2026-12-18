@@ -89,10 +89,21 @@
         <a href="{{ url_for('connections_page') }}" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition">+ Connect YouTube Account</a>
         {% endif %}
       </div>
-      <button type="button" onclick="resetFilters()" class="text-xs font-medium text-rose-400 hover:underline">Reset Filters</button>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="inline-flex rounded-lg p-0.5 border text-[11px] font-semibold" style="background: var(--v-inset); border-color: var(--v-border);">
+          <button type="button" data-range="7" onclick="setDatePreset(7, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">7D</button>
+          <button type="button" data-range="30" onclick="setDatePreset(30, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">30D</button>
+          <button type="button" data-range="90" onclick="setDatePreset(90, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">90D</button>
+          <button type="button" data-range="all" onclick="setDatePreset(0, this)" class="date-preset-btn px-2 py-1 rounded-md transition bg-rose-600 text-white">All</button>
+        </div>
+        <button id="btnToggleFilters" type="button" onclick="toggleMobileFilters()" class="lg:hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          Filters <span id="activeFilterCount" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">0</span>
+        </button>
+        <button type="button" onclick="resetFilters()" class="text-xs font-medium text-rose-400 hover:underline ml-1">Reset</button>
+      </div>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+    <div id="advancedFiltersWrap" class="hidden lg:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
       <input id="fSearch" type="search" placeholder="Search title, theme, YT ID..." oninput="debouncedLoad()"
         class="col-span-2 sm:col-span-3 lg:col-span-2 px-3 py-2 rounded-xl text-xs border"
         style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
@@ -190,13 +201,13 @@
         <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Views &amp; YT Viral Score Over Time</h2>
         <span class="text-[11px]" style="color: var(--v-text-subtle);">Last 30 Shorts</span>
       </div>
-      <div class="h-60"><canvas id="chartTrend"></canvas></div>
+      <div class="h-60 relative"><canvas id="chartTrend"></canvas><div id="chartTrendEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center px-4 text-xs" style="color: var(--v-text-subtle);"><span>No YouTube Shorts views data yet.</span><span class="mt-1 opacity-75">Tap "Sync YT Stats" or "+ Log Short" to populate this chart.</span></div></div>
     </div>
     <div class="v-panel rounded-2xl border p-4">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Top Themes by Avg Views</h2>
       </div>
-      <div class="h-60"><canvas id="chartThemes"></canvas></div>
+      <div class="h-60 relative"><canvas id="chartThemes"></canvas><div id="chartThemesEmpty" class="hidden absolute inset-0 flex items-center justify-center text-center px-4 text-xs" style="color: var(--v-text-subtle);">No visual theme data yet.</div></div>
     </div>
   </section>
 
@@ -237,7 +248,8 @@
       <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">YouTube Shorts Performance Log</h2>
       <span id="tableCount" class="text-xs tabular-nums" style="color: var(--v-text-subtle);">0 shorts</span>
     </div>
-    <div class="overflow-x-auto">
+    <div id="videosCardsMobile" class="md:hidden divide-y" style="border-color: var(--v-border);"></div>
+    <div class="hidden md:block overflow-x-auto">
       <table class="w-full text-left text-xs">
         <thead style="background: var(--v-inset); color: var(--v-text-subtle);">
           <tr>
@@ -470,6 +482,8 @@
     const tbody = document.getElementById('videosBody');
     if (!videos.length) {
       tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center" style="color: var(--v-text-subtle);">No YouTube Shorts tracked yet.</td></tr>';
+      const mob = document.getElementById('videosCardsMobile');
+      if (mob) mob.innerHTML = '<div class="px-4 py-8 text-center text-xs" style="color: var(--v-text-subtle);">No YouTube Shorts tracked yet. Tap "Sync YT Stats" or "+ Log Short".</div>';
       return;
     }
     tbody.innerHTML = videos.map(v => `
@@ -502,6 +516,38 @@
         </td>
       </tr>
     `).join('');
+    const mob = document.getElementById('videosCardsMobile');
+    if (mob) {
+      mob.innerHTML = videos.map(v => `
+        <div class="p-3.5 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm leading-snug line-clamp-2" style="color: var(--v-text);">${esc(v.title)}</div>
+              <div class="text-[11px] mt-0.5 flex flex-wrap items-center gap-1.5" style="color: var(--v-text-subtle);">
+                <span class="font-mono">${esc(v.channel_handle)}</span>
+                <span>&middot;</span>
+                <span>${esc(v.upload_date || '—')}</span>
+                ${v.youtube_url ? `<a href="${esc(v.youtube_url)}" target="_blank" class="text-rose-400 hover:underline">Watch</a>` : ''}
+              </div>
+            </div>
+            <div class="shrink-0">${scoreBadge(v.yt_viral_score)}</div>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 text-center rounded-xl p-2" style="background: var(--v-inset);">
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Views</div><div class="text-xs font-bold tabular-nums">${fmtNum(v.views)}</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Avg %</div><div class="text-xs font-bold tabular-nums text-emerald-400">${Number(v.avg_percentage_viewed || 0).toFixed(0)}%</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Stayed</div><div class="text-xs font-bold tabular-nums text-sky-400">${v.stayed_to_watch_pct != null ? Number(v.stayed_to_watch_pct).toFixed(0) + '%' : '—'}</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Subs</div><div class="text-xs font-bold tabular-nums text-amber-400">+${fmtNum(v.subscribers_gained)}</div></div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 text-[10px]">${esc(v.visual_theme)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-300 border border-violet-500/20 text-[10px]">${esc(v.hook_type)}</span>
+            </div>
+            <button type="button" onclick="openEditModal('${esc(v.video_id)}')" class="shrink-0 px-3 py-1.5 rounded-lg border text-xs font-semibold hover:bg-rose-500/15 hover:text-rose-400 transition" style="border-color: var(--v-border); color: var(--v-text);">Edit</button>
+          </div>
+        </div>
+      `).join('');
+    }
   }
 
   function renderCharts(bd) {
@@ -509,6 +555,8 @@
     const gridColor = 'rgba(148, 163, 184, 0.14)';
     const tickColor = '#94A3B8';
     const trend = bd.trend || [];
+    document.getElementById("chartTrendEmpty")?.classList.toggle("hidden", trend.length > 0);
+    document.getElementById("chartThemesEmpty")?.classList.toggle("hidden", (bd.by_theme || []).length > 0);
     if (state.charts.trend) state.charts.trend.destroy();
     state.charts.trend = new Chart(document.getElementById('chartTrend'), {
       type: 'bar',
@@ -539,37 +587,121 @@
     });
   }
 
+  function toggleMobileFilters() {
+    document.getElementById('advancedFiltersWrap')?.classList.toggle('hidden');
+  }
+
+  function updateActiveFilterBadge() {
+    const ids = ['fSearch', 'fPillar', 'fStatus', 'fTheme', 'fThumb', 'fCategory', 'fDateFrom', 'fDateTo'];
+    const n = ids.filter(id => (document.getElementById(id)?.value || '').trim() !== '').length;
+    const badge = document.getElementById('activeFilterCount');
+    if (badge) { badge.textContent = String(n); badge.classList.toggle('hidden', n === 0); }
+  }
+
+  function setDatePreset(days, btn) {
+    document.querySelectorAll('.date-preset-btn').forEach(b => {
+      b.classList.remove('bg-rose-600', 'text-white');
+      b.style.color = 'var(--v-text-muted)';
+    });
+    if (btn) { btn.classList.add('bg-rose-600', 'text-white'); btn.style.color = ''; }
+    const toEl = document.getElementById('fDateTo');
+    const fromEl = document.getElementById('fDateFrom');
+    if (!days) {
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
+    } else {
+      const now = new Date();
+      const past = new Date(now.getTime() - days * 86400000);
+      if (toEl) toEl.value = now.toISOString().slice(0, 10);
+      if (fromEl) fromEl.value = past.toISOString().slice(0, 10);
+    }
+    loadAnalytics();
+  }
+
+  function refreshSelectOptions(selectId, items, defaultLabel) {
+    const el = document.getElementById(selectId);
+    if (!el || !Array.isArray(items)) return;
+    const cur = el.value;
+    el.innerHTML = `<option value="">${defaultLabel}</option>` + items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (cur && items.includes(cur)) el.value = cur;
+  }
+
+  async function copyTextSafe(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.getElementById('editModal')?.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'editModal') closeModal();
+  });
+
   async function loadAnalytics() {
     const p = buildParams();
     const qs = p.toString();
     document.getElementById('linkExportCsv').href = '/youtube-analytics/export/csv' + (qs ? '?' + qs : '');
     document.getElementById('linkExportThemesCsv').href = '/youtube-analytics/export/themes-csv' + (qs ? '?' + qs : '');
-    const res = await fetch('/youtube-analytics/api/videos?' + qs);
-    const data = await res.json();
-    if (!data.ok) { showToast(data.error || 'Failed to load YouTube analytics', false); return; }
-    state.videos = data.videos || [];
-    state.breakdowns = data.breakdowns || {};
-    renderKpis(data.kpis || {});
-    renderBreakdown();
-    renderVideos(state.videos);
-    renderCharts(state.breakdowns);
+    try {
+      const res = await fetch('/youtube-analytics/api/videos?' + qs);
+      const data = await res.json();
+      if (!data.ok) { showToast(data.error || 'Failed to load YouTube analytics', false); return; }
+      state.videos = data.videos || [];
+      state.breakdowns = data.breakdowns || {};
+      updateActiveFilterBadge();
+      if (data.filter_options) {
+        refreshSelectOptions('fPillar', data.filter_options.pillars, 'All Pillars');
+        refreshSelectOptions('fStatus', data.filter_options.statuses, 'All Status');
+        refreshSelectOptions('fTheme', data.filter_options.themes, 'All Themes');
+        refreshSelectOptions('fThumb', data.filter_options.thumbnails, 'All Thumbnails');
+        refreshSelectOptions('fCategory', data.filter_options.categories, 'All Categories');
+      }
+      renderKpis(data.kpis || {});
+      renderBreakdown();
+      renderVideos(state.videos);
+      renderCharts(state.breakdowns);
+    } catch (err) {
+      showToast(err.message || 'Could not load YouTube analytics.', false);
+    }
   }
 
   async function syncYouTubeStats() {
     const btn = document.getElementById('btnSyncYt');
+    const lbl = btn.querySelector('span');
+    const origText = lbl ? lbl.textContent : '';
     btn.disabled = true; btn.classList.add('opacity-60');
+    if (lbl) lbl.textContent = 'Syncing...';
     try {
       const res = await fetch('/youtube-analytics/sync-youtube', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
       const data = await res.json();
       if (!data.ok) showToast(data.error || 'YouTube sync failed', false);
       else { showToast(`Synced ${data.synced} Short(s)${data.failed ? ` (${data.failed} failed)` : ''}.`, true); loadAnalytics(); }
-    } finally { btn.disabled = false; btn.classList.remove('opacity-60'); }
+    } catch (err) {
+      showToast('YouTube stats sync request failed.', false);
+    } finally {
+      btn.disabled = false; btn.classList.remove('opacity-60');
+      if (lbl) lbl.textContent = origText || 'Sync YT Stats';
+    }
   }
 
   async function copyAiBrief() {
-    const res = await fetch('/youtube-analytics/export/ai-brief?' + buildParams().toString());
-    await navigator.clipboard.writeText(await res.text());
-    showToast('Copied YouTube AI Brief to clipboard!', true);
+    try {
+      const res = await fetch('/youtube-analytics/export/ai-brief?' + buildParams().toString());
+      await copyTextSafe(await res.text());
+      showToast('Copied YouTube AI Brief to clipboard!', true);
+    } catch (err) {
+      showToast('Could not copy YouTube AI Brief.', false);
+    }
   }
 
   function openCreateModal() {

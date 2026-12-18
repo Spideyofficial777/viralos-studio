@@ -115,10 +115,21 @@
         <a href="{{ url_for('connections_page') }}" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition">+ Connect Instagram Account</a>
         {% endif %}
       </div>
-      <button type="button" onclick="resetFilters()" class="text-xs font-medium text-blue-400 hover:underline">Reset Filters</button>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="inline-flex rounded-lg p-0.5 border text-[11px] font-semibold" style="background: var(--v-inset); border-color: var(--v-border);">
+          <button type="button" data-range="7" onclick="setDatePreset(7, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">7D</button>
+          <button type="button" data-range="30" onclick="setDatePreset(30, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">30D</button>
+          <button type="button" data-range="90" onclick="setDatePreset(90, this)" class="date-preset-btn px-2 py-1 rounded-md transition" style="color: var(--v-text-muted);">90D</button>
+          <button type="button" data-range="all" onclick="setDatePreset(0, this)" class="date-preset-btn px-2 py-1 rounded-md transition bg-blue-600 text-white">All</button>
+        </div>
+        <button id="btnToggleFilters" type="button" onclick="toggleMobileFilters()" class="lg:hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition" style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+          Filters <span id="activeFilterCount" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px]">0</span>
+        </button>
+        <button type="button" onclick="resetFilters()" class="text-xs font-medium text-blue-400 hover:underline ml-1">Reset</button>
+      </div>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+    <div id="advancedFiltersWrap" class="hidden lg:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
       <input id="fSearch" type="search" placeholder="Search title, theme, keyword..." oninput="debouncedLoad()"
         class="col-span-2 sm:col-span-3 lg:col-span-2 px-3 py-2 rounded-xl text-xs border"
         style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
@@ -216,21 +227,21 @@
         <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Views &amp; Viral Score Over Time</h2>
         <span class="text-[11px]" style="color: var(--v-text-subtle);">Last 30 videos</span>
       </div>
-      <div class="h-60"><canvas id="chartTrend"></canvas></div>
+      <div class="h-60 relative"><canvas id="chartTrend"></canvas><div id="chartTrendEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center px-4 text-xs" style="color: var(--v-text-subtle);"><span>No Reels views data yet.</span><span class="mt-1 opacity-75">Tap "Sync IG Insights" or log a video to populate this trend.</span></div></div>
     </div>
     <div class="v-panel rounded-2xl border p-4">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Cover Style A/B</h2>
         <span class="text-[11px]" style="color: var(--v-text-subtle);">Avg Views vs Viral Score</span>
       </div>
-      <div class="h-60"><canvas id="chartCovers"></canvas></div>
+      <div class="h-60 relative"><canvas id="chartCovers"></canvas><div id="chartCoversEmpty" class="hidden absolute inset-0 flex items-center justify-center text-center px-4 text-xs" style="color: var(--v-text-subtle);">No cover style A/B data yet.</div></div>
     </div>
     <div class="v-panel rounded-2xl border p-4 lg:col-span-3">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Top Visual Themes by Avg Views</h2>
         <span class="text-[11px]" style="color: var(--v-text-subtle);">Ranked by Viral Score &amp; Views</span>
       </div>
-      <div class="h-52"><canvas id="chartThemes"></canvas></div>
+      <div class="h-52 relative"><canvas id="chartThemes"></canvas><div id="chartThemesEmpty" class="hidden absolute inset-0 flex items-center justify-center text-center px-4 text-xs" style="color: var(--v-text-subtle);">No visual theme data yet.</div></div>
     </div>
   </section>
 
@@ -272,7 +283,8 @@
       <h2 class="text-sm font-display font-semibold" style="color: var(--v-text);">Video Performance Log</h2>
       <span id="tableCount" class="text-xs tabular-nums" style="color: var(--v-text-subtle);">0 videos</span>
     </div>
-    <div class="overflow-x-auto">
+    <div id="videosCardsMobile" class="md:hidden divide-y" style="border-color: var(--v-border);"></div>
+    <div class="hidden md:block overflow-x-auto">
       <table class="w-full text-left text-xs">
         <thead style="background: var(--v-inset); color: var(--v-text-subtle);">
           <tr>
@@ -591,6 +603,8 @@
     const tbody = document.getElementById('videosBody');
     if (!videos.length) {
       tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center" style="color: var(--v-text-subtle);">No videos tracked yet. Upload or sync from Drive, or click "+ Log Video".</td></tr>';
+      const mob = document.getElementById('videosCardsMobile');
+      if (mob) mob.innerHTML = '<div class="px-4 py-8 text-center text-xs" style="color: var(--v-text-subtle);">No videos tracked yet. Tap "Sync IG Insights" or "+ Log Video".</div>';
       return;
     }
     tbody.innerHTML = videos.map(v => `
@@ -629,6 +643,40 @@
         </td>
       </tr>
     `).join('');
+    const mob = document.getElementById('videosCardsMobile');
+    if (mob) {
+      mob.innerHTML = videos.map(v => `
+        <div class="p-3.5 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm leading-snug line-clamp-2" style="color: var(--v-text);">${esc(v.title)}</div>
+              <div class="text-[11px] mt-0.5 flex flex-wrap items-center gap-1.5" style="color: var(--v-text-subtle);">
+                <span class="font-mono">${esc(v.channel_handle)}</span>
+                <span>&middot;</span>
+                <span>${esc(v.upload_date || '—')}</span>
+              </div>
+            </div>
+            <div class="shrink-0 flex flex-col items-end gap-1">
+              ${scoreBadge(v.viral_score)}
+              ${statusBadge(v.status)}
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 text-center rounded-xl p-2" style="background: var(--v-inset);">
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Views</div><div class="text-xs font-bold tabular-nums">${fmtNum(v.views)}</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Share</div><div class="text-xs font-bold tabular-nums text-emerald-400">${Number(v.share_rate_pct || 0).toFixed(1)}%</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">Ret</div><div class="text-xs font-bold tabular-nums">${Number(v.retention_pct || 0).toFixed(0)}%</div></div>
+            <div><div class="text-[10px]" style="color: var(--v-text-subtle);">3s Skip</div><div class="text-xs font-bold tabular-nums text-amber-400">${v.skip_rate_3s_pct != null ? Number(v.skip_rate_3s_pct).toFixed(0) + '%' : '—'}</div></div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20 text-[10px]">${esc(v.visual_theme)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-300 border border-violet-500/20 text-[10px]">${esc(v.hook_type)}</span>
+            </div>
+            <button type="button" onclick="openEditModal('${esc(v.video_id)}')" class="shrink-0 px-3 py-1.5 rounded-lg border text-xs font-semibold hover:bg-blue-500/15 hover:text-blue-400 transition" style="border-color: var(--v-border); color: var(--v-text);">Edit</button>
+          </div>
+        </div>
+      `).join('');
+    }
   }
 
   function renderCharts(bd) {
@@ -638,6 +686,9 @@
 
     // 1. Trend Chart
     const trend = bd.trend || [];
+    document.getElementById("chartTrendEmpty")?.classList.toggle("hidden", trend.length > 0);
+    document.getElementById("chartCoversEmpty")?.classList.toggle("hidden", (bd.by_cover || []).length > 0);
+    document.getElementById("chartThemesEmpty")?.classList.toggle("hidden", (bd.by_theme || []).length > 0);
     if (state.charts.trend) state.charts.trend.destroy();
     state.charts.trend = new Chart(document.getElementById('chartTrend'), {
       type: 'bar',
@@ -740,6 +791,74 @@
     });
   }
 
+
+  function toggleMobileFilters() {
+    const w = document.getElementById('advancedFiltersWrap');
+    if (w) w.classList.toggle('hidden');
+  }
+
+  function updateActiveFilterBadge() {
+    const ids = ['fSearch', 'fPillar', 'fStatus', 'fTheme', 'fCover', 'fCategory', 'fDateFrom', 'fDateTo'];
+    const n = ids.filter(id => (document.getElementById(id)?.value || '').trim() !== '').length;
+    const badge = document.getElementById('activeFilterCount');
+    if (badge) {
+      badge.textContent = String(n);
+      badge.classList.toggle('hidden', n === 0);
+    }
+  }
+
+  function setDatePreset(days, btn) {
+    document.querySelectorAll('.date-preset-btn').forEach(b => {
+      b.classList.remove('bg-blue-600', 'text-white');
+      b.style.color = 'var(--v-text-muted)';
+    });
+    if (btn) {
+      btn.classList.add('bg-blue-600', 'text-white');
+      btn.style.color = '';
+    }
+    const toEl = document.getElementById('fDateTo');
+    const fromEl = document.getElementById('fDateFrom');
+    if (!days) {
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
+    } else {
+      const now = new Date();
+      const past = new Date(now.getTime() - days * 86400000);
+      if (toEl) toEl.value = now.toISOString().slice(0, 10);
+      if (fromEl) fromEl.value = past.toISOString().slice(0, 10);
+    }
+    loadAnalytics();
+  }
+
+  function refreshSelectOptions(selectId, items, defaultLabel) {
+    const el = document.getElementById(selectId);
+    if (!el || !Array.isArray(items)) return;
+    const cur = el.value;
+    el.innerHTML = `<option value="">${defaultLabel}</option>` + items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (cur && items.includes(cur)) el.value = cur;
+  }
+
+  async function copyTextSafe(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await copyTextSafe(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.getElementById('editModal')?.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'editModal') closeModal();
+  });
+
   async function loadAnalytics() {
     const params = buildQueryParams();
     updateExportLinks(params);
@@ -749,6 +868,14 @@
       if (!data.ok) throw new Error(data.error || 'Failed to load analytics');
       state.videos = data.videos || [];
       state.breakdowns = data.breakdowns || {};
+      updateActiveFilterBadge();
+      if (data.filter_options) {
+        refreshSelectOptions('fPillar', data.filter_options.pillars, 'All Pillars');
+        refreshSelectOptions('fStatus', data.filter_options.statuses, 'All Status');
+        refreshSelectOptions('fTheme', data.filter_options.themes, 'All Themes');
+        refreshSelectOptions('fCover', data.filter_options.covers, 'All Covers');
+        refreshSelectOptions('fCategory', data.filter_options.categories, 'All Categories');
+      }
       renderKpis(data.kpis || {});
       renderBreakdown();
       renderVideos(state.videos);
@@ -760,8 +887,11 @@
 
   async function syncInstagramInsights() {
     const btn = document.getElementById('btnSyncIg');
+    const lbl = btn.querySelector('span');
+    const origText = lbl ? lbl.textContent : '';
     btn.disabled = true;
     btn.classList.add('opacity-60');
+    if (lbl) lbl.textContent = 'Syncing...';
     try {
       const res = await fetch('/analytics/sync-instagram', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
       const data = await res.json();
@@ -781,6 +911,7 @@
     } finally {
       btn.disabled = false;
       btn.classList.remove('opacity-60');
+      if (lbl) lbl.textContent = origText || 'Sync IG Insights';
     }
   }
 
