@@ -57,19 +57,21 @@ def keyword_matches(comment_text: str, keyword: str) -> bool:
 
 
 class CampaignService:
-    """Orchestrates Drive-sidecar auto-creation, 10-comment threshold + backfill, Opening DM + 5-min read fallback, Follow-Gate, and Button-Only DM links."""
+    """Orchestrates Drive-sidecar auto-creation, 10-comment threshold + backfill, Opening DM + 5-min read fallback, Follow-Gate, Button-Only DM links, and /c/ Click Tracking."""
 
     def __init__(
         self,
         store: CampaignStore,
         ig_store: Any = None,
         client_factory: Optional[Callable[[int, str], Optional[MetaGraphClient]]] = None,
+        get_public_base_url: Optional[Callable[[int], str]] = None,
         pace_delay_sec: float = 0.35,
         rng: Optional[random.Random] = None,
     ):
         self.store = store
         self.ig_store = ig_store
         self._client_factory = client_factory
+        self._get_public_base_url = get_public_base_url
         self.pace_delay_sec = max(0.0, float(pace_delay_sec))
         self.rng = rng or random.Random()
 
@@ -193,6 +195,17 @@ class CampaignService:
         )
         threshold = max(0, threshold)
 
+        click_tracking_enabled = (
+            bool(meta["click_tracking_enabled"])
+            if "click_tracking_enabled" in meta and meta["click_tracking_enabled"] is not None
+            else bool(settings.get("click_tracking_enabled", True))
+        )
+        revenue_per_click = float(
+            meta["revenue_per_click"]
+            if "revenue_per_click" in meta and meta["revenue_per_click"] is not None
+            else settings.get("default_revenue_per_click", 0.0)
+        )
+
         camp = self.store.create_campaign(
             {
                 "user_id": int(user_id),
@@ -211,6 +224,8 @@ class CampaignService:
                 "opening_dm_button": opening_dm_button,
                 "opening_dm_fallback_minutes": max(1, opening_dm_fallback_minutes),
                 "auto_live_threshold": threshold,
+                "click_tracking_enabled": click_tracking_enabled,
+                "revenue_per_click": max(0.0, revenue_per_click),
                 "status": "LIVE" if threshold == 0 else "WAITING_THRESHOLD",
             }
         )
@@ -341,7 +356,7 @@ class CampaignService:
         updated = self.store.get_campaign(camp["id"], user_id=user_id)
         if updated:
             updated["backfilled"] = backfilled
-            updated["stats"] = self.store.get_campaign_stats(camp["id"])
+            updated["stats"] = self.store.get_campaign_stats(camp["id"], campaign=updated)
         return updated
 
     # ------------------------------------------------------------------
@@ -449,6 +464,19 @@ class CampaignService:
 
         return self._send_final_button_only_dm(campaign, state, client, comment_ref=comment_ref)
 
+    def _build_button_target_url(self, campaign: Dict[str, Any], state: Dict[str, Any], raw_target_url: str) -> str:
+        """Wrap destination URL in a per-user /c/<click_token> tracked redirect when click tracking is enabled and base URL is configured."""
+        if not campaign.get("click_tracking_enabled", True) or self._get_public_base_url is None:
+            return raw_target_url
+        try:
+            base = str(self._get_public_base_url(int(campaign["user_id"])) or "").strip().rstrip("/")
+        except Exception:
+            base = ""
+        if not base.startswith(("http://", "https://")):
+            return raw_target_url
+        token = self.store.ensure_click_token(state["id"])
+        return f"{base}/c/{token}"
+
     def _send_final_button_only_dm(
         self,
         campaign: Dict[str, Any],
@@ -461,17 +489,19 @@ class CampaignService:
         if not clean_body:
             clean_body = "Here is the link you requested! Tap the button below to access it."
         btn_title = (campaign.get("dm_button_title") or "Get Link").strip()[:20]
-        target_url = clean_url(campaign.get("source_url") or "")
-        if not target_url:
+        raw_target_url = clean_url(campaign.get("source_url") or "")
+        if not raw_target_url:
             return self.store.update_dm_state(
                 state["id"], status="FAILED", last_error="Campaign source_url is missing."
             ) or state
+
+        button_url = self._build_button_target_url(campaign, state, raw_target_url)
 
         try:
             client.send_button_template_dm(
                 recipient_id=state["ig_user_id"],
                 text=clean_body,
-                buttons=[{"type": "web_url", "title": btn_title, "url": target_url}],
+                buttons=[{"type": "web_url", "title": btn_title, "url": button_url}],
                 comment_id=comment_ref,
                 allow_plain_text_fallback=False,
             )
@@ -486,7 +516,32 @@ class CampaignService:
             return self.store.update_dm_state(state["id"], status="FAILED", last_error=str(exc)[:500]) or state
 
     # ------------------------------------------------------------------
-    # 5. Postback / Quick-Reply & Read-Receipt Webhook Handlers
+    # 5. Tracked Shortlink Click Resolution (/c/<click_token>)
+    # ------------------------------------------------------------------
+    def record_tracked_click(
+        self,
+        click_token: str,
+        referrer: str = "",
+        user_agent: str = "",
+        remote_addr: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        """Record a tracked DM button click and return safe http(s) destination URL."""
+        res = self.store.record_click_by_token(
+            click_token=click_token,
+            referrer=referrer,
+            user_agent=user_agent,
+            remote_addr=remote_addr,
+        )
+        if not res:
+            return None
+        dest = clean_url(res.get("destination_url") or "")
+        if not dest.startswith(("http://", "https://")):
+            return None
+        res["destination_url"] = dest
+        return res
+
+    # ------------------------------------------------------------------
+    # 6. Postback / Quick-Reply & Read-Receipt Webhook Handlers
     # ------------------------------------------------------------------
     def handle_postback_or_quick_reply(self, entry_ig_id: str, sender_id: str, payload: str) -> Dict[str, Any]:
         raw = str(payload or "").strip()
@@ -537,7 +592,7 @@ class CampaignService:
         return self.store.record_opening_read_receipt(str(entry_ig_id), str(sender_id), wm, read_at=read_at)
 
     # ------------------------------------------------------------------
-    # 6. 5-Minute Read Auto-Fallback Worker Tick
+    # 7. 5-Minute Read Auto-Fallback Worker Tick
     # ------------------------------------------------------------------
     def process_due_opening_fallbacks(self, now_ts: Optional[float] = None) -> int:
         """Advance all OPENING_SENT rows where user read the Opening DM >= fallback minutes ago without tapping the button."""
