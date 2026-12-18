@@ -14,6 +14,7 @@ from ViralOS.server.youtube_analytics import create_youtube_analytics_blueprint
 from ViralOS.server.fetcher import create_fetcher_blueprint
 from ViralOS.server.instagram import create_instagram_blueprint
 from ViralOS.server.campaigns import create_campaigns_blueprint
+from ViralOS.server.growth import create_growth_blueprint
 from ViralOS.server.routes import (
     admin_bp,
     auth_bp,
@@ -39,6 +40,7 @@ from ViralOS.server.services.runtime import (
     UPLOAD_DIR,
     analytics_service,
     campaign_service,
+    growth_service,
     campaign_store,
     campaign_worker,
     youtube_analytics_service,
@@ -248,6 +250,7 @@ def create_app() -> Flask:
         create_fetcher_blueprint(db, require_login, require_api_user, get_user_uploaders, DATA_DIR)
     )
     flask_app.register_blueprint(create_gem_blueprint(db, gem_store, require_api_user))
+    flask_app.register_blueprint(create_growth_blueprint(growth_service, db, require_api_user, login_required))
     flask_app.register_blueprint(
         create_instagram_blueprint(
             store=ig_store,

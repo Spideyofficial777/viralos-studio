@@ -286,3 +286,13 @@ analytics_service.ig_store = ig_store
 campaign_store = CampaignStore(DATA_DIR / "viralos.db")
 campaign_service = CampaignService(store=campaign_store, ig_store=ig_store, get_public_base_url=user_public_base_url)
 campaign_worker = CampaignFallbackWorker(service=campaign_service, poll_interval_sec=30.0)
+
+# Growth & Health Hub singleton (Disk Guard, Smart Peak Slots, Winners, Hook A/B, Daily Digest)
+growth_service = GrowthService(
+    db=db,
+    ig_store=ig_store,
+    storage_cleaner=storage_cleaner,
+    data_dir=DATA_DIR,
+    get_user_uploaders=get_user_uploaders,
+    get_user_mailsetu=get_user_mailsetu,
+)

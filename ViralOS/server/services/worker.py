@@ -18,6 +18,7 @@ from ViralOS.server.services.runtime import (
     _active_jobs_lock,
     analytics_service,
     campaign_service,
+    growth_service,
     youtube_analytics_service,
     db,
     gem_processor,
@@ -127,6 +128,21 @@ def _execute_job_inner(job_id: str):
             db.update_job(job_id, error="Step 2/2: Uploading to YouTube Shorts...")
             yt_url = user_up.upload_youtube_shorts(media_path, yt_title, yt_desc, tags, privacy)
             db.log_event("youtube.uploaded", f"{yt_title} -> {yt_url}", user_id=uid)
+            try:
+                _yt_comment = ""
+                _raw_cm = (job.get("campaign_meta_json") or "").strip()
+                if _raw_cm:
+                    try:
+                        _yt_comment = (json.loads(_raw_cm).get("yt_comment") or "").strip()
+                    except Exception:
+                        _yt_comment = ""
+                if not _yt_comment and db.get_setting(uid, "yt_auto_comment_enabled", "false") == "true":
+                    _yt_comment = (db.get_setting(uid, "yt_auto_comment_text", "") or "").strip()
+                if _yt_comment and hasattr(user_up, "post_youtube_comment"):
+                    _cid = user_up.post_youtube_comment(yt_url, _yt_comment)
+                    db.log_event("youtube.comment_posted", f"Posted CTA comment {_cid} on {yt_url}", user_id=uid)
+            except Exception as yt_cexc:
+                log.warning("YouTube auto CTA comment skipped (job=%s): %s", job_id, yt_cexc)
 
         if "instagram" in platforms and not ig_id:
             db.update_job(job_id, error="Uploading to Instagram Reels...")
@@ -274,6 +290,11 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         job_id = secrets.token_hex(8)
         yt_title = meta.get("yt_title") or stem.replace("_", " ").title()
         sched = float(meta.get("scheduled_for") or 0)
+        if sched <= 0 and db.get_setting(uid, "smart_peak_scheduling", "false") == "true":
+            try:
+                sched = growth_service.compute_next_smart_slot(uid)
+            except Exception as sm_exc:
+                log.warning("Smart peak slot fallback (uid=%s): %s", uid, sm_exc)
         if sched <= time.time() and user_auto_schedule(uid):
             gap_sec = user_schedule_gap_mins(uid) * 60
             sched = time.time() + (len(queued) * gap_sec) + 60
@@ -372,6 +393,10 @@ def _background_scheduler():
                             youtube_analytics_service.sync_youtube_stats(uid, up, only_due_windows=True)
                     except Exception as iexc:
                         log.warning("Auto IG Insights sync error (uid=%s): %s", uid, iexc)
+                    try:
+                        growth_service.run_periodic_checks(uid)
+                    except Exception as gexc:
+                        log.warning("Growth periodic checks error (uid=%s): %s", uid, gexc)
 
                 if not user_auto_poll(uid):
                     continue
