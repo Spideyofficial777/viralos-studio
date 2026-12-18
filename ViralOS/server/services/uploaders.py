@@ -384,3 +384,37 @@ class CloudUploaders:
         )
         pub_resp.raise_for_status()
         return pub_resp.json()["id"]
+
+    @staticmethod
+    def extract_youtube_video_id(url_or_id: str) -> str:
+        """Extract a YouTube video ID from a Shorts/watch/youtu.be URL or return raw ID."""
+        raw = (url_or_id or "").strip()
+        if not raw:
+            return ""
+        for marker in ("/shorts/", "v=", "youtu.be/"):
+            if marker in raw:
+                tail = raw.split(marker, 1)[1]
+                return tail.split("?", 1)[0].split("&", 1)[0].split("/", 1)[0].strip()
+        return raw if len(raw) <= 20 and "/" not in raw else ""
+
+    def post_youtube_comment(self, video_id_or_url: str, comment_text: str) -> str:
+        """Post a top-level creator CTA comment on a published YouTube video/Short."""
+        vid = self.extract_youtube_video_id(video_id_or_url)
+        text = (comment_text or "").strip()
+        if not vid or not text:
+            raise ValueError("Both YouTube video ID and comment text are required.")
+        yt = build("youtube", "v3", credentials=self._youtube_creds(), cache_discovery=False)
+        resp = yt.commentThreads().insert(
+            part="snippet",
+            body={
+                "snippet": {
+                    "videoId": vid,
+                    "topLevelComment": {
+                        "snippet": {
+                            "textOriginal": text[:1000],
+                        }
+                    },
+                }
+            },
+        ).execute()
+        return str(resp.get("id") or "")
