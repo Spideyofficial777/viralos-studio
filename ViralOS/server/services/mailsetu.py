@@ -562,20 +562,23 @@ class MailSetuClient:
             f"Storage: {disk_info.get('used_mb', 0)} MB / {disk_info.get('total_mb', 0)} MB "
             f"({disk_info.get('used_pct', 0)}% used)\n"
         )
-        rows = [(f"Alert #{idx}", msg) for idx, msg in enumerate(alerts, 1)]
+        items_html = "".join(f"<li style='margin:6px 0'>{html_lib.escape(str(a))}</li>" for a in alerts)
+        storage_line = ""
         if disk_info:
-            rows.append((
-                "Server Storage",
-                f"{disk_info.get('used_mb', 0)} MB / {disk_info.get('total_mb', 0)} MB ({disk_info.get('used_pct', 0)}%)",
-            ))
+            storage_line = (
+                f"<p style='margin-top:14px'><b>Server Storage:</b> "
+                f"{disk_info.get('used_mb', 0)} MB / {disk_info.get('total_mb', 0)} MB ({disk_info.get('used_pct', 0)}%)</p>"
+            )
+        body_html = f"<ul style='padding-left:18px;margin:0'>{items_html}</ul>{storage_line}"
+        base_url = getattr(self, "public_base_url", "") or ""
         html_body = _render_email(
             badge="Health Alert",
+            title="Action Needed on Your ViralOS Server",
+            subtitle="ViralOS detected one or more health warnings that could interrupt upcoming auto-posts.",
+            body_html=body_html,
             accent="#f59e0b",
-            headline="Action Needed on Your ViralOS Server",
-            intro="ViralOS detected one or more health warnings that could interrupt upcoming auto-posts.",
-            detail_rows=rows,
             cta_label="Open Growth & Health",
-            cta_url=f"{_normalize_base_url(getattr(self, 'public_base_url', ''))}/growth" if getattr(self, 'public_base_url', '') else "",
+            cta_url=f"{_normalize_base_url(base_url)}/growth" if base_url else "",
             footer_note="Alerts are throttled to at most once every 24 hours per check.",
         )
         return self.send("[Alert] ViralOS Health Warning", text_body, html_body, recipient=recipient)
