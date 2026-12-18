@@ -492,3 +492,126 @@ def test_strict_per_user_and_per_account_isolation_and_webhook(tmp_path: Path):
     assert res_wh["processed"] == 1
     assert len(clients[(1, "ig_u1_a")].button_dms) == 1
     assert len(clients[(2, "ig_u2_a")].button_dms) == 0
+
+
+# ----------------------------------------------------------------------
+# 8. Click Tracking (/c/<token>) + DM-to-Revenue Funnel Analytics
+# ----------------------------------------------------------------------
+def test_click_tracking_redirect_and_funnel_revenue_analytics(tmp_path: Path):
+    store = CampaignStore(tmp_path / "clicks.db")
+    ig_store = FakeIGStore(
+        {
+            1: [{"id": 10, "instagram_id": "ig_1", "username": "spideyxtech", "is_active": True}],
+            2: [{"id": 20, "instagram_id": "ig_2", "username": "otheruser", "is_active": True}],
+        }
+    )
+    client = FakeMetaClient({"u_1": True, "u_2": True})
+    svc = CampaignService(
+        store=store,
+        ig_store=ig_store,
+        client_factory=lambda u, a: client,
+        get_public_base_url=lambda uid: "https://viralos.example.com",
+        pace_delay_sec=0.0,
+    )
+
+    flask_app = Flask(__name__)
+    flask_app.secret_key = "test-secret"
+    current_uid = {"id": 1}
+
+    def fake_auth(fn):
+        def wrapper(*args, **kwargs):
+            g.user = {"id": current_uid["id"], "is_verified": True}
+            g.api_user = g.user
+            return fn(*args, **kwargs)
+        wrapper.__name__ = fn.__name__
+        return wrapper
+
+    bp = create_campaigns_blueprint(
+        store=store,
+        service=svc,
+        ig_store=ig_store,
+        require_login=fake_auth,
+        require_api_user=fake_auth,
+        get_public_base_url=lambda uid: "https://viralos.example.com",
+    )
+    flask_app.register_blueprint(bp)
+    tc = flask_app.test_client()
+
+    # Auto-create campaign with click tracking + ₹25 estimated value per click
+    camp = svc.auto_create_from_drive_publish(
+        user_id=1,
+        media_id="m_rev",
+        post_title="AI Agent Affiliate Reel",
+        ig_account_id="ig_1",
+        ig_username="spideyxtech",
+        sidecar_meta={
+            "comment_keyword": "AGENT",
+            "source_url": "https://partner.example.com/offer?ref=spidey",
+            "dm_message": "Tap below for the free AI agent!",
+            "opening_dm_enabled": False,
+            "follow_required": True,
+            "auto_live_threshold": 0,
+            "click_tracking_enabled": True,
+            "revenue_per_click": 25.0,
+        },
+    )
+
+    # Two users comment -> both receive Button-Only DM with unique /c/<token> URLs
+    svc.handle_comment_event("ig_1", "m_rev", "c_1", "u_1", "alice", "AGENT")
+    svc.handle_comment_event("ig_1", "m_rev", "c_2", "u_2", "bob", "AGENT")
+
+    assert len(client.button_dms) == 2
+    btn_url_1 = client.button_dms[0]["buttons"][0]["url"]
+    btn_url_2 = client.button_dms[1]["buttons"][0]["url"]
+    assert btn_url_1.startswith("https://viralos.example.com/c/")
+    assert btn_url_2.startswith("https://viralos.example.com/c/")
+    assert btn_url_1 != btn_url_2
+    assert "http" not in client.button_dms[0]["text"].lower()
+
+    tok_1 = btn_url_1.rsplit("/c/", 1)[1]
+
+    # User 1 clicks twice -> 1 unique click, 2 total clicks, 302 redirect to source_url
+    r1 = tc.get(f"/c/{tok_1}", follow_redirects=False)
+    assert r1.status_code == 302
+    assert r1.headers["Location"] == "https://partner.example.com/offer?ref=spidey"
+    assert "no-store" in r1.headers.get("Cache-Control", "")
+
+    r2 = tc.get(f"/c/{tok_1}", follow_redirects=False)
+    assert r2.status_code == 302
+
+    # Invalid token -> 404
+    assert tc.get("/c/nonexistent999").status_code == 404
+
+    # Log ₹500 manual sponsor/affiliate revenue on this campaign
+    r_rev = tc.post(f"/campaigns/api/{camp['id']}/revenue", json={"manual_revenue": 500.0})
+    assert r_rev.status_code == 200
+    st = r_rev.get_json()["campaign"]["stats"]
+    assert st["unique_clicks"] == 1
+    assert st["total_clicks"] == 2
+    assert st["ctr_pct"] == 50.0  # 1 unique click / 2 delivered DMs
+    assert st["click_revenue"] == 25.0
+    assert st["manual_revenue"] == 500.0
+    assert st["estimated_revenue"] == 525.0
+
+    # Check account-wide Funnel Analytics API for User 1
+    r_fun = tc.get("/campaigns/api/funnel?ig_account_id=ig_1")
+    assert r_fun.status_code == 200
+    fun = r_fun.get_json()["funnel"]
+    assert fun["currency"] == "INR"
+    assert fun["summary"]["dms_delivered"] == 2
+    assert fun["summary"]["unique_clicks"] == 1
+    assert fun["summary"]["total_clicks"] == 2
+    assert fun["summary"]["ctr_pct"] == 50.0
+    assert fun["summary"]["estimated_revenue"] == 525.0
+    assert len(fun["recent_clicks"]) == 2
+    assert fun["recent_clicks"][0]["is_unique"] is False  # most recent was repeat click
+    assert fun["recent_clicks"][1]["is_unique"] is True
+
+    # Strict isolation: User 2 MUST NOT read User 1's funnel or update User 1's revenue
+    current_uid["id"] = 2
+    assert tc.get("/campaigns/api/funnel?ig_account_id=ig_1").status_code == 403
+    assert tc.post(f"/campaigns/api/{camp['id']}/revenue", json={"manual_revenue": 9999}).status_code == 404
+    r_fun_u2 = tc.get("/campaigns/api/funnel?ig_account_id=ig_2")
+    assert r_fun_u2.status_code == 200
+    assert r_fun_u2.get_json()["funnel"]["summary"]["unique_clicks"] == 0
+    assert r_fun_u2.get_json()["funnel"]["summary"]["estimated_revenue"] == 0.0
