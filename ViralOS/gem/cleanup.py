@@ -1,4 +1,3 @@
-import os
 """Automatic disk-storage maintenance for ViralOS Studio (ideal for 500 MB hosts).
 
 Keeps container storage lean by:
@@ -8,6 +7,8 @@ Keeps container storage lean by:
 - Pruning old `activity_logs` rows in SQLite and optionally running VACUUM
 """
 from __future__ import annotations
+
+import os
 
 import logging
 import shutil

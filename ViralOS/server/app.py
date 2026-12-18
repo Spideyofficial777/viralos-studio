@@ -250,7 +250,7 @@ def create_app() -> Flask:
         create_fetcher_blueprint(db, require_login, require_api_user, get_user_uploaders, DATA_DIR)
     )
     flask_app.register_blueprint(create_gem_blueprint(db, gem_store, require_api_user))
-    flask_app.register_blueprint(create_growth_blueprint(growth_service, db, require_api_user, login_required))
+    flask_app.register_blueprint(create_growth_blueprint(growth_service, db, require_api_user, require_login))
     flask_app.register_blueprint(
         create_instagram_blueprint(
             store=ig_store,
