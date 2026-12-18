@@ -575,7 +575,7 @@ class MailSetuClient:
             intro="ViralOS detected one or more health warnings that could interrupt upcoming auto-posts.",
             detail_rows=rows,
             cta_label="Open Growth & Health",
-            cta_url=f"{_normalize_base_url(self.public_base_url)}/growth" if self.public_base_url else "",
+            cta_url=f"{_normalize_base_url(getattr(self, 'public_base_url', ''))}/growth" if getattr(self, 'public_base_url', '') else "",
             footer_note="Alerts are throttled to at most once every 24 hours per check.",
         )
         return self.send("[Alert] ViralOS Health Warning", text_body, html_body, recipient=recipient)
