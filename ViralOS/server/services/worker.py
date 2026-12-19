@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import os
+import gc
 import sqlite3
 import secrets
 import threading
@@ -67,7 +70,16 @@ def _auto_delete_drive_after_publish(uid: int, user_up: CloudUploaders, job_id: 
         db.log_event("drive.auto_delete_warn", f"Could not auto-delete Drive clip for {yt_title}: {exc}", level="WARNING", user_id=uid)
 
 
+_MAX_CONCURRENT_JOBS = max(1, int((os.environ.get("VIRALOS_MAX_CONCURRENT_JOBS") or "1").strip() or "1"))
+_JOB_SEMAPHORE = threading.BoundedSemaphore(_MAX_CONCURRENT_JOBS)
+
+
 def execute_job(job_id: str):
+    with _JOB_SEMAPHORE:
+        _execute_job_locked(job_id)
+
+
+def _execute_job_locked(job_id: str):
     with _active_jobs_lock:
         if job_id in _active_jobs:
             return
@@ -110,7 +122,7 @@ def _execute_job_inner(job_id: str):
             src_path = Path(src_ref)
             if not src_path.exists():
                 raise FileNotFoundError("Uploaded video file no longer exists on disk.")
-            media_path.write_bytes(src_path.read_bytes())
+            shutil.copyfile(src_path, media_path)
         elif src_type == "drive":
             db.update_job(job_id, error="Step 1/2: Downloading clip from Google Drive...")
             user_up.download_from_drive(src_ref, media_path)
@@ -119,9 +131,16 @@ def _execute_job_inner(job_id: str):
         else:
             raise ValueError(f"Unknown source_type: {src_type}")
 
-        info = inspect_video(media_path)
+        try:
+            info = inspect_video(media_path)
+        except Exception:
+            info = {"width": 0, "height": 0, "duration_sec": 0.0, "has_audio": True}
         thumb_name = f"{job_id}.jpg"
-        has_thumb = extract_thumbnail(media_path, THUMB_DIR / thumb_name)
+        try:
+            has_thumb = extract_thumbnail(media_path, THUMB_DIR / thumb_name)
+        except Exception as texc:
+            log.warning("Thumbnail skipped for job %s: %s", job_id, texc)
+            has_thumb = False
         db.update_job(job_id, duration_sec=info["duration_sec"], thumbnail=f"/thumbs/{thumb_name}" if has_thumb else "")
 
         if "youtube" in platforms and not yt_url:
@@ -229,6 +248,7 @@ def _execute_job_inner(job_id: str):
         media_path.unlink(missing_ok=True)
         if cover_path is not None:
             cover_path.unlink(missing_ok=True)
+        gc.collect()
 
 
 def spawn_job(job_id: str):
