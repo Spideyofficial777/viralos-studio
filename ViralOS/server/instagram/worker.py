@@ -330,3 +330,139 @@ class InstagramAutomationWorker:
             except Exception as exc:
                 log.warning("Token refresh failed for @%s: %s", acc.get("username") or acc["instagram_id"], exc)
         return refreshed_count
+
+    def rewind_campaign(
+        self,
+        user_id: int,
+        campaign_id: int,
+        *,
+        limit: int = 100,
+        max_sends: int = 50,
+    ) -> Dict[str, Any]:
+        """Manual Rewind: scan previous comments (up to 7-day Meta Private Reply window) and queue DMs for un-DM'd matches."""
+        camp = self.store.get_campaign(campaign_id, user_id=user_id)
+        if not camp:
+            return {"error": "Campaign not found.", "status_code": 404}
+        if camp.get("status") != "active":
+            return {"error": "Activate this campaign before running Rewind.", "status_code": 400}
+
+        acc = self.store.get_account(int(camp["account_id"]), user_id=user_id, include_token=True)
+        if not acc or not acc.get("is_active") or not acc.get("access_token"):
+            return {"error": "Connected Instagram account not found.", "status_code": 400}
+        if acc.get("is_dm_blocked"):
+            return {"error": "Instagram account is temporarily rate-limited by Meta.", "status_code": 429}
+
+        client = self.funnel.client_factory(acc)
+        media_ids: List[str] = []
+        trig = camp.get("trigger_type") or "specific_post"
+        if trig == "specific_post":
+            if not camp.get("target_media_id"):
+                return {"error": "No Reel or post is selected on this campaign.", "status_code": 400}
+            media_ids = [str(camp["target_media_id"])]
+        elif trig == "any_post":
+            try:
+                for m in client.list_recent_media(limit=10):
+                    if m.get("id"):
+                        media_ids.append(str(m["id"]))
+            except Exception as exc:
+                return {"error": f"Could not load recent posts from Instagram: {exc}", "status_code": 400}
+        else:
+            if not camp.get("target_media_id"):
+                return {"error": "Next-Reel campaign is not attached to a Reel yet.", "status_code": 400}
+            media_ids = [str(camp["target_media_id"])]
+
+        # Meta Private Replies are valid for up to 7 days from comment creation
+        since_ts = time.time() - (7 * 24 * 3600)
+        acct_id = str(acc.get("instagram_id") or "").strip()
+        acct_user = str(acc.get("username") or "").strip().lstrip("@").lower()
+        safe_limit = max(1, min(int(limit), 200))
+        safe_max = max(1, min(int(max_sends), 100))
+
+        summary: Dict[str, Any] = {
+            "media_checked": len(media_ids),
+            "raw_api_count": 0,
+            "scanned": 0,
+            "matched": 0,
+            "queued": 0,
+            "skipped_already_sent": 0,
+        }
+
+        candidates: List[Dict[str, Any]] = []
+        for mid in media_ids:
+            try:
+                comments = client.list_media_comments(mid, limit=safe_limit)
+            except Exception as exc:
+                return {"error": f"Instagram API error loading comments: {exc}", "status_code": 400}
+
+            summary["raw_api_count"] += len(comments or [])
+            for cm in comments or []:
+                cid = str(cm.get("id") or "").strip()
+                if not cid:
+                    continue
+                frm = cm.get("from") if isinstance(cm.get("from"), dict) else {}
+                fuser = str(frm.get("username") or cm.get("username") or "").strip()
+                fid = str(frm.get("id") or "").strip()
+                if not fid:
+                    fid = f"user:{fuser.lower()}" if fuser else f"comment:{cid}"
+
+                if (acct_id and fid == acct_id) or (acct_user and fuser.lower() == acct_user):
+                    continue
+
+                cm_ts = _parse_comment_timestamp(cm.get("timestamp"))
+                if cm_ts is not None and cm_ts < since_ts:
+                    continue
+
+                summary["scanned"] += 1
+
+                # Skip if already delivered/claimed for this campaign + comment
+                if self.store.get_delivery_claim(camp["id"], cid) is not None:
+                    summary["skipped_already_sent"] += 1
+                    continue
+
+                # Skip if owner already replied publicly
+                replies_data = ((cm.get("replies") or {}).get("data")) or []
+                already_replied = False
+                for r in replies_data:
+                    rf = r.get("from") if isinstance(r.get("from"), dict) else {}
+                    rid = str(rf.get("id") or "").strip()
+                    ruser = str(rf.get("username") or r.get("username") or "").strip().lower()
+                    if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
+                        already_replied = True
+                        break
+                if already_replied:
+                    summary["skipped_already_sent"] += 1
+                    continue
+
+                text = str(cm.get("text") or "")
+                if not campaign_matches_comment(camp, mid, text):
+                    continue
+
+                summary["matched"] += 1
+                candidates.append({
+                    "comment_id": cid,
+                    "media_id": mid,
+                    "text": text,
+                    "from_id": fid,
+                    "from_username": fuser,
+                    "timestamp": cm_ts or 0.0,
+                })
+
+        # Queue oldest-first so earliest commenters receive DMs first
+        candidates.sort(key=lambda item: item["timestamp"])
+        for item in candidates[:safe_max]:
+            self.store.enqueue_job(
+                job_type="comment_event",
+                payload={
+                    "comment_id": item["comment_id"],
+                    "media_id": item["media_id"],
+                    "text": item["text"],
+                    "from_id": item["from_id"],
+                    "from_username": item["from_username"],
+                    "source": "rewind",
+                },
+                user_id=acc["user_id"],
+                account_id=acc["id"],
+            )
+            summary["queued"] += 1
+
+        return {"status": "ok", "rewind": summary}

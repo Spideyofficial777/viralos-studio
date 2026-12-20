@@ -488,6 +488,32 @@ def create_instagram_blueprint(
         db.log_event("instagram.campaign_duplicated", f"Duplicated IG campaign #{campaign_id} -> '{cloned['name']}'", user_id=uid)
         return jsonify({"status": "duplicated", "campaign": cloned}), 201
 
+    @bp.route("/api/instagram/campaigns/<int:campaign_id>/rewind", methods=["POST"])
+    @require_api_user
+    def api_rewind_instagram_campaign(campaign_id: int):
+        uid = g.api_user["id"]
+        if worker is None or not hasattr(worker, "rewind_campaign"):
+            return jsonify({"error": "Background Instagram worker is not available."}), 503
+        d = request.get_json(silent=True) or {}
+        try:
+            limit = max(1, min(int(d.get("limit") or 100), 200))
+        except (TypeError, ValueError):
+            limit = 100
+        try:
+            max_sends = max(1, min(int(d.get("max_sends") or 50), 100))
+        except (TypeError, ValueError):
+            max_sends = 50
+        res = worker.rewind_campaign(uid, campaign_id, limit=limit, max_sends=max_sends)
+        if res.get("error"):
+            return jsonify({"error": res["error"]}), int(res.get("status_code") or 400)
+        rw = res.get("rewind") or {}
+        db.log_event(
+            "instagram.campaign_rewind",
+            f"Rewound IG campaign #{campaign_id}: queued={rw.get('queued', 0)} scanned={rw.get('scanned', 0)}",
+            user_id=uid,
+        )
+        return jsonify(res)
+
     @bp.route("/api/instagram/logs", methods=["GET"])
     @require_api_user
     def api_instagram_logs():
