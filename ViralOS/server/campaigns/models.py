@@ -92,6 +92,7 @@ class CampaignStore:
                     media_id TEXT NOT NULL,
                     post_title TEXT NOT NULL DEFAULT '',
                     comment_keyword TEXT NOT NULL DEFAULT '',
+                    any_comment_dm INTEGER NOT NULL DEFAULT 0,
                     source_url TEXT NOT NULL DEFAULT '',
                     dm_message TEXT NOT NULL DEFAULT '',
                     dm_button_title TEXT NOT NULL DEFAULT 'Get Link',
@@ -174,6 +175,7 @@ class CampaignStore:
             self._ensure_column(c, "campaigns", "click_tracking_enabled", "INTEGER NOT NULL DEFAULT 1")
             self._ensure_column(c, "campaigns", "revenue_per_click", "REAL NOT NULL DEFAULT 0.0")
             self._ensure_column(c, "campaigns", "manual_revenue", "REAL NOT NULL DEFAULT 0.0")
+            self._ensure_column(c, "campaigns", "any_comment_dm", "INTEGER NOT NULL DEFAULT 0")
 
             self._ensure_column(c, "campaign_dm_states", "fallback_triggered", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(c, "campaign_dm_states", "follow_retry_count", "INTEGER NOT NULL DEFAULT 0")
@@ -200,6 +202,7 @@ class CampaignStore:
         except Exception:
             replies = list(DEFAULT_PUBLIC_REPLIES)
         d["default_public_replies"] = [str(r).strip() for r in replies if str(r).strip()]
+        d["any_comment_dm"] = bool(d.get("any_comment_dm", 0))
         d["follow_required"] = bool(d.get("follow_required"))
         d["opening_dm_enabled"] = bool(d.get("opening_dm_enabled"))
         d["auto_live_threshold"] = int(d.get("auto_live_threshold") if d.get("auto_live_threshold") is not None else 10)
@@ -382,6 +385,7 @@ class CampaignStore:
         d["opening_dm_fallback_minutes"] = int(d.get("opening_dm_fallback_minutes") or 5)
         d["last_reply_index"] = int(d.get("last_reply_index") if d.get("last_reply_index") is not None else -1)
         d["click_tracking_enabled"] = bool(d.get("click_tracking_enabled", 1))
+        d["any_comment_dm"] = bool(d.get("any_comment_dm", 0))
         d["revenue_per_click"] = round(float(d.get("revenue_per_click") or 0.0), 2)
         d["manual_revenue"] = round(float(d.get("manual_revenue") or 0.0), 2)
         return d
@@ -412,7 +416,7 @@ class CampaignStore:
                 c.execute(
                     """
                     UPDATE campaigns
-                    SET post_title = ?, comment_keyword = ?, source_url = ?, dm_message = ?,
+                    SET post_title = ?, comment_keyword = ?, any_comment_dm = ?, source_url = ?, dm_message = ?,
                         dm_button_title = ?, public_replies_json = ?, follow_required = ?,
                         opening_dm_enabled = ?, opening_dm_text = ?, opening_dm_button = ?,
                         opening_dm_fallback_minutes = ?, auto_live_threshold = ?,
@@ -423,6 +427,7 @@ class CampaignStore:
                     (
                         str(data.get("post_title") or ""),
                         str(data.get("comment_keyword") or "").strip(),
+                        1 if data.get("any_comment_dm") else 0,
                         str(data.get("source_url") or "").strip(),
                         str(data.get("dm_message") or "").strip(),
                         str(data.get("dm_button_title") or "Get Link").strip()[:20],
@@ -448,13 +453,13 @@ class CampaignStore:
                 """
                 INSERT INTO campaigns (
                     user_id, ig_account_id, ig_username, media_id, post_title,
-                    comment_keyword, source_url, dm_message, dm_button_title,
+                    comment_keyword, any_comment_dm, source_url, dm_message, dm_button_title,
                     public_replies_json, follow_required, opening_dm_enabled,
                     opening_dm_text, opening_dm_button, opening_dm_fallback_minutes,
                     auto_live_threshold, current_comment_count, status,
                     last_reply_index, click_tracking_enabled, revenue_per_click, manual_revenue,
                     created_at, went_live_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, -1, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, -1, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     user_id,
@@ -463,6 +468,7 @@ class CampaignStore:
                     media_id,
                     str(data.get("post_title") or ""),
                     str(data.get("comment_keyword") or "").strip(),
+                    1 if data.get("any_comment_dm") else 0,
                     str(data.get("source_url") or "").strip(),
                     str(data.get("dm_message") or "").strip(),
                     str(data.get("dm_button_title") or "Get Link").strip()[:20],
@@ -528,6 +534,20 @@ class CampaignStore:
                 items.append(camp)
             return items
 
+    def list_active_campaigns_all(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Return all LIVE or WAITING_THRESHOLD campaigns across all users for background comment polling."""
+        with self._lock, self._conn() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM campaigns
+                WHERE status IN ('LIVE', 'WAITING_THRESHOLD')
+                ORDER BY updated_at DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [self._row_to_campaign(r) for r in rows]
+
     def update_campaign(self, campaign_id: int, user_id: int, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         camp = self.get_campaign(campaign_id, user_id=user_id)
         if not camp:
@@ -537,6 +557,8 @@ class CampaignStore:
             allowed_fields["post_title"] = str(updates["post_title"] or "").strip()
         if "comment_keyword" in updates:
             allowed_fields["comment_keyword"] = str(updates["comment_keyword"] or "").strip()
+        if "any_comment_dm" in updates:
+            allowed_fields["any_comment_dm"] = 1 if updates["any_comment_dm"] else 0
         if "source_url" in updates:
             allowed_fields["source_url"] = str(updates["source_url"] or "").strip()
         if "dm_message" in updates:

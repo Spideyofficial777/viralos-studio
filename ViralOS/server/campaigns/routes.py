@@ -173,12 +173,15 @@ def create_campaigns_blueprint(
             return jsonify({"error": scoped["error"]}), 403
 
         media_id = str(data.get("media_id") or "").strip()
+        any_comment_dm = bool(data.get("any_comment_dm", False))
         keyword = str(data.get("comment_keyword") or "").strip()
+        if any_comment_dm and not keyword:
+            keyword = "*"
         source_url = clean_url(data.get("source_url") or "")
         if not media_id:
             return jsonify({"error": "media_id is required."}), 400
-        if not keyword:
-            return jsonify({"error": "comment_keyword is required."}), 400
+        if not keyword and not any_comment_dm:
+            return jsonify({"error": "comment_keyword is required unless DM on Every Comment is enabled."}), 400
         if not source_url:
             return jsonify({"error": "source_url is required."}), 400
 
@@ -201,6 +204,7 @@ def create_campaigns_blueprint(
                 "media_id": media_id,
                 "post_title": str(data.get("post_title") or f"Reel {media_id[-6:]}").strip(),
                 "comment_keyword": keyword,
+                "any_comment_dm": any_comment_dm,
                 "source_url": source_url,
                 "dm_message": strip_raw_urls(
                     data.get("dm_message") or "Hey! Here is your link. Tap the button below to open it."
@@ -231,6 +235,8 @@ def create_campaigns_blueprint(
             data["source_url"] = clean_url(data["source_url"])
         if "dm_message" in data:
             data["dm_message"] = strip_raw_urls(data["dm_message"])
+        if data.get("any_comment_dm") and "comment_keyword" in data and not str(data.get("comment_keyword") or "").strip():
+            data["comment_keyword"] = "*"
         updated = store.update_campaign(campaign_id, uid, data)
         if not updated:
             return jsonify({"error": "Campaign not found."}), 404
@@ -265,6 +271,26 @@ def create_campaigns_blueprint(
         if not updated:
             return jsonify({"error": "Campaign not found."}), 404
         return jsonify({"campaign": updated})
+
+    @bp.route("/campaigns/api/<int:campaign_id>/rewind", methods=["POST"])
+    @require_api_user
+    def api_rewind_campaign(campaign_id: int):
+        uid = int(g.api_user["id"])
+        data = request.get_json(silent=True) or {}
+        try:
+            limit = max(1, min(int(data.get("limit") or 100), 200))
+        except (TypeError, ValueError):
+            limit = 100
+        try:
+            max_sends = max(1, min(int(data.get("max_sends") or 50), 100))
+        except (TypeError, ValueError):
+            max_sends = 50
+        res = service.rewind_campaign(uid, campaign_id, limit=limit, max_sends=max_sends)
+        if res is None:
+            return jsonify({"error": "Campaign not found."}), 404
+        if res.get("error"):
+            return jsonify({"error": res["error"], "rewind": res.get("rewind")}), 400
+        return jsonify(res)
 
     @bp.route("/campaigns/api/<int:campaign_id>/pause", methods=["POST"])
     @require_api_user

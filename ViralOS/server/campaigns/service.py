@@ -214,6 +214,7 @@ class CampaignService:
                 "media_id": str(media_id).strip(),
                 "post_title": str(post_title or "").strip(),
                 "comment_keyword": keyword or "LINK",
+                "any_comment_dm": bool(meta.get("any_comment_dm", False)),
                 "source_url": source_url,
                 "dm_message": dm_message,
                 "dm_button_title": dm_button_title,
@@ -284,7 +285,7 @@ class CampaignService:
         new_count = self.store.increment_comment_count(campaign["id"])
         campaign["current_comment_count"] = new_count
 
-        matched = keyword_matches(comment_text, campaign["comment_keyword"])
+        matched = bool(campaign.get("any_comment_dm")) or keyword_matches(comment_text, campaign["comment_keyword"])
         state = None
         if matched:
             state = self.store.create_dm_state_if_new(
@@ -609,3 +610,187 @@ class CampaignService:
             self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=False)
             processed += 1
         return processed
+
+    # ------------------------------------------------------------------
+    # 8. Background Comment Polling & Manual Rewind (Missed/Previous Comments)
+    # ------------------------------------------------------------------
+    def sync_campaign_comments(
+        self,
+        campaign: Dict[str, Any],
+        *,
+        limit: int = 50,
+        max_sends: int = 25,
+        include_failed: bool = False,
+    ) -> Dict[str, Any]:
+        """Fetch comments from Instagram Graph API and trigger DMs for any missed/previous matching commenters."""
+        summary: Dict[str, Any] = {
+            "scanned": 0,
+            "matched": 0,
+            "sent": 0,
+            "buffered": 0,
+            "retried": 0,
+            "skipped_already_sent": 0,
+            "failed": 0,
+            "error": "",
+        }
+        if not campaign:
+            summary["error"] = "Campaign not found."
+            return summary
+        if campaign.get("status") == "PAUSED":
+            summary["error"] = "Campaign is paused."
+            return summary
+
+        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+        if client is None or not hasattr(client, "list_media_comments"):
+            summary["error"] = "Instagram OAuth account not connected."
+            return summary
+
+        try:
+            comments = client.list_media_comments(
+                campaign["media_id"],
+                limit=max(1, min(int(limit), 200)),
+            )
+        except Exception as exc:
+            log.warning("Failed to list comments for campaign #%s media=%s: %s", campaign["id"], campaign["media_id"], exc)
+            summary["error"] = f"Instagram API error: {exc}"
+            return summary
+
+        acct_id = str(campaign.get("ig_account_id") or "").strip()
+        acct_user = str(campaign.get("ig_username") or "").strip().lower()
+        sends_done = 0
+
+        # Process oldest-first so earliest commenters receive DMs first
+        for c in reversed(comments or []):
+            cid = str(c.get("id") or "").strip()
+            text = str(c.get("text") or "").strip()
+            frm = c.get("from") or {}
+            commenter_id = str(frm.get("id") or "").strip()
+            commenter_user = str(frm.get("username") or "").strip()
+
+            if not cid or not commenter_id:
+                continue
+            if commenter_id == acct_id or (acct_user and commenter_user.lower() == acct_user):
+                continue
+
+            summary["scanned"] += 1
+
+            existing = self.store.get_dm_state(campaign["id"], commenter_id)
+            if existing:
+                if include_failed and existing.get("status") == "FAILED" and campaign.get("status") == "LIVE":
+                    if sends_done >= max_sends:
+                        continue
+                    summary["matched"] += 1
+                    if sends_done > 0 and self.pace_delay_sec > 0:
+                        time.sleep(self.pace_delay_sec)
+                    fresh = self.store.get_campaign(campaign["id"])
+                    if not fresh or fresh.get("status") != "LIVE":
+                        break
+                    res = self._process_eligible_state(fresh, existing)
+                    sends_done += 1
+                    if res.get("status") == "FAILED":
+                        summary["failed"] += 1
+                    else:
+                        summary["retried"] += 1
+                else:
+                    summary["skipped_already_sent"] += 1
+                continue
+
+            # Skip comments the account owner already replied to manually/previously
+            replies = ((c.get("replies") or {}).get("data")) or []
+            already_replied = False
+            for r in replies:
+                rf = r.get("from") or {}
+                rid = str(rf.get("id") or "").strip()
+                ruser = str(rf.get("username") or "").strip().lower()
+                if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
+                    already_replied = True
+                    break
+            if already_replied:
+                summary["skipped_already_sent"] += 1
+                continue
+
+            is_match = bool(campaign.get("any_comment_dm")) or keyword_matches(text, campaign["comment_keyword"])
+            if not is_match:
+                continue
+
+            if sends_done >= max_sends:
+                continue
+
+            summary["matched"] += 1
+            if sends_done > 0 and self.pace_delay_sec > 0:
+                time.sleep(self.pace_delay_sec)
+
+            ev = self.handle_comment_event(
+                entry_ig_id=acct_id,
+                media_id=campaign["media_id"],
+                comment_id=cid,
+                ig_user_id=commenter_id,
+                ig_username=commenter_user,
+                comment_text=text,
+            )
+            action = str(ev.get("action") or "")
+            if action == "buffered":
+                summary["buffered"] += 1
+            elif action == "FAILED":
+                summary["failed"] += 1
+                sends_done += 1
+            elif ev.get("handled"):
+                summary["sent"] += 1
+                sends_done += 1
+
+            # Refresh campaign state (e.g., if threshold transitioned WAITING_THRESHOLD -> LIVE or paused)
+            fresh = self.store.get_campaign(campaign["id"])
+            if not fresh or fresh.get("status") == "PAUSED":
+                break
+            campaign = fresh
+
+        return summary
+
+    def poll_active_campaigns(self, max_sends_per_campaign: int = 10) -> Dict[str, int]:
+        """Background polling fallback for active campaigns when Meta webhooks are delayed or unsubscribed."""
+        totals = {"campaigns": 0, "scanned": 0, "sent": 0, "buffered": 0, "failed": 0}
+        active = self.store.list_active_campaigns_all(limit=100)
+        totals["campaigns"] = len(active)
+        for camp in active:
+            try:
+                res = self.sync_campaign_comments(
+                    camp,
+                    limit=50,
+                    max_sends=max_sends_per_campaign,
+                    include_failed=False,
+                )
+                totals["scanned"] += int(res.get("scanned") or 0)
+                totals["sent"] += int(res.get("sent") or 0)
+                totals["buffered"] += int(res.get("buffered") or 0)
+                totals["failed"] += int(res.get("failed") or 0)
+            except Exception as exc:
+                log.warning("poll_active_campaigns error for campaign #%s: %s", camp.get("id"), exc)
+        return totals
+
+    def rewind_campaign(
+        self,
+        user_id: int,
+        campaign_id: int,
+        *,
+        limit: int = 100,
+        max_sends: int = 50,
+    ) -> Optional[Dict[str, Any]]:
+        """Manual Rewind: fetch previous comments on this Reel and automatically send DMs to all un-DM'd matching users."""
+        camp = self.store.get_campaign(campaign_id, user_id=user_id)
+        if not camp:
+            return None
+        if camp.get("status") == "PAUSED":
+            return {"error": "Resume this campaign before running Rewind.", "campaign": camp}
+
+        summary = self.sync_campaign_comments(
+            camp,
+            limit=limit,
+            max_sends=max_sends,
+            include_failed=True,
+        )
+        if summary.get("error"):
+            return {"error": summary["error"], "campaign": camp, "rewind": summary}
+
+        updated = self.store.get_campaign(camp["id"], user_id=user_id) or camp
+        updated["stats"] = self.store.get_campaign_stats(updated["id"], campaign=updated)
+        return {"campaign": updated, "rewind": summary}

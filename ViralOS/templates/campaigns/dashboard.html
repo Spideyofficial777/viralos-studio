@@ -400,12 +400,21 @@
                  style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Comment Keyword *</label>
+          <label id="mKeywordLabel" class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Comment Keyword *</label>
           <input id="mKeyword" type="text" placeholder="AGENT"
                  class="w-full px-3 py-2 rounded-xl border text-sm"
                  style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
         </div>
       </div>
+
+      <label class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border cursor-pointer"
+             style="background: var(--v-inset); border-color: var(--v-border);">
+        <div class="min-w-0">
+          <span class="block text-xs font-semibold" style="color: var(--v-text);">DM on Every Comment</span>
+          <span class="block text-[11px]" style="color: var(--v-text-subtle);">Turn ON to ignore the keyword and auto-DM every comment on this Reel.</span>
+        </div>
+        <input id="mAnyComment" type="checkbox" class="v-switch is-live shrink-0" onchange="syncAnyCommentUI()" />
+      </label>
 
       <div>
         <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Post Title</label>
@@ -633,9 +642,9 @@
             <div class="min-w-0 space-y-1">
               <div class="flex items-center gap-2 flex-wrap">
                 ${statusBadge(c)}
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/25">
-                  Keyword: ${escHtml(c.comment_keyword)}
-                </span>
+                ${c.any_comment_dm
+                  ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">Every Comment</span>`
+                  : `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/25">Keyword: ${escHtml(c.comment_keyword)}</span>`}
                 ${c.follow_required ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/25">Follow-Gate</span>' : ''}
                 ${c.opening_dm_enabled ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">Opening DM (${c.opening_dm_fallback_minutes}m)</span>` : ''}
                 ${c.click_tracking_enabled ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">/c/ Click Tracked</span>' : ''}
@@ -651,6 +660,7 @@
 
             <div class="flex items-center gap-1.5 flex-wrap shrink-0">
               ${c.status === 'WAITING_THRESHOLD' ? `<button type="button" onclick="goLiveNow(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Go Live Now</button>` : ''}
+              ${c.status !== 'PAUSED' ? `<button type="button" onclick="rewindCampaign(${c.id}, this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 border border-amber-500/35 text-amber-300 hover:bg-amber-500/25">Rewind</button>` : ''}
               <button type="button" onclick="openRevenueModal(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25">Log Revenue</button>
               ${c.status === 'PAUSED'
                 ? `<button type="button" onclick="resumeCampaign(${c.id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Resume</button>`
@@ -869,6 +879,8 @@
     document.getElementById('mFollowReq').checked = c ? !!c.follow_required : !!cachedSettings.follow_required;
     document.getElementById('mOpeningOn').checked = c ? !!c.opening_dm_enabled : !!cachedSettings.opening_dm_enabled;
     document.getElementById('mClickTrack').checked = c ? (c.click_tracking_enabled !== false) : (cachedSettings.click_tracking_enabled !== false);
+    document.getElementById('mAnyComment').checked = c ? !!c.any_comment_dm : false;
+    syncAnyCommentUI();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
@@ -885,6 +897,7 @@
       ig_account_id: activeAccountId,
       media_id: document.getElementById('mMediaId').value.trim(),
       comment_keyword: document.getElementById('mKeyword').value.trim(),
+      any_comment_dm: document.getElementById('mAnyComment').checked,
       post_title: document.getElementById('mTitle').value.trim(),
       source_url: document.getElementById('mUrl').value.trim(),
       dm_message: document.getElementById('mDmMsg').value.trim(),
@@ -943,6 +956,44 @@
     closeRevenueModal();
     showToast('Campaign revenue updated!');
     loadAll();
+  }
+
+  function syncAnyCommentUI() {
+    const on = document.getElementById('mAnyComment').checked;
+    const kw = document.getElementById('mKeyword');
+    const lbl = document.getElementById('mKeywordLabel');
+    kw.disabled = on;
+    kw.style.opacity = on ? '0.5' : '1';
+    kw.placeholder = on ? 'Any comment (keyword ignored)' : 'AGENT';
+    lbl.textContent = on ? 'Comment Keyword (Ignored)' : 'Comment Keyword *';
+  }
+
+  async function rewindCampaign(id, btn) {
+    const orig = btn ? btn.textContent : 'Rewind';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Rewinding...';
+    }
+    try {
+      const res = await fetch(`/campaigns/api/${id}/rewind`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({limit: 100, max_sends: 50}),
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || 'Rewind failed.', true);
+      const r = data.rewind || {};
+      const totalSent = (r.sent || 0) + (r.retried || 0);
+      showToast(`Rewind done: ${totalSent} DM(s) sent, ${r.buffered || 0} buffered, ${r.skipped_already_sent || 0} skipped (${r.scanned || 0} scanned).`);
+      loadAll();
+    } catch (e) {
+      showToast('Rewind request failed.', true);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
   }
 
   async function goLiveNow(id) {
