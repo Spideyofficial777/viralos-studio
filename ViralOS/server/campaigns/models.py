@@ -553,6 +553,10 @@ class CampaignStore:
         if not camp:
             return None
         allowed_fields: Dict[str, Any] = {}
+        if "media_id" in updates:
+            new_mid = str(updates["media_id"] or "").strip()
+            if new_mid and new_mid != camp["media_id"]:
+                allowed_fields["media_id"] = new_mid
         if "post_title" in updates:
             allowed_fields["post_title"] = str(updates["post_title"] or "").strip()
         if "comment_keyword" in updates:

@@ -658,11 +658,23 @@ class CampaignService:
 
         comments_list = list(comments or [])
         summary["raw_api_count"] = len(comments_list)
+        summary["api_host"] = getattr(client, "base_url", "")
         if not comments_list:
+            media_cc = None
+            if hasattr(client, "get_media_summary"):
+                try:
+                    ms = client.get_media_summary(campaign["media_id"])
+                    if "comments_count" in ms:
+                        media_cc = int(ms.get("comments_count") or 0)
+                except Exception as exc:
+                    log.debug("get_media_summary failed for media=%s: %s", campaign["media_id"], exc)
+            summary["media_comments_count"] = media_cc
             log.info(
-                "sync_campaign_comments: Meta API returned 0 comments for campaign #%s media=%s",
+                "sync_campaign_comments: Meta API returned 0 comments for campaign #%s media=%s (comments_count=%s host=%s)",
                 campaign["id"],
                 campaign["media_id"],
+                media_cc,
+                summary["api_host"],
             )
 
         acct_id = str(campaign.get("ig_account_id") or "").strip()
@@ -808,3 +820,31 @@ class CampaignService:
         updated = self.store.get_campaign(camp["id"], user_id=user_id) or camp
         updated["stats"] = self.store.get_campaign_stats(updated["id"], campaign=updated)
         return {"campaign": updated, "rewind": summary}
+
+    def list_account_media(self, user_id: int, ig_account_id: str, limit: int = 30) -> Dict[str, Any]:
+        """List recent Instagram Reels/Posts for the connected account so users can pick or change a campaign's Reel."""
+        client = self._get_client(user_id, ig_account_id)
+        if client is None or not hasattr(client, "list_recent_media"):
+            return {"error": "Instagram OAuth account not connected.", "media": []}
+        try:
+            items = client.list_recent_media(limit=max(1, min(int(limit), 50)))
+        except Exception as exc:
+            log.warning("list_account_media failed for user=%s acct=%s: %s", user_id, ig_account_id, exc)
+            return {"error": f"Could not load Instagram Reels: {exc}", "media": []}
+        normalized = []
+        for m in items or []:
+            mid = str(m.get("id") or "").strip()
+            if not mid:
+                continue
+            normalized.append({
+                "id": mid,
+                "caption": str(m.get("caption") or "").strip(),
+                "media_type": str(m.get("media_type") or "").upper(),
+                "media_product_type": str(m.get("media_product_type") or "").upper(),
+                "thumbnail_url": str(m.get("thumbnail_url") or m.get("media_url") or "").strip(),
+                "permalink": str(m.get("permalink") or "").strip(),
+                "timestamp": str(m.get("timestamp") or "").strip(),
+                "like_count": int(m.get("like_count") or 0),
+                "comments_count": int(m.get("comments_count") or 0),
+            })
+        return {"media": normalized, "api_host": getattr(client, "base_url", "")}

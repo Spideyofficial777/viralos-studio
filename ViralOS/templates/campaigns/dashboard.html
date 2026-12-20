@@ -394,7 +394,12 @@
     <div class="space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs font-semibold mb-1" style="color: var(--v-text-muted);">Instagram Media ID *</label>
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label class="block text-xs font-semibold" style="color: var(--v-text-muted);">Instagram Reel / Media ID *</label>
+            <button type="button" onclick="toggleReelPicker(true)" class="text-[11px] font-semibold text-blue-400 hover:underline">
+              Browse Reels
+            </button>
+          </div>
           <input id="mMediaId" type="text" placeholder="17981234567890"
                  class="w-full px-3 py-2 rounded-xl border text-sm"
                  style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
@@ -404,6 +409,20 @@
           <input id="mKeyword" type="text" placeholder="AGENT"
                  class="w-full px-3 py-2 rounded-xl border text-sm"
                  style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);" />
+        </div>
+      </div>
+
+      <div id="reelPickerWrap" class="hidden rounded-xl border p-2.5 space-y-2"
+           style="background: var(--v-inset); border-color: var(--v-border);">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-semibold" style="color: var(--v-text);">Select a Reel from your Instagram</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadReelPicker(true)" class="text-[11px] text-blue-400 hover:underline">Refresh</button>
+            <button type="button" onclick="toggleReelPicker(false)" class="text-[11px]" style="color: var(--v-text-subtle);">Hide</button>
+          </div>
+        </div>
+        <div id="reelPickerGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+          <p class="col-span-full text-[11px] py-3 text-center" style="color: var(--v-text-subtle);">Loading Reels...</p>
         </div>
       </div>
 
@@ -867,7 +886,8 @@
     document.getElementById('editCampaignId').value = c ? c.id : '';
     document.getElementById('modalTitle').textContent = c ? 'Edit Auto-Campaign' : 'New Auto-Campaign';
     document.getElementById('mMediaId').value = c ? c.media_id : '';
-    document.getElementById('mMediaId').disabled = !!c;
+    document.getElementById('mMediaId').disabled = false;
+    toggleReelPicker(false);
     document.getElementById('mKeyword').value = c ? c.comment_keyword : 'AGENT';
     document.getElementById('mTitle').value = c ? c.post_title : '';
     document.getElementById('mUrl').value = c ? c.source_url : '';
@@ -958,6 +978,83 @@
     loadAll();
   }
 
+  let cachedReels = [];
+
+  function toggleReelPicker(show) {
+    const wrap = document.getElementById('reelPickerWrap');
+    if (!wrap) return;
+    if (show) {
+      wrap.classList.remove('hidden');
+      loadReelPicker(false);
+    } else {
+      wrap.classList.add('hidden');
+    }
+  }
+
+  async function loadReelPicker(forceRefresh) {
+    const grid = document.getElementById('reelPickerGrid');
+    if (!grid) return;
+    if (!forceRefresh && cachedReels.length) {
+      renderReelPicker();
+      return;
+    }
+    grid.innerHTML = `<p class="col-span-full text-[11px] py-3 text-center" style="color: var(--v-text-subtle);">Loading your Instagram Reels...</p>`;
+    try {
+      const q = activeAccountId ? `?ig_account_id=${encodeURIComponent(activeAccountId)}&limit=30` : '?limit=30';
+      const res = await fetch('/campaigns/api/media' + q);
+      const data = await res.json();
+      if (!res.ok) {
+        grid.innerHTML = `<p class="col-span-full text-[11px] py-3 text-center text-rose-400">${escHtml(data.error || 'Could not load Reels.')}</p>`;
+        return;
+      }
+      cachedReels = data.media || [];
+      renderReelPicker();
+    } catch (e) {
+      grid.innerHTML = `<p class="col-span-full text-[11px] py-3 text-center text-rose-400">Failed to fetch Reels.</p>`;
+    }
+  }
+
+  function renderReelPicker() {
+    const grid = document.getElementById('reelPickerGrid');
+    const selectedId = document.getElementById('mMediaId').value.trim();
+    if (!cachedReels.length) {
+      grid.innerHTML = `<p class="col-span-full text-[11px] py-3 text-center" style="color: var(--v-text-subtle);">No Instagram Reels found for this account.</p>`;
+      return;
+    }
+    grid.innerHTML = cachedReels.map(m => {
+      const isSel = String(m.id) === selectedId;
+      const cap = (m.caption || ('Reel ' + m.id)).slice(0, 48);
+      const thumb = m.thumbnail_url
+        ? `<img src="${escHtml(m.thumbnail_url)}" alt="" class="w-full h-24 object-cover rounded-lg mb-1.5 bg-black/40" loading="lazy" />`
+        : `<div class="w-full h-24 rounded-lg mb-1.5 flex items-center justify-center text-[10px] bg-black/30" style="color: var(--v-text-subtle);">${escHtml(m.media_product_type || m.media_type || 'REEL')}</div>`;
+      return `
+        <button type="button" onclick="selectReelFromPicker('${escHtml(m.id)}')"
+                class="text-left p-1.5 rounded-xl border transition-all ${isSel ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-500/10' : 'hover:border-blue-400/50'}"
+                style="${isSel ? '' : 'border-color: var(--v-border); background: var(--v-surface);'}">
+          ${thumb}
+          <div class="flex items-center justify-between gap-1 text-[10px] mb-0.5">
+            <span class="font-semibold text-blue-300">${escHtml(m.media_product_type === 'REELS' ? 'REEL' : (m.media_type || 'POST'))}</span>
+            <span class="tabular-nums text-amber-300">${m.comments_count || 0} cmts</span>
+          </div>
+          <p class="text-[10px] leading-tight line-clamp-2" style="color: var(--v-text);">${escHtml(cap)}</p>
+          <p class="text-[9px] font-mono truncate mt-0.5" style="color: var(--v-text-subtle);">${escHtml(m.id)}</p>
+        </button>`;
+    }).join('');
+  }
+
+  function selectReelFromPicker(mediaId) {
+    const m = cachedReels.find(x => String(x.id) === String(mediaId));
+    document.getElementById('mMediaId').value = mediaId;
+    if (m && m.caption) {
+      const titleInput = document.getElementById('mTitle');
+      if (!titleInput.value.trim()) {
+        titleInput.value = m.caption.split('\n')[0].slice(0, 80);
+      }
+    }
+    renderReelPicker();
+    showToast(`Selected Reel ${mediaId}`);
+  }
+
   function syncAnyCommentUI() {
     const on = document.getElementById('mAnyComment').checked;
     const kw = document.getElementById('mKeyword');
@@ -985,7 +1082,9 @@
       const r = data.rewind || {};
       const totalSent = (r.sent || 0) + (r.retried || 0);
       if ((r.raw_api_count || 0) === 0) {
-        showToast('Instagram API returned 0 comments for this Media ID. Check that your Meta App is in Live mode & has manage_comments permission.', true);
+        const cc = r.media_comments_count;
+        const ccText = (cc !== undefined && cc !== null) ? ` (Reel comments_count=${cc})` : '';
+        showToast(`Instagram API returned 0 comments for this Media ID${ccText}. Try Edit -> Browse Reels to verify the Reel ID, or reconnect Instagram in Settings.`, true);
       } else {
         showToast(`Rewind done: ${totalSent} DM(s) sent, ${r.buffered || 0} buffered, ${r.skipped_already_sent || 0} skipped (${r.scanned || 0} scanned).`);
       }

@@ -313,3 +313,74 @@ def test_meta_api_list_media_comments_falls_back_to_basic_fields():
     assert len(rows) == 1 and rows[0]["username"] == "ll_hasmi_ll"
     # Synthetic fallback IDs safely return None in check_is_following
     assert mc.check_is_following("user:ll_hasmi_ll") is None
+
+
+def test_api_media_picker_and_change_campaign_reel(tmp_path: Path):
+    client = FakePollingMetaClient()
+    client.list_recent_media = lambda limit=30: [
+        {
+            "id": "18117713285165063",
+            "caption": "Airtel SIM Users: Claim Adobe Express",
+            "media_type": "VIDEO",
+            "media_product_type": "REELS",
+            "thumbnail_url": "https://cdn.example.com/r1.jpg",
+            "permalink": "https://www.instagram.com/reel/abc/",
+            "timestamp": "2026-12-19T12:00:00+0000",
+            "like_count": 42,
+            "comments_count": 5,
+        },
+        {
+            "id": "18999999999999999",
+            "caption": "New Viral AI Reel",
+            "media_type": "VIDEO",
+            "media_product_type": "REELS",
+            "thumbnail_url": "https://cdn.example.com/r2.jpg",
+            "permalink": "https://www.instagram.com/reel/xyz/",
+            "timestamp": "2026-12-20T01:00:00+0000",
+            "like_count": 120,
+            "comments_count": 14,
+        },
+    ]
+    store, ig_store, svc = _make_service(tmp_path, client)
+    camp1 = _create_live_campaign(store, any_comment_dm=True)
+
+    app = Flask(__name__)
+    app.secret_key = "test-secret"
+
+    def require_user(fn):
+        def wrapper(*args, **kwargs):
+            g.api_user = {"id": 1, "email": "test@example.com"}
+            return fn(*args, **kwargs)
+        wrapper.__name__ = fn.__name__
+        return wrapper
+
+    bp = create_campaigns_blueprint(
+        store=store,
+        service=svc,
+        ig_store=ig_store,
+        require_login=require_user,
+        require_api_user=require_user,
+        get_public_base_url=lambda _u: "https://example.com",
+    )
+    app.register_blueprint(bp)
+    tc = app.test_client()
+
+    # 1. Browse Reels endpoint returns normalized items with comments_count
+    mresp = tc.get("/campaigns/api/media")
+    assert mresp.status_code == 200
+    mdata = mresp.get_json()
+    assert len(mdata["media"]) == 2
+    assert mdata["media"][1]["id"] == "18999999999999999"
+    assert mdata["media"][1]["comments_count"] == 14
+
+    # 2. Change Reel (media_id) on existing campaign via PUT
+    uresp = tc.put(f"/campaigns/api/{camp1['id']}", json={"media_id": "18999999999999999"})
+    assert uresp.status_code == 200
+    assert uresp.get_json()["campaign"]["media_id"] == "18999999999999999"
+
+    # 3. Token-prefix host auto-detection in MetaGraphClient
+    from ViralOS.server.instagram.meta_api import MetaGraphClient
+    c_fb = MetaGraphClient("17841441880953555", "EAAtesttoken123", meta_login="INSTAGRAM")
+    assert "graph.facebook.com" in c_fb.base_url
+    c_ig = MetaGraphClient("1383674534839502", "IGAtesttoken123", meta_login="UNIFIED")
+    assert "graph.instagram.com" in c_ig.base_url

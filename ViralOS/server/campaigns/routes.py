@@ -1,6 +1,8 @@
 """Flask Blueprint for Zero-Touch Auto-Campaigns Dashboard, Click Tracking (/c/), Funnel Analytics, Per-Account Settings API, and /webhooks/instagram."""
 from __future__ import annotations
 
+import sqlite3
+
 from typing import Any, Callable, Dict, List, Optional
 
 from flask import Blueprint, Response, g, jsonify, redirect, render_template, request
@@ -163,6 +165,28 @@ def create_campaigns_blueprint(
             "active_account": scoped["account"],
         })
 
+    @bp.route("/campaigns/api/media", methods=["GET"])
+    @require_api_user
+    def api_list_ig_media():
+        uid = int(g.api_user["id"])
+        req_acct = request.args.get("ig_account_id")
+        scoped = _resolve_scoped_ig_account(uid, req_acct if req_acct else None)
+        if not scoped["ok"]:
+            return jsonify({"error": scoped["error"]}), 403
+        try:
+            limit = max(1, min(int(request.args.get("limit") or 30), 50))
+        except ValueError:
+            limit = 30
+        acct = scoped["account"]
+        res = service.list_account_media(uid, acct["instagram_id"], limit=limit)
+        if res.get("error"):
+            return jsonify({"error": res["error"], "media": []}), 400
+        return jsonify({
+            "media": res.get("media") or [],
+            "active_account": acct,
+            "api_host": res.get("api_host") or "",
+        })
+
     @bp.route("/campaigns/api/create", methods=["POST"])
     @require_api_user
     def api_create_campaign():
@@ -237,7 +261,10 @@ def create_campaigns_blueprint(
             data["dm_message"] = strip_raw_urls(data["dm_message"])
         if data.get("any_comment_dm") and "comment_keyword" in data and not str(data.get("comment_keyword") or "").strip():
             data["comment_keyword"] = "*"
-        updated = store.update_campaign(campaign_id, uid, data)
+        try:
+            updated = store.update_campaign(campaign_id, uid, data)
+        except sqlite3.IntegrityError:
+            return jsonify({"error": "Another campaign is already linked to that Reel Media ID."}), 409
         if not updated:
             return jsonify({"error": "Campaign not found."}), 404
         updated["stats"] = store.get_campaign_stats(updated["id"], campaign=updated)

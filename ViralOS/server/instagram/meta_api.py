@@ -396,7 +396,13 @@ class MetaGraphClient:
     ):
         self.instagram_id = str(instagram_id)
         self.access_token = access_token
-        self.meta_login = (meta_login or "INSTAGRAM").upper()
+        inferred_login = (meta_login or "INSTAGRAM").upper()
+        tok_str = str(access_token or "").strip()
+        if tok_str.startswith("EAA"):
+            inferred_login = "UNIFIED"
+        elif tok_str.startswith("IGA"):
+            inferred_login = "INSTAGRAM"
+        self.meta_login = inferred_login
         self.version = version or meta_graph_api_version()
         self.base_url = graph_base_url(self.meta_login, self.version)
         self.http = session_http or requests
@@ -545,6 +551,18 @@ class MetaGraphClient:
             timeout=20,
         )
         return _raise_for_meta_response(resp).get("data", [])
+
+    def get_media_summary(self, media_id: str) -> Dict[str, Any]:
+        """Fetch basic metadata (comments_count, permalink, caption) for diagnostics."""
+        resp = self.http.get(
+            f"{self.base_url}/{media_id}",
+            params={
+                "fields": "id,caption,media_type,media_product_type,permalink,comments_count,like_count",
+                "access_token": self.access_token,
+            },
+            timeout=15,
+        )
+        return _raise_for_meta_response(resp)
 
     def list_media_comments(self, media_id: str, limit: int = 50) -> List[Dict[str, Any]]:
         """Fetch comments on a media item, with automatic fallback for Instagram Login field restrictions."""
