@@ -246,3 +246,70 @@ def test_api_routes_any_comment_dm_and_rewind(tmp_path: Path):
     # Worker initializes cleanly with comment_poll_interval_sec
     worker = CampaignFallbackWorker(svc, poll_interval_sec=30.0, comment_poll_interval_sec=60.0)
     assert worker.comment_poll_interval_sec == 60.0
+
+
+def test_rewind_handles_instagram_login_comments_without_from_id(tmp_path: Path):
+    """Instagram Login GET /{media_id}/comments frequently omits from.id and only returns top-level username."""
+    comments = [
+        {"id": "c_103", "text": "Adobe", "username": "__saalim_.lx", "replies": {"data": []}},
+        {"id": "c_102", "text": "Yyyy", "username": "1k_shariful_6_7", "replies": {"data": []}},
+        {"id": "c_101", "text": "Adobe", "username": "spideyxtech", "replies": {"data": []}},
+        {
+            "id": "c_100",
+            "text": "Adobe",
+            "username": "already_answered",
+            "replies": {"data": [{"id": "r_1", "username": "spideyxtech"}]},
+        },
+    ]
+    client = FakePollingMetaClient({"18117713285165063": comments})
+    store, _ig, svc = _make_service(tmp_path, client)
+    camp = _create_live_campaign(store, any_comment_dm=True)
+
+    res = svc.rewind_campaign(user_id=1, campaign_id=camp["id"])
+    assert res is not None
+    rw = res["rewind"]
+    assert rw["raw_api_count"] == 4
+    assert rw["scanned"] == 3  # skips owner's own comment c_101
+    assert rw["skipped_already_sent"] == 1  # skips c_100 where owner already replied
+    assert rw["sent"] == 2
+    assert [d["comment_id"] for d in client.button_dms] == ["c_102", "c_103"]
+
+    # Second Rewind sends 0 duplicates
+    res2 = svc.rewind_campaign(user_id=1, campaign_id=camp["id"])
+    assert res2 is not None
+    assert res2["rewind"]["sent"] == 0
+    assert res2["rewind"]["skipped_already_sent"] == 3
+
+
+def test_meta_api_list_media_comments_falls_back_to_basic_fields():
+    from ViralOS.server.instagram.meta_api import MetaGraphClient
+
+    calls: List[Dict[str, Any]] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, payload: Dict[str, Any]):
+            self.status_code = status_code
+            self.ok = 200 <= status_code < 300
+            self._payload = payload
+            self.text = str(payload)
+
+        def json(self):
+            return self._payload
+
+    class FakeHTTP:
+        def get(self, url, params=None, timeout=20, **kwargs):
+            calls.append({"url": url, "params": dict(params or {})})
+            if len(calls) == 1:
+                # Primary call with from{id,username} returns empty array
+                return FakeResp(200, {"data": []})
+            # Fallback call with basic fields returns real comments
+            return FakeResp(200, {"data": [{"id": "c_9", "text": "Adobe", "username": "ll_hasmi_ll"}]})
+
+    mc = MetaGraphClient("ig_spidey", "tok_test", meta_login="INSTAGRAM", session_http=FakeHTTP())
+    rows = mc.list_media_comments("18117713285165063", limit=50)
+    assert len(calls) == 2
+    assert "from{id,username}" in calls[0]["params"]["fields"]
+    assert "from" not in calls[1]["params"]["fields"]
+    assert len(rows) == 1 and rows[0]["username"] == "ll_hasmi_ll"
+    # Synthetic fallback IDs safely return None in check_is_following
+    assert mc.check_is_following("user:ll_hasmi_ll") is None

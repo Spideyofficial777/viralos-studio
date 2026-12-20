@@ -984,7 +984,11 @@
       if (!res.ok) return showToast(data.error || 'Rewind failed.', true);
       const r = data.rewind || {};
       const totalSent = (r.sent || 0) + (r.retried || 0);
-      showToast(`Rewind done: ${totalSent} DM(s) sent, ${r.buffered || 0} buffered, ${r.skipped_already_sent || 0} skipped (${r.scanned || 0} scanned).`);
+      if ((r.raw_api_count || 0) === 0) {
+        showToast('Instagram API returned 0 comments for this Media ID. Check that your Meta App is in Live mode & has manage_comments permission.', true);
+      } else {
+        showToast(`Rewind done: ${totalSent} DM(s) sent, ${r.buffered || 0} buffered, ${r.skipped_already_sent || 0} skipped (${r.scanned || 0} scanned).`);
+      }
       loadAll();
     } catch (e) {
       showToast('Rewind request failed.', true);

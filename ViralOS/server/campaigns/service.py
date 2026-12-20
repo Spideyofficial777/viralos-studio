@@ -624,6 +624,7 @@ class CampaignService:
     ) -> Dict[str, Any]:
         """Fetch comments from Instagram Graph API and trigger DMs for any missed/previous matching commenters."""
         summary: Dict[str, Any] = {
+            "raw_api_count": 0,
             "scanned": 0,
             "matched": 0,
             "sent": 0,
@@ -655,20 +656,33 @@ class CampaignService:
             summary["error"] = f"Instagram API error: {exc}"
             return summary
 
+        comments_list = list(comments or [])
+        summary["raw_api_count"] = len(comments_list)
+        if not comments_list:
+            log.info(
+                "sync_campaign_comments: Meta API returned 0 comments for campaign #%s media=%s",
+                campaign["id"],
+                campaign["media_id"],
+            )
+
         acct_id = str(campaign.get("ig_account_id") or "").strip()
         acct_user = str(campaign.get("ig_username") or "").strip().lower()
         sends_done = 0
 
         # Process oldest-first so earliest commenters receive DMs first
-        for c in reversed(comments or []):
+        for c in reversed(comments_list):
             cid = str(c.get("id") or "").strip()
             text = str(c.get("text") or "").strip()
-            frm = c.get("from") or {}
+            frm = c.get("from") if isinstance(c.get("from"), dict) else {}
+            commenter_user = str(frm.get("username") or c.get("username") or "").strip()
             commenter_id = str(frm.get("id") or "").strip()
-            commenter_user = str(frm.get("username") or "").strip()
 
-            if not cid or not commenter_id:
+            if not cid:
                 continue
+            # Instagram Login often omits from.id on GET /{media_id}/comments; Private Replies only need comment_id.
+            if not commenter_id:
+                commenter_id = f"user:{commenter_user.lower()}" if commenter_user else f"comment:{cid}"
+
             if commenter_id == acct_id or (acct_user and commenter_user.lower() == acct_user):
                 continue
 
@@ -699,9 +713,9 @@ class CampaignService:
             replies = ((c.get("replies") or {}).get("data")) or []
             already_replied = False
             for r in replies:
-                rf = r.get("from") or {}
+                rf = r.get("from") if isinstance(r.get("from"), dict) else {}
                 rid = str(rf.get("id") or "").strip()
-                ruser = str(rf.get("username") or "").strip().lower()
+                ruser = str(rf.get("username") or r.get("username") or "").strip().lower()
                 if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
                     already_replied = True
                     break

@@ -498,6 +498,9 @@ class MetaGraphClient:
 
     def check_is_following(self, user_ig_id: str) -> Optional[bool]:
         """Check Meta's is_user_follow_business field. Returns True, False, or None (unverifiable)."""
+        uid = str(user_ig_id or "").strip()
+        if not uid or not uid.isdigit():
+            return None
         try:
             resp = self.http.get(
                 f"{self.base_url}/{user_ig_id}",
@@ -544,17 +547,43 @@ class MetaGraphClient:
         return _raise_for_meta_response(resp).get("data", [])
 
     def list_media_comments(self, media_id: str, limit: int = 50) -> List[Dict[str, Any]]:
-        resp = self.http.get(
-            f"{self.base_url}/{media_id}/comments",
-            params={
-                "fields": "id,text,timestamp,from{id,username},replies{from}",
+        """Fetch comments on a media item, with automatic fallback for Instagram Login field restrictions."""
+        attempts = [
+            {
+                "fields": "id,text,timestamp,username,from{id,username},replies{id,username,from}",
                 "order": "reverse_chronological",
                 "limit": limit,
                 "access_token": self.access_token,
             },
-            timeout=20,
-        )
-        return _raise_for_meta_response(resp).get("data", [])
+            {
+                "fields": "id,text,timestamp,username,replies{id,username}",
+                "limit": limit,
+                "access_token": self.access_token,
+            },
+        ]
+        last_err: Optional[Exception] = None
+        for idx, params in enumerate(attempts):
+            try:
+                resp = self.http.get(
+                    f"{self.base_url}/{media_id}/comments",
+                    params=params,
+                    timeout=20,
+                )
+                data = _raise_for_meta_response(resp).get("data", [])
+                if data or idx == len(attempts) - 1:
+                    return data
+            except MetaAPIError as exc:
+                last_err = exc
+                if idx == len(attempts) - 1:
+                    raise
+                log.info(
+                    "list_media_comments primary fields failed for media=%s (%s); retrying with basic fields.",
+                    media_id,
+                    exc,
+                )
+        if last_err is not None:
+            raise last_err
+        return []
 
 
 def refresh_long_lived_token(access_token: str, session_http=None) -> Dict[str, Any]:
