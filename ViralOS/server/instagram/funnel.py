@@ -483,6 +483,7 @@ class FunnelEngine:
                 campaign=camp,
                 recipient_ig_id=sender_id,
                 recipient_username=sender_username or existing_claim.get("recipient_username", ""),
+                comment_id=comment_id,
                 client=client,
             )
 
@@ -712,6 +713,7 @@ class FunnelEngine:
                             campaign=camp,
                             recipient_ig_id=sender_id,
                             recipient_username=sender_username or rewarded_claim.get("recipient_username", ""),
+                            comment_id=rewarded_claim.get("comment_id") or "",
                             client=client,
                         )
 
@@ -958,9 +960,10 @@ class FunnelEngine:
         campaign: Dict[str, Any],
         recipient_ig_id: str,
         recipient_username: str = "",
+        comment_id: str = "",
         client: Optional[MetaGraphClient] = None,
     ) -> Dict[str, Any]:
-        """Reply politely with tracked link button(s) on repeated taps after reward_sent without duplicating follow-up jobs."""
+        """Reply on repeated taps after reward_sent; re-check follow status if follow_gate_enabled."""
         key = (int(campaign["id"]), str(recipient_ig_id or ""))
         now = time.time()
         last_ts = self._last_rewarded_reply_ts.get(key, 0.0)
@@ -969,6 +972,45 @@ class FunnelEngine:
         self._last_rewarded_reply_ts[key] = now
 
         c = client or self.client_factory(account)
+
+        # Re-verify live follow status so unfollowed users do NOT keep getting the link
+        if campaign.get("follow_gate_enabled"):
+            is_following = c.check_is_following(recipient_ig_id)
+            if is_following is False:
+                owner_username = (account.get("username") or "").lstrip("@")
+                handle = f"@{owner_username}" if owner_username else "our account"
+                prompt = (
+                    f"Looks like you unfollowed {handle}! "
+                    f"Please follow {handle} again and tap the button below to unlock the link 👇"
+                )
+                fg_buttons: List[Dict[str, str]] = []
+                if campaign.get("follow_gate_visit_profile", True) and owner_username:
+                    fg_buttons.append({
+                        "type": "web_url",
+                        "title": (campaign.get("follow_gate_visit_label") or "Visit profile")[:20],
+                        "url": f"https://instagram.com/{owner_username}",
+                    })
+                fg_buttons.append({
+                    "type": "postback",
+                    "title": (campaign.get("follow_gate_button_label") or "I'm following")[:20],
+                    "payload": f"followretry:{campaign['id']}:{comment_id or recipient_ig_id}",
+                })
+                try:
+                    c.send_button_template_dm(
+                        recipient_id=recipient_ig_id,
+                        text=prompt,
+                        buttons=fg_buttons,
+                        comment_id=None,
+                    )
+                    if comment_id:
+                        self.store.update_delivery_claim(campaign["id"], comment_id, status="follow_gate_sent")
+                    self.store.record_rate_event(account["id"], "dm_sent")
+                    return {"status": "unfollowed_follow_gate_resent", "step": "follow_gate"}
+                except Exception as exc:
+                    self._last_rewarded_reply_ts.pop(key, None)
+                    log.warning("Failed unfollow follow-gate reply for campaign %s user %s: %s", campaign["id"], recipient_ig_id, exc)
+                    return {"status": "unfollowed_reply_failed", "error": str(exc), "step": "follow_gate"}
+
         dm_buttons = self._build_tracked_buttons(account["user_id"], campaign, recipient_ig_id)
         reply_text = "You've already unlocked this link! Tap the button below to open it again 👇"
         try:

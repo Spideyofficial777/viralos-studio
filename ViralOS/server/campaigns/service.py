@@ -715,13 +715,54 @@ class CampaignService:
         state: Dict[str, Any],
         client: MetaGraphClient,
     ) -> Dict[str, Any]:
-        """Reply politely when user re-taps 'I've Followed ✅' (or opening button) after link was already sent."""
+        """Reply when user re-taps 'I've Followed ✅' after COMPLETED; re-check follow status if follow_required."""
         key = (int(campaign["id"]), str(state.get("ig_user_id") or ""))
         now = time.time()
         last_ts = self._last_completed_reply_ts.get(key, 0.0)
         if now - last_ts < COMPLETED_RE_TAP_COOLDOWN_SEC:
             return {"handled": True, "action": "already_completed_cooldown", "state": state}
         self._last_completed_reply_ts[key] = now
+
+        # Re-verify live follow status so unfollowed users do NOT keep getting the link
+        if campaign.get("follow_required"):
+            is_following = client.check_is_following(state["ig_user_id"])
+            if is_following is False:
+                handle = f"@{campaign['ig_username']}" if campaign.get("ig_username") else "our account"
+                prompt = (
+                    f"Looks like you unfollowed {handle}! "
+                    f"Please follow {handle} again and tap the button below to unlock the link 👇"
+                )
+                verify_payload = f"VERIFY_FOLLOW:{campaign['id']}:{state['ig_user_id']}"
+                fg_buttons: List[Dict[str, str]] = [
+                    {"type": "postback", "title": "I've Followed ✅", "payload": verify_payload}
+                ]
+                owner_uname = str(campaign.get("ig_username") or "").strip().lstrip("@")
+                if owner_uname:
+                    fg_buttons.append({
+                        "type": "web_url",
+                        "title": "Visit Profile",
+                        "url": f"https://instagram.com/{owner_uname}",
+                    })
+                try:
+                    client.send_button_template_dm(
+                        recipient_id=state["ig_user_id"],
+                        text=prompt,
+                        buttons=fg_buttons,
+                        comment_id=None,
+                        allow_plain_text_fallback=False,
+                    )
+                    updated = self.store.update_dm_state(
+                        state["id"],
+                        status="WAITING_FOLLOW",
+                        follow_verified=0,
+                        follow_retry_count=0,
+                        last_error="",
+                    ) or state
+                    return {"handled": True, "action": "unfollowed_follow_gate_resent", "state": updated}
+                except Exception as exc:
+                    self._last_completed_reply_ts.pop(key, None)
+                    log.warning("Failed unfollow follow-gate reply for campaign %s user %s: %s", campaign["id"], state["ig_user_id"], exc)
+                    return {"handled": True, "action": "unfollowed_reply_failed", "error": str(exc), "state": state}
 
         raw_target_url = clean_url(campaign.get("source_url") or "")
         btn_title = (campaign.get("dm_button_title") or "Get Link").strip()[:20]

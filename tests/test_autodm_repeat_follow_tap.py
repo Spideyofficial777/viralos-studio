@@ -256,3 +256,83 @@ def test_instagram_funnel_repeat_follow_tap_postback_and_text_after_reward_sent(
 def test_instagram_routes_imports_refresh_long_lived_token():
     from ViralOS.server.instagram import routes as ig_routes
     assert callable(ig_routes.refresh_long_lived_token)
+
+
+def test_campaigns_unfollowed_user_after_completed_gets_follow_gate_not_link(tmp_path: Path):
+    uid = "1784140099990005"
+    client = StubMetaClient(follow_map={uid: True})
+    store, svc, camp = _make_campaign_service(tmp_path, client)
+
+    # User follows initially -> gets final link DM
+    svc.handle_comment_event("ig_spidey", "reel_repo", "c_u1", uid, "fan_five", "REPO")
+    assert store.get_dm_state(camp["id"], uid)["status"] == "COMPLETED"
+    assert len(client.button_dms) == 1
+
+    # User UNFOLLOWS and taps "I've Followed ✅" again (plain text or postback)
+    client.follow_map[uid] = False
+    res = svc.handle_inbound_dm_text("ig_spidey", uid, "I've Followed ✅")
+    assert res["handled"] is True
+    assert res["action"] == "unfollowed_follow_gate_resent"
+    assert len(client.button_dms) == 2
+    assert "unfollowed" in client.button_dms[-1]["text"].lower()
+    assert "@spideyxtech" in client.button_dms[-1]["text"]
+    assert all("/c/" not in str(b.get("url") or "") for b in client.button_dms[-1]["buttons"])
+    assert any(b["type"] == "postback" for b in client.button_dms[-1]["buttons"])
+    st_after = store.get_dm_state(camp["id"], uid)
+    assert st_after["status"] == "WAITING_FOLLOW"
+    assert st_after["follow_verified"] == 0
+
+
+def test_instagram_funnel_unfollowed_user_after_reward_sent_gets_follow_gate_not_link(tmp_path: Path):
+    ig_store = InstagramStore(tmp_path / "ig.db")
+    acc = ig_store.upsert_account(
+        user_id=1,
+        instagram_id="ig_spidey",
+        username="spideyxtech",
+        access_token="IGA_test_token",
+        meta_login="INSTAGRAM",
+    )
+    acc_full = ig_store.get_account(acc["id"], include_token=True)
+    camp = ig_store.create_campaign(1, {
+        "account_id": acc["id"],
+        "name": "Repo Funnel Unfollow Test",
+        "trigger_type": "any_post",
+        "keyword_mode": "specific",
+        "keywords": ["REPO"],
+        "follow_gate_enabled": True,
+        "follow_gate_button_label": "I've Followed ✅",
+        "reward_dm_text": "Here is your GitHub repo!",
+        "buttons": [{"label": "Get GitHub Repo ⚡", "url": "https://github.com/example/api-client"}],
+        "status": "active",
+    })
+    uid = "1784140099990006"
+    client = StubMetaClient(follow_map={uid: True})
+    funnel = FunnelEngine(
+        store=ig_store,
+        get_public_base_url=lambda _u: "https://viralos.example.com",
+        client_factory=lambda _a: client,
+    )
+
+    funnel.handle_comment_event(acc_full, {
+        "comment_id": "c_ig_u1",
+        "media_id": "m_1",
+        "text": "REPO",
+        "from_id": uid,
+        "from_username": "fan_six",
+    })
+    assert ig_store.get_delivery_claim(camp["id"], "c_ig_u1")["status"] == "reward_sent"
+    assert len(client.button_dms) == 1
+
+    # User UNFOLLOWS and taps "I've Followed ✅" again
+    client.follow_map[uid] = False
+    res = funnel.handle_dm_event(acc_full, {
+        "sender_id": uid,
+        "sender_username": "fan_six",
+        "text": "I've Followed ✅",
+        "message_id": "mid_u1",
+    })
+    assert res["status"] == "unfollowed_follow_gate_resent"
+    assert len(client.button_dms) == 2
+    assert "unfollowed" in client.button_dms[-1]["text"].lower()
+    assert all("/r/" not in str(b.get("url") or "") for b in client.button_dms[-1]["buttons"])
+    assert ig_store.get_delivery_claim(camp["id"], "c_ig_u1")["status"] == "follow_gate_sent"
