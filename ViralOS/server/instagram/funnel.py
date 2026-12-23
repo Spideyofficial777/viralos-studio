@@ -19,6 +19,16 @@ PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-().]{6,18}\d)")
 
 META_HOURLY_DM_CAP = 750
 RATE_LIMIT_PAUSE_SEC = 900  # 15 minutes on Meta 4/17/368/613/80002
+REWARDED_RE_TAP_COOLDOWN_SEC = 15.0
+FOLLOW_CONFIRM_PHRASES = (
+    "i'm following", "im following", "i've followed", "ive followed",
+    "followed", "following", "done", "verified", "check",
+)
+
+
+def _normalize_dm_text(text: str) -> str:
+    s = str(text or "").replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", s.strip()).lower()
 
 DEFAULT_NON_CLICKER_MESSAGE = (
     "Hey {username}! Just checking in — here's your link again in case you missed it:"
@@ -212,6 +222,7 @@ class FunnelEngine:
         self.get_public_base_url = get_public_base_url
         self.get_mailsetu_client = get_mailsetu_client
         self.client_factory = client_factory or self._default_client_factory
+        self._last_rewarded_reply_ts: Dict[tuple, float] = {}
 
     @staticmethod
     def _default_client_factory(account: Dict[str, Any]) -> MetaGraphClient:
@@ -465,6 +476,16 @@ class FunnelEngine:
         client = self.client_factory(account)
         sender_username = self._resolve_username(client, sender_id, sender_username)
 
+        existing_claim = self.store.get_delivery_claim(campaign_id, comment_id)
+        if existing_claim and existing_claim.get("status") == "reward_sent" and action in ("followcheck", "followretry", "reveal"):
+            return self._handle_already_rewarded_tap(
+                account=account,
+                campaign=camp,
+                recipient_ig_id=sender_id,
+                recipient_username=sender_username or existing_claim.get("recipient_username", ""),
+                client=client,
+            )
+
         if action in ("followcheck", "followretry"):
             return self._run_follow_gate(
                 account=account,
@@ -631,14 +652,10 @@ class FunnelEngine:
                 )
 
         # 1b. Handle Opening DM / Follow-Gate button taps delivered as plain DM text
+        msg_norm = _normalize_dm_text(text)
         if hasattr(self.store, "get_pending_interactive_claims_for_recipient"):
             pending_claims = self.store.get_pending_interactive_claims_for_recipient(
                 account["id"], sender_id, recipient_username=sender_username
-            )
-            msg_norm = re.sub(r"\s+", " ", text).strip().lower()
-            follow_phrases = (
-                "i'm following", "im following", "i've followed", "ive followed",
-                "followed", "following", "done", "verified", "check",
             )
             for claim in pending_claims:
                 camp = self.store.get_campaign(claim["campaign_id"], user_id=account["user_id"])
@@ -646,7 +663,7 @@ class FunnelEngine:
                     continue
                 st = str(claim.get("status") or "").lower()
                 if st == "opening_sent":
-                    open_lbl = re.sub(r"\s+", " ", str(camp.get("opening_dm_button_label") or "Send me the link")).strip().lower()
+                    open_lbl = _normalize_dm_text(camp.get("opening_dm_button_label") or "Send me the link")
                     if msg_norm == open_lbl or (open_lbl and open_lbl in msg_norm) or (len(msg_norm) >= 4 and msg_norm in open_lbl):
                         return self.advance_funnel(
                             account=account,
@@ -660,8 +677,8 @@ class FunnelEngine:
                             client=client,
                         )
                 elif st == "follow_gate_sent":
-                    fg_lbl = re.sub(r"\s+", " ", str(camp.get("follow_gate_button_label") or "I'm following")).strip().lower()
-                    if msg_norm == fg_lbl or any(ph in msg_norm for ph in follow_phrases):
+                    fg_lbl = _normalize_dm_text(camp.get("follow_gate_button_label") or "I'm following")
+                    if msg_norm == fg_lbl or any(ph in msg_norm for ph in FOLLOW_CONFIRM_PHRASES):
                         return self._run_follow_gate(
                             account=account,
                             campaign=camp,
@@ -671,6 +688,30 @@ class FunnelEngine:
                             is_retry=True,
                             from_opening_dm=False,
                             use_comment_id_recipient=False,
+                            client=client,
+                        )
+
+        # 1c. User tapped 'I've Followed ✅' (or opening button) again AFTER reward link was already delivered
+        if hasattr(self.store, "get_recent_reward_sent_claim_for_recipient"):
+            rewarded_claim = self.store.get_recent_reward_sent_claim_for_recipient(
+                account["id"], sender_id, recipient_username=sender_username
+            )
+            if rewarded_claim:
+                camp = self.store.get_campaign(rewarded_claim["campaign_id"], user_id=account["user_id"])
+                if camp and InstagramStore.compute_schedule_badge(camp) == "Active":
+                    open_lbl = _normalize_dm_text(camp.get("opening_dm_button_label") or "Send me the link")
+                    fg_lbl = _normalize_dm_text(camp.get("follow_gate_button_label") or "I'm following")
+                    is_repeat_tap = (
+                        any(ph in msg_norm for ph in FOLLOW_CONFIRM_PHRASES)
+                        or (fg_lbl and msg_norm == fg_lbl)
+                        or (open_lbl and (msg_norm == open_lbl or open_lbl in msg_norm))
+                    )
+                    if is_repeat_tap:
+                        return self._handle_already_rewarded_tap(
+                            account=account,
+                            campaign=camp,
+                            recipient_ig_id=sender_id,
+                            recipient_username=sender_username or rewarded_claim.get("recipient_username", ""),
                             client=client,
                         )
 
@@ -910,6 +951,46 @@ class FunnelEngine:
     def _primary_tracked_url(self, user_id: int, campaign: Dict[str, Any], recipient_ig_id: str) -> str:
         btns = self._build_tracked_buttons(user_id, campaign, recipient_ig_id)
         return btns[0]["url"] if btns else ""
+
+    def _handle_already_rewarded_tap(
+        self,
+        account: Dict[str, Any],
+        campaign: Dict[str, Any],
+        recipient_ig_id: str,
+        recipient_username: str = "",
+        client: Optional[MetaGraphClient] = None,
+    ) -> Dict[str, Any]:
+        """Reply politely with tracked link button(s) on repeated taps after reward_sent without duplicating follow-up jobs."""
+        key = (int(campaign["id"]), str(recipient_ig_id or ""))
+        now = time.time()
+        last_ts = self._last_rewarded_reply_ts.get(key, 0.0)
+        if now - last_ts < REWARDED_RE_TAP_COOLDOWN_SEC:
+            return {"status": "already_rewarded_cooldown", "step": "reward_dm"}
+        self._last_rewarded_reply_ts[key] = now
+
+        c = client or self.client_factory(account)
+        dm_buttons = self._build_tracked_buttons(account["user_id"], campaign, recipient_ig_id)
+        reply_text = "You've already unlocked this link! Tap the button below to open it again 👇"
+        try:
+            if dm_buttons:
+                c.send_button_template_dm(
+                    recipient_id=recipient_ig_id,
+                    text=reply_text,
+                    buttons=dm_buttons,
+                    comment_id=None,
+                    allow_plain_text_fallback=True,
+                )
+            else:
+                c.send_text_dm(
+                    recipient_id=recipient_ig_id,
+                    text="You've already unlocked the link above! Check the message just above in this chat ✅",
+                )
+            self.store.record_rate_event(account["id"], "dm_sent")
+            return {"status": "already_rewarded_resent", "step": "reward_dm"}
+        except Exception as exc:
+            self._last_rewarded_reply_ts.pop(key, None)
+            log.warning("Failed already-rewarded reply for campaign %s user %s: %s", campaign["id"], recipient_ig_id, exc)
+            return {"status": "already_rewarded_reply_failed", "error": str(exc), "step": "reward_dm"}
 
     def deliver_reward_dm(
         self,

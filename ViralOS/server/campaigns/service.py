@@ -16,6 +16,24 @@ URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 MD_LINK_RE = re.compile(r"^\[([^\]]+)\]\((https?://[^)\s]+)\)$")
 
 MAX_FOLLOW_RETRIES = 3
+COMPLETED_RE_TAP_COOLDOWN_SEC = 15.0
+FOLLOW_CONFIRM_PHRASES = (
+    "i've followed",
+    "ive followed",
+    "i'm following",
+    "im following",
+    "followed",
+    "following",
+    "done",
+    "verified",
+    "check",
+)
+
+
+def _normalize_dm_text(text: str) -> str:
+    """Normalize whitespace, case, and curly apostrophes for button-tap text matching."""
+    s = str(text or "").replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"\s+", " ", s.strip()).lower()
 
 
 def clean_url(raw_url: str) -> str:
@@ -74,6 +92,7 @@ class CampaignService:
         self._get_public_base_url = get_public_base_url
         self.pace_delay_sec = max(0.0, float(pace_delay_sec))
         self.rng = rng or random.Random()
+        self._last_completed_reply_ts: Dict[tuple, float] = {}
 
     # ------------------------------------------------------------------
     # Account & Graph Client Resolution (Strictly Per-User & Per-Account)
@@ -464,6 +483,18 @@ class CampaignService:
                 if is_reverify:
                     retries += 1
                     if retries > MAX_FOLLOW_RETRIES:
+                        if retries == MAX_FOLLOW_RETRIES + 1:
+                            handle = f"@{campaign['ig_username']}" if campaign.get("ig_username") else "our account"
+                            try:
+                                client.send_text_dm(
+                                    recipient_id=state["ig_user_id"],
+                                    text=(
+                                        f"Looks like Instagram still hasn't updated your follow for {handle}. "
+                                        "Wait a moment after following and tap the button again 👇"
+                                    ),
+                                )
+                            except Exception as exc:
+                                log.debug("Final follow-gate reminder DM failed: %s", exc)
                         return self.store.update_dm_state(
                             state["id"],
                             status="WAITING_FOLLOW",
@@ -663,7 +694,9 @@ class CampaignService:
         if not state:
             return {"handled": False, "reason": "state_not_found"}
         if state["status"] == "COMPLETED":
-            return {"handled": True, "action": "already_completed", "state": state}
+            if client is None:
+                return {"handled": True, "action": "already_completed", "state": state}
+            return self._send_already_completed_reply(campaign, state, client)
 
         if client is None:
             return {"handled": False, "reason": "no_client"}
@@ -676,11 +709,49 @@ class CampaignService:
         updated = self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=True)
         return {"handled": True, "action": "verify_follow_checked", "state": updated}
 
+    def _send_already_completed_reply(
+        self,
+        campaign: Dict[str, Any],
+        state: Dict[str, Any],
+        client: MetaGraphClient,
+    ) -> Dict[str, Any]:
+        """Reply politely when user re-taps 'I've Followed ✅' (or opening button) after link was already sent."""
+        key = (int(campaign["id"]), str(state.get("ig_user_id") or ""))
+        now = time.time()
+        last_ts = self._last_completed_reply_ts.get(key, 0.0)
+        if now - last_ts < COMPLETED_RE_TAP_COOLDOWN_SEC:
+            return {"handled": True, "action": "already_completed_cooldown", "state": state}
+        self._last_completed_reply_ts[key] = now
+
+        raw_target_url = clean_url(campaign.get("source_url") or "")
+        btn_title = (campaign.get("dm_button_title") or "Get Link").strip()[:20]
+        reply_text = "You've already unlocked this link! Tap the button below to open it again 👇"
+        try:
+            if raw_target_url:
+                button_url = self._build_button_target_url(campaign, state, raw_target_url)
+                client.send_button_template_dm(
+                    recipient_id=state["ig_user_id"],
+                    text=reply_text,
+                    buttons=[{"type": "web_url", "title": btn_title, "url": button_url}],
+                    comment_id=None,
+                    allow_plain_text_fallback=False,
+                )
+            else:
+                client.send_text_dm(
+                    recipient_id=state["ig_user_id"],
+                    text="You've already unlocked the link above! Check the message just above in this chat ✅",
+                )
+            return {"handled": True, "action": "already_completed_resent", "state": state}
+        except Exception as exc:
+            self._last_completed_reply_ts.pop(key, None)
+            log.warning("Failed to send already-completed reply for campaign %s user %s: %s", campaign["id"], state["ig_user_id"], exc)
+            return {"handled": True, "action": "already_completed_reply_failed", "error": str(exc), "state": state}
+
     def handle_inbound_dm_text(self, entry_ig_id: str, sender_id: str, text: str) -> Dict[str, Any]:
         """Handle button taps delivered as plain DM text (e.g. 'Get New Year Notes' or 'I've Followed ✅') or user replies."""
         acct_id = str(entry_ig_id or "").strip()
         sid = str(sender_id or "").strip()
-        msg_norm = re.sub(r"\s+", " ", str(text or "").strip()).lower()
+        msg_norm = _normalize_dm_text(text)
         if not acct_id or not sid or not msg_norm:
             return {"handled": False, "reason": "empty_dm_text"}
 
@@ -698,34 +769,19 @@ class CampaignService:
                         acct_id, ig_user_id=sid, ig_username=resolved_uname
                     )
 
-        if not pending:
-            return {"handled": False, "reason": "no_pending_dm_state"}
-
-        follow_confirm_phrases = (
-            "i've followed",
-            "ive followed",
-            "i'm following",
-            "im following",
-            "followed",
-            "following",
-            "done",
-            "verified",
-            "check",
-        )
-
         for st in pending:
             campaign = self.store.get_campaign(int(st["campaign_id"]))
             if not campaign or campaign.get("status") != "LIVE":
                 continue
             status = str(st.get("status") or "").upper()
-            open_btn = re.sub(r"\s+", " ", str(campaign.get("opening_dm_button") or "Send me the link").strip()).lower()
+            open_btn = _normalize_dm_text(campaign.get("opening_dm_button") or "Send me the link")
 
             matched_action = None
             if status == "OPENING_SENT":
                 if msg_norm == open_btn or (open_btn and open_btn in msg_norm) or (len(msg_norm) >= 4 and msg_norm in open_btn):
                     matched_action = "OPEN_DM"
             elif status == "WAITING_FOLLOW":
-                if any(ph in msg_norm for ph in follow_confirm_phrases) or (open_btn and msg_norm == open_btn):
+                if any(ph in msg_norm for ph in FOLLOW_CONFIRM_PHRASES) or (open_btn and msg_norm == open_btn):
                     matched_action = "VERIFY_FOLLOW"
 
             if not matched_action:
@@ -745,6 +801,29 @@ class CampaignService:
             updated = self._advance_to_follow_or_final(campaign, st, client, use_comment_id=False, is_reverify=True)
             return {"handled": True, "action": "verify_follow_text_checked", "state": updated}
 
+        # Fallback: user tapped "I've Followed ✅" (or opening button) again AFTER final link was already sent
+        if hasattr(self.store, "find_recent_completed_dm_state_for_account"):
+            completed_st = self.store.find_recent_completed_dm_state_for_account(
+                acct_id, ig_user_id=sid, ig_username=resolved_uname
+            )
+            if completed_st:
+                campaign = self.store.get_campaign(int(completed_st["campaign_id"]))
+                if campaign and campaign.get("status") == "LIVE":
+                    open_btn = _normalize_dm_text(campaign.get("opening_dm_button") or "Send me the link")
+                    is_repeat_tap = (
+                        any(ph in msg_norm for ph in FOLLOW_CONFIRM_PHRASES)
+                        or (open_btn and (msg_norm == open_btn or open_btn in msg_norm))
+                    )
+                    if is_repeat_tap:
+                        if str(completed_st.get("ig_user_id") or "").strip() != sid:
+                            completed_st = self.store.rebind_dm_state_user_id(completed_st["id"], sid, ig_username=resolved_uname) or completed_st
+                        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+                        if client is None:
+                            return {"handled": False, "reason": "no_client"}
+                        return self._send_already_completed_reply(campaign, completed_st, client)
+
+        if not pending:
+            return {"handled": False, "reason": "no_pending_dm_state"}
         return {"handled": False, "reason": "dm_text_did_not_match_button"}
 
     def handle_read_receipt(self, entry_ig_id: str, sender_id: str, watermark: Any, read_at: Optional[float] = None) -> int:

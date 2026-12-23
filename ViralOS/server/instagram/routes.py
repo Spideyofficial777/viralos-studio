@@ -18,6 +18,7 @@ from .meta_api import (
     exchange_unified_code,
     is_unified_login_enabled,
     meta_graph_api_version,
+    refresh_long_lived_token,
 )
 from .store import InstagramStore
 from config import cfg

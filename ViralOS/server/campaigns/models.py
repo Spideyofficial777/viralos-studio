@@ -851,6 +851,50 @@ class CampaignStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def find_recent_completed_dm_state_for_account(
+        self,
+        ig_account_id: str,
+        ig_user_id: str = "",
+        ig_username: str = "",
+        within_seconds: int = 7 * 86400,
+    ) -> Optional[Dict[str, Any]]:
+        """Find the most recent COMPLETED DM state for a user on an IG account (by real ID or username)."""
+        acct = str(ig_account_id or "").strip()
+        uid = str(ig_user_id or "").strip()
+        uname = str(ig_username or "").strip().lstrip("@").lower()
+        if not acct or (not uid and not uname):
+            return None
+        clauses = []
+        params: List[Any] = [acct]
+        if uid:
+            clauses.append("s.ig_user_id = ?")
+            params.append(uid)
+        if uname:
+            clauses.append("LOWER(s.ig_username) = ?")
+            params.append(uname)
+            clauses.append("LOWER(s.ig_user_id) = ?")
+            params.append(f"user:{uname}")
+        where_user = " OR ".join(clauses)
+        cutoff = time.time() - max(60, int(within_seconds))
+        params.append(cutoff)
+        with self._lock, self._conn() as c:
+            row = c.execute(
+                f"""
+                SELECT s.*
+                FROM campaign_dm_states s
+                JOIN campaigns c ON c.id = s.campaign_id
+                WHERE s.ig_account_id = ?
+                  AND s.status = 'COMPLETED'
+                  AND c.status = 'LIVE'
+                  AND ({where_user})
+                  AND COALESCE(s.completed_at, s.updated_at, 0) >= ?
+                ORDER BY COALESCE(s.completed_at, s.updated_at) DESC, s.id DESC
+                LIMIT 1
+                """,
+                params,
+            ).fetchone()
+            return dict(row) if row else None
+
     def update_dm_state(self, state_id: int, **fields: Any) -> Optional[Dict[str, Any]]:
         if not fields:
             return None
