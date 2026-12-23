@@ -260,6 +260,7 @@ def create_app() -> Flask:
             get_public_base_url=user_public_base_url,
             get_state_secret=lambda: flask_app.secret_key,
             worker=ig_worker,
+            campaign_service=campaign_service,
         )
     )
     flask_app.register_blueprint(

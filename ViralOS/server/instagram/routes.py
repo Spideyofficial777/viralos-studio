@@ -33,6 +33,7 @@ def create_instagram_blueprint(
     get_public_base_url: Callable[[int], str],
     get_state_secret: Callable[[], str],
     worker=None,
+    campaign_service=None,
 ) -> Blueprint:
     bp = Blueprint("instagram_automation", __name__)
     pending_selections: dict = {}
@@ -410,6 +411,23 @@ def create_instagram_blueprint(
                     # GramSetu filter: ignore echoes, deleted, and unsupported messages
                     if msg.get("is_echo") or msg.get("is_deleted") or msg.get("is_unsupported"):
                         continue
+                    qr = msg.get("quick_reply")
+                    if isinstance(qr, dict) and qr.get("payload"):
+                        payload = {
+                            "sender_id": sender_id,
+                            "payload": str(qr.get("payload")),
+                            "title": msg.get("text") or "",
+                            "mid": str(msg.get("mid") or ""),
+                        }
+                        for acc in matched_accounts:
+                            store.enqueue_job(
+                                job_type="postback_event",
+                                payload=payload,
+                                user_id=acc["user_id"],
+                                account_id=acc["id"],
+                            )
+                            enqueued += 1
+                        continue
                     msg_text = (msg.get("text") or "").strip()
                     if not msg_text:
                         continue
@@ -428,8 +446,19 @@ def create_instagram_blueprint(
                         )
                         enqueued += 1
 
+        # Bridge to Zero-Touch Auto-Campaigns so Meta webhooks work regardless of whether
+        # the app dashboard points to /api/webhook or /webhooks/instagram.
+        campaigns_processed = 0
+        if campaign_service is not None:
+            try:
+                from ViralOS.server.campaigns.webhook import process_instagram_webhook_payload
+                camp_res = process_instagram_webhook_payload(campaign_service, body)
+                campaigns_processed = int(camp_res.get("processed") or 0)
+            except Exception as camp_exc:
+                log.warning("Zero-Touch campaign webhook bridge error: %s", camp_exc)
+
         # Respond 200 OK immediately while worker processes asynchronously
-        return jsonify({"received": True, "enqueued": enqueued}), 200
+        return jsonify({"received": True, "enqueued": enqueued, "campaigns_processed": campaigns_processed}), 200
 
     # ======================== PART 2: CAMPAIGNS, LEADS & TRACKED LINKS ========================
     @bp.route("/api/instagram/campaigns", methods=["GET", "POST"])
