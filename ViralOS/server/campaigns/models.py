@@ -165,6 +165,16 @@ class CampaignStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_click_events_camp_ts ON campaign_click_events(campaign_id, clicked_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_click_events_user_acct_ts ON campaign_click_events(user_id, ig_account_id, clicked_at DESC);
+
+                CREATE TABLE IF NOT EXISTS campaign_counted_comments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    campaign_id INTEGER NOT NULL,
+                    comment_id TEXT NOT NULL,
+                    counted_at REAL NOT NULL,
+                    UNIQUE(campaign_id, comment_id),
+                    FOREIGN KEY(campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_counted_comments_camp ON campaign_counted_comments(campaign_id);
                 """
             )
             # Safe additive migrations for existing databases
@@ -620,11 +630,40 @@ class CampaignStore:
             )
             return cur.rowcount > 0
 
-    def increment_comment_count(self, campaign_id: int) -> int:
+    def increment_comment_count(self, campaign_id: int, comment_id: str = "") -> int:
+        cid = str(comment_id or "").strip()
+        now = time.time()
+        with self._lock, self._conn() as c:
+            should_inc = True
+            if cid:
+                cur = c.execute(
+                    "INSERT OR IGNORE INTO campaign_counted_comments (campaign_id, comment_id, counted_at) VALUES (?, ?, ?)",
+                    (int(campaign_id), cid, now),
+                )
+                should_inc = cur.rowcount > 0
+            if should_inc:
+                c.execute(
+                    "UPDATE campaigns SET current_comment_count = current_comment_count + 1, updated_at = ? WHERE id = ?",
+                    (now, int(campaign_id)),
+                )
+            row = c.execute("SELECT current_comment_count FROM campaigns WHERE id = ?", (int(campaign_id),)).fetchone()
+            return int(row["current_comment_count"]) if row else 0
+
+    def sync_comment_count_floor(self, campaign_id: int, min_count: int) -> int:
+        floor_val = max(0, int(min_count or 0))
+        now = time.time()
         with self._lock, self._conn() as c:
             c.execute(
-                "UPDATE campaigns SET current_comment_count = current_comment_count + 1, updated_at = ? WHERE id = ?",
-                (time.time(), int(campaign_id)),
+                """
+                UPDATE campaigns
+                SET current_comment_count = CASE
+                    WHEN current_comment_count < ? THEN ?
+                    ELSE current_comment_count
+                END,
+                updated_at = ?
+                WHERE id = ?
+                """,
+                (floor_val, floor_val, now, int(campaign_id)),
             )
             row = c.execute("SELECT current_comment_count FROM campaigns WHERE id = ?", (int(campaign_id),)).fetchone()
             return int(row["current_comment_count"]) if row else 0
@@ -701,6 +740,116 @@ class CampaignStore:
                 (int(campaign_id), str(ig_user_id).strip()),
             ).fetchone()
             return dict(row) if row else None
+
+    def get_dm_state_by_comment_id(self, campaign_id: int, comment_id: str) -> Optional[Dict[str, Any]]:
+        cid = str(comment_id or "").strip()
+        if not cid:
+            return None
+        with self._lock, self._conn() as c:
+            row = c.execute(
+                "SELECT * FROM campaign_dm_states WHERE campaign_id = ? AND comment_id = ? ORDER BY id DESC LIMIT 1",
+                (int(campaign_id), cid),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_dm_state_by_username(self, campaign_id: int, ig_username: str) -> Optional[Dict[str, Any]]:
+        uname = str(ig_username or "").strip().lstrip("@").lower()
+        if not uname:
+            return None
+        with self._lock, self._conn() as c:
+            row = c.execute(
+                """
+                SELECT * FROM campaign_dm_states
+                WHERE campaign_id = ?
+                  AND (LOWER(ig_username) = ? OR LOWER(ig_user_id) = ?)
+                ORDER BY id DESC LIMIT 1
+                """,
+                (int(campaign_id), uname, f"user:{uname}"),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def rebind_dm_state_user_id(
+        self,
+        state_id: int,
+        new_ig_user_id: str,
+        ig_username: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        """Migrate a synthetic ig_user_id (user:... / comment:...) to the real numeric IGSID from a DM webhook."""
+        new_uid = str(new_ig_user_id or "").strip()
+        if not new_uid:
+            return None
+        uname = str(ig_username or "").strip().lstrip("@")
+        now = time.time()
+        with self._lock, self._conn() as c:
+            row = c.execute("SELECT * FROM campaign_dm_states WHERE id = ?", (int(state_id),)).fetchone()
+            if not row:
+                return None
+            if str(row["ig_user_id"] or "").strip() == new_uid:
+                if uname and not str(row["ig_username"] or "").strip():
+                    c.execute(
+                        "UPDATE campaign_dm_states SET ig_username = ?, updated_at = ? WHERE id = ?",
+                        (uname, now, int(state_id)),
+                    )
+                    row = c.execute("SELECT * FROM campaign_dm_states WHERE id = ?", (int(state_id),)).fetchone()
+                return dict(row) if row else None
+            try:
+                if uname and not str(row["ig_username"] or "").strip():
+                    c.execute(
+                        "UPDATE campaign_dm_states SET ig_user_id = ?, ig_username = ?, updated_at = ? WHERE id = ?",
+                        (new_uid, uname, now, int(state_id)),
+                    )
+                else:
+                    c.execute(
+                        "UPDATE campaign_dm_states SET ig_user_id = ?, updated_at = ? WHERE id = ?",
+                        (new_uid, now, int(state_id)),
+                    )
+                updated = c.execute("SELECT * FROM campaign_dm_states WHERE id = ?", (int(state_id),)).fetchone()
+                return dict(updated) if updated else None
+            except sqlite3.IntegrityError:
+                existing = c.execute(
+                    "SELECT * FROM campaign_dm_states WHERE campaign_id = ? AND ig_user_id = ?",
+                    (int(row["campaign_id"]), new_uid),
+                ).fetchone()
+                return dict(existing) if existing else dict(row)
+
+    def find_pending_dm_states_for_account(
+        self,
+        ig_account_id: str,
+        ig_user_id: str = "",
+        ig_username: str = "",
+    ) -> List[Dict[str, Any]]:
+        """Find active OPENING_SENT / WAITING_FOLLOW states for a user on an IG account (by real ID or username)."""
+        acct = str(ig_account_id or "").strip()
+        uid = str(ig_user_id or "").strip()
+        uname = str(ig_username or "").strip().lstrip("@").lower()
+        if not acct or (not uid and not uname):
+            return []
+        clauses = []
+        params: List[Any] = [acct]
+        if uid:
+            clauses.append("s.ig_user_id = ?")
+            params.append(uid)
+        if uname:
+            clauses.append("LOWER(s.ig_username) = ?")
+            params.append(uname)
+            clauses.append("LOWER(s.ig_user_id) = ?")
+            params.append(f"user:{uname}")
+        where_user = " OR ".join(clauses)
+        with self._lock, self._conn() as c:
+            rows = c.execute(
+                f"""
+                SELECT s.*
+                FROM campaign_dm_states s
+                JOIN campaigns c ON c.id = s.campaign_id
+                WHERE s.ig_account_id = ?
+                  AND s.status IN ('OPENING_SENT', 'WAITING_FOLLOW')
+                  AND c.status = 'LIVE'
+                  AND ({where_user})
+                ORDER BY s.updated_at DESC, s.id DESC
+                """,
+                params,
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def update_dm_state(self, state_id: int, **fields: Any) -> Optional[Dict[str, Any]]:
         if not fields:
