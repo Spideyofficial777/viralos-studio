@@ -1023,6 +1023,36 @@ class InstagramStore:
                 out.append(d)
             return out
 
+    def get_pending_interactive_claims_for_recipient(
+        self,
+        account_id: int,
+        recipient_ig_id: str,
+        recipient_username: str = "",
+    ) -> List[Dict[str, Any]]:
+        """Return opening_sent or follow_gate_sent claims for a user (matching real ID or synthetic user:<username>)."""
+        uid = str(recipient_ig_id or "").strip()
+        uname = str(recipient_username or "").strip().lstrip("@").lower()
+        clauses = ["recipient_ig_id=?"]
+        params: List[Any] = [int(account_id), uid]
+        if uname:
+            clauses.append("LOWER(recipient_username)=?")
+            params.append(uname)
+            clauses.append("LOWER(recipient_ig_id)=?")
+            params.append(f"user:{uname}")
+        where_user = " OR ".join(clauses)
+        with self._lock, self._conn() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM ig_delivery_claims
+                WHERE account_id=?
+                  AND status IN ('opening_sent', 'follow_gate_sent')
+                  AND ({where_user})
+                ORDER BY created_at DESC
+                """,
+                params,
+            ).fetchall()
+            return [dict(r) for r in rows]
+
     def get_delivery_claim(self, campaign_id: int, comment_id: str) -> Optional[Dict[str, Any]]:
         with self._lock, self._conn() as c:
             row = c.execute(

@@ -630,6 +630,50 @@ class FunnelEngine:
                     client=client,
                 )
 
+        # 1b. Handle Opening DM / Follow-Gate button taps delivered as plain DM text
+        if hasattr(self.store, "get_pending_interactive_claims_for_recipient"):
+            pending_claims = self.store.get_pending_interactive_claims_for_recipient(
+                account["id"], sender_id, recipient_username=sender_username
+            )
+            msg_norm = re.sub(r"\s+", " ", text).strip().lower()
+            follow_phrases = (
+                "i'm following", "im following", "i've followed", "ive followed",
+                "followed", "following", "done", "verified", "check",
+            )
+            for claim in pending_claims:
+                camp = self.store.get_campaign(claim["campaign_id"], user_id=account["user_id"])
+                if not camp or InstagramStore.compute_schedule_badge(camp) != "Active":
+                    continue
+                st = str(claim.get("status") or "").lower()
+                if st == "opening_sent":
+                    open_lbl = re.sub(r"\s+", " ", str(camp.get("opening_dm_button_label") or "Send me the link")).strip().lower()
+                    if msg_norm == open_lbl or (open_lbl and open_lbl in msg_norm) or (len(msg_norm) >= 4 and msg_norm in open_lbl):
+                        return self.advance_funnel(
+                            account=account,
+                            campaign=camp,
+                            recipient_ig_id=sender_id,
+                            recipient_username=sender_username or claim.get("recipient_username", ""),
+                            comment_id=claim["comment_id"],
+                            skip_follow_gate=not camp.get("follow_gate_enabled"),
+                            use_comment_id_recipient=False,
+                            from_opening_dm=True,
+                            client=client,
+                        )
+                elif st == "follow_gate_sent":
+                    fg_lbl = re.sub(r"\s+", " ", str(camp.get("follow_gate_button_label") or "I'm following")).strip().lower()
+                    if msg_norm == fg_lbl or any(ph in msg_norm for ph in follow_phrases):
+                        return self._run_follow_gate(
+                            account=account,
+                            campaign=camp,
+                            recipient_ig_id=sender_id,
+                            recipient_username=sender_username or claim.get("recipient_username", ""),
+                            comment_id=claim["comment_id"],
+                            is_retry=True,
+                            from_opening_dm=False,
+                            use_comment_id_recipient=False,
+                            client=client,
+                        )
+
         # 2. Otherwise check inbound DM / Story reply trigger campaigns
         campaigns = self.store.list_campaigns(user_id=account["user_id"], account_id=account["id"])
         matched = [c for c in campaigns if campaign_matches_dm(c, text)]

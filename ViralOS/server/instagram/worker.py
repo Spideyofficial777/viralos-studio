@@ -251,12 +251,18 @@ class InstagramAutomationWorker:
                     continue
 
                 candidates: List[Dict[str, Any]] = []
+                acct_user = str(acc.get("username") or "").strip().lstrip("@").lower()
                 for cm in comments:
-                    cid = str(cm.get("id") or "")
-                    frm = cm.get("from") or {}
-                    fid = str(frm.get("id") or "")
+                    cid = str(cm.get("id") or "").strip()
+                    frm = cm.get("from") if isinstance(cm.get("from"), dict) else {}
+                    fuser = str(frm.get("username") or cm.get("username") or "").strip()
+                    fid = str(frm.get("id") or "").strip()
+                    if not cid:
+                        continue
+                    if not fid:
+                        fid = f"user:{fuser.lower()}" if fuser else f"comment:{cid}"
                     text = cm.get("text") or ""
-                    if not cid or not fid or fid == str(acc["instagram_id"]):
+                    if fid == str(acc["instagram_id"]) or (acct_user and fuser.lower() == acct_user):
                         continue
 
                     # 1. Respect 72h lookback window (older comments fail Meta's private-reply window)
@@ -283,7 +289,7 @@ class InstagramAutomationWorker:
                         "media_id": mid,
                         "text": text,
                         "from_id": fid,
-                        "from_username": frm.get("username") or "",
+                        "from_username": fuser,
                         "timestamp": cm_ts or 0.0,
                     })
 
