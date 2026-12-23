@@ -102,20 +102,29 @@ def process_instagram_webhook_payload(service: CampaignService, body: Dict[str, 
 
             # Postback button tap
             pb = msg_ev.get("postback")
-            if isinstance(pb, dict) and pb.get("payload"):
-                res = service.handle_postback_or_quick_reply(
-                    entry_ig_id=entry_ig_id,
-                    sender_id=sender_id,
-                    payload=str(pb.get("payload")),
-                )
+            if isinstance(pb, dict) and (pb.get("payload") or pb.get("title")):
+                if pb.get("payload"):
+                    res = service.handle_postback_or_quick_reply(
+                        entry_ig_id=entry_ig_id,
+                        sender_id=sender_id,
+                        payload=str(pb.get("payload")),
+                    )
+                else:
+                    res = service.handle_inbound_dm_text(
+                        entry_ig_id=entry_ig_id,
+                        sender_id=sender_id,
+                        text=str(pb.get("title") or ""),
+                    )
                 results.append({"type": "postback", **res})
                 if res.get("handled"):
                     processed += 1
                 continue
 
-            # Quick-reply button tap inside message
+            # Quick-reply button tap or plain-text button tap inside message
             msg = msg_ev.get("message")
             if isinstance(msg, dict):
+                if msg.get("is_echo") or msg.get("is_deleted") or msg.get("is_unsupported"):
+                    continue
                 qr = msg.get("quick_reply")
                 if isinstance(qr, dict) and qr.get("payload"):
                     res = service.handle_postback_or_quick_reply(
@@ -124,6 +133,17 @@ def process_instagram_webhook_payload(service: CampaignService, body: Dict[str, 
                         payload=str(qr.get("payload")),
                     )
                     results.append({"type": "quick_reply", **res})
+                    if res.get("handled"):
+                        processed += 1
+                    continue
+                msg_text = str(msg.get("text") or "").strip()
+                if msg_text and hasattr(service, "handle_inbound_dm_text"):
+                    res = service.handle_inbound_dm_text(
+                        entry_ig_id=entry_ig_id,
+                        sender_id=sender_id,
+                        text=msg_text,
+                    )
+                    results.append({"type": "dm_text", **res})
                     if res.get("handled"):
                         processed += 1
                     continue

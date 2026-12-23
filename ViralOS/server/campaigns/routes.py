@@ -247,6 +247,8 @@ def create_campaigns_blueprint(
                 "status": "LIVE" if threshold == 0 else "WAITING_THRESHOLD",
             }
         )
+        service.sync_preexisting_comments_on_create(camp)
+        camp = store.get_campaign(camp["id"], user_id=uid) or camp
         camp["stats"] = store.get_campaign_stats(camp["id"], campaign=camp)
         return jsonify({"campaign": camp}), 201
 
