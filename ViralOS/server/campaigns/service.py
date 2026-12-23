@@ -129,6 +129,36 @@ class CampaignService:
             log.warning("Could not build MetaGraphClient for user=%s acct=%s: %s", user_id, ig_account_id, exc)
         return None
 
+    def _get_client_for_account(self, ig_account_id: str) -> Optional[MetaGraphClient]:
+        """Resolve a MetaGraphClient when only ig_account_id is known (e.g. inbound DM webhook)."""
+        acct = str(ig_account_id or "").strip()
+        if not acct:
+            return None
+        # Try to find any campaign for this account to get user_id for client_factory
+        try:
+            active = self.store.list_active_campaigns_all(limit=100)
+            for c in active:
+                if str(c.get("ig_account_id") or "").strip() == acct:
+                    cli = self._get_client(int(c["user_id"]), acct)
+                    if cli is not None:
+                        return cli
+        except Exception:
+            pass
+        if self.ig_store is not None and hasattr(self.ig_store, "get_accounts_by_instagram_id"):
+            try:
+                accs = self.ig_store.get_accounts_by_instagram_id(acct, include_token=True)
+                for a in accs or []:
+                    tok = a.get("access_token") or ""
+                    if tok:
+                        return MetaGraphClient(
+                            instagram_id=str(a["instagram_id"]),
+                            access_token=tok,
+                            meta_login=a.get("meta_login") or "INSTAGRAM",
+                        )
+            except Exception:
+                pass
+        return None
+
     # ------------------------------------------------------------------
     # 1. Drive .json Sidecar Auto-Creation on Publish
     # ------------------------------------------------------------------
@@ -230,9 +260,11 @@ class CampaignService:
                 "status": "LIVE" if threshold == 0 else "WAITING_THRESHOLD",
             }
         )
+        self.sync_preexisting_comments_on_create(camp)
+        camp = self.store.get_campaign(camp["id"], user_id=int(user_id)) or camp
         log.info(
-            "Auto-created Zero-Touch campaign #%s for user=%s acct=%s media=%s status=%s (threshold=%s)",
-            camp["id"], user_id, resolved_acct_id, media_id, camp["status"], threshold,
+            "Auto-created Zero-Touch campaign #%s for user=%s acct=%s media=%s status=%s (threshold=%s, comments=%s)",
+            camp["id"], user_id, resolved_acct_id, media_id, camp["status"], threshold, camp.get("current_comment_count", 0),
         )
         return camp
 
@@ -281,8 +313,8 @@ class CampaignService:
         if campaign["status"] == "PAUSED":
             return {"handled": False, "reason": "paused", "campaign_id": campaign["id"]}
 
-        # Track live comment count on the Reel
-        new_count = self.store.increment_comment_count(campaign["id"])
+        # Track live comment count on the Reel (deduplicated by comment_id)
+        new_count = self.store.increment_comment_count(campaign["id"], comment_id=comment_id)
         campaign["current_comment_count"] = new_count
 
         matched = bool(campaign.get("any_comment_dm")) or keyword_matches(comment_text, campaign["comment_keyword"])
@@ -354,6 +386,15 @@ class CampaignService:
             return None
         self.store.set_campaign_status(camp["id"], "LIVE")
         backfilled = self.backfill_buffered_comments(camp["id"])
+        fresh_live = self.store.get_campaign(camp["id"], user_id=user_id)
+        if fresh_live:
+            client = self._get_client(fresh_live["user_id"], fresh_live["ig_account_id"])
+            if client is not None and hasattr(client, "list_media_comments"):
+                try:
+                    sync_res = self.sync_campaign_comments(fresh_live, limit=100, max_sends=50, include_failed=False)
+                    backfilled += int(sync_res.get("sent") or 0)
+                except Exception as exc:
+                    log.debug("go_live_now comment sync skipped for campaign #%s: %s", camp["id"], exc)
         updated = self.store.get_campaign(camp["id"], user_id=user_id)
         if updated:
             updated["backfilled"] = backfilled
@@ -442,11 +483,21 @@ class CampaignService:
                         "Once done, tap the button below 👇"
                     )
                 verify_payload = f"VERIFY_FOLLOW:{campaign['id']}:{state['ig_user_id']}"
+                fg_buttons: List[Dict[str, str]] = [
+                    {"type": "postback", "title": "I've Followed ✅", "payload": verify_payload}
+                ]
+                owner_uname = str(campaign.get("ig_username") or "").strip().lstrip("@")
+                if owner_uname:
+                    fg_buttons.append({
+                        "type": "web_url",
+                        "title": "Visit Profile",
+                        "url": f"https://instagram.com/{owner_uname}",
+                    })
                 try:
                     client.send_button_template_dm(
                         recipient_id=state["ig_user_id"],
                         text=prompt,
-                        buttons=[{"type": "postback", "title": "I've Followed ✅", "payload": verify_payload}],
+                        buttons=fg_buttons,
                         comment_id=comment_ref,
                         allow_plain_text_fallback=False,
                     )
@@ -544,9 +595,47 @@ class CampaignService:
     # ------------------------------------------------------------------
     # 6. Postback / Quick-Reply & Read-Receipt Webhook Handlers
     # ------------------------------------------------------------------
+    def _resolve_and_rebind_dm_state(
+        self,
+        campaign: Dict[str, Any],
+        sender_id: str,
+        target_ig_uid: str = "",
+        client: Optional[MetaGraphClient] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Look up DM state by real sender_id OR synthetic target_ig_uid (user:... / comment:...) OR username, then rebind to real sender_id."""
+        campaign_id = int(campaign["id"])
+        sid = str(sender_id or "").strip()
+        tid = str(target_ig_uid or "").strip()
+
+        state = self.store.get_dm_state(campaign_id, sid) if sid else None
+        if not state and tid and tid != sid:
+            state = self.store.get_dm_state(campaign_id, tid)
+        if not state and tid.lower().startswith("comment:"):
+            cid_part = tid.split(":", 1)[1].strip()
+            if cid_part:
+                state = self.store.get_dm_state_by_comment_id(campaign_id, cid_part)
+        if not state and tid.lower().startswith("user:"):
+            uname_part = tid.split(":", 1)[1].strip()
+            if uname_part:
+                state = self.store.get_dm_state_by_username(campaign_id, uname_part)
+
+        resolved_uname = ""
+        if not state and sid and client is not None and hasattr(client, "get_user_username"):
+            try:
+                resolved_uname = str(client.get_user_username(sid) or "").strip().lstrip("@")
+            except Exception:
+                resolved_uname = ""
+            if resolved_uname:
+                state = self.store.get_dm_state_by_username(campaign_id, resolved_uname)
+
+        if state and sid and str(state.get("ig_user_id") or "").strip() != sid:
+            state = self.store.rebind_dm_state_user_id(state["id"], sid, ig_username=resolved_uname) or state
+        return state
+
     def handle_postback_or_quick_reply(self, entry_ig_id: str, sender_id: str, payload: str) -> Dict[str, Any]:
         raw = str(payload or "").strip()
-        parts = raw.split(":")
+        # Use maxsplit=2 so synthetic IDs containing colons (e.g. "user:vighnya_777" or "comment:123") are NOT truncated!
+        parts = raw.split(":", 2)
         if len(parts) < 3:
             return {"handled": False, "reason": "unrecognized_payload"}
         action, camp_id_str, target_ig_uid = parts[0].upper(), parts[1], parts[2]
@@ -564,14 +653,18 @@ class CampaignService:
         if entry_ig_id and campaign["ig_account_id"] and str(entry_ig_id) != str(campaign["ig_account_id"]):
             return {"handled": False, "reason": "account_mismatch"}
 
-        ig_uid = str(sender_id or target_ig_uid).strip()
-        state = self.store.get_dm_state(campaign_id, ig_uid)
+        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+        state = self._resolve_and_rebind_dm_state(
+            campaign,
+            sender_id=str(sender_id or "").strip(),
+            target_ig_uid=target_ig_uid,
+            client=client,
+        )
         if not state:
             return {"handled": False, "reason": "state_not_found"}
         if state["status"] == "COMPLETED":
             return {"handled": True, "action": "already_completed", "state": state}
 
-        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
         if client is None:
             return {"handled": False, "reason": "no_client"}
 
@@ -583,6 +676,77 @@ class CampaignService:
         updated = self._advance_to_follow_or_final(campaign, state, client, use_comment_id=False, is_reverify=True)
         return {"handled": True, "action": "verify_follow_checked", "state": updated}
 
+    def handle_inbound_dm_text(self, entry_ig_id: str, sender_id: str, text: str) -> Dict[str, Any]:
+        """Handle button taps delivered as plain DM text (e.g. 'Get New Year Notes' or 'I've Followed ✅') or user replies."""
+        acct_id = str(entry_ig_id or "").strip()
+        sid = str(sender_id or "").strip()
+        msg_norm = re.sub(r"\s+", " ", str(text or "").strip()).lower()
+        if not acct_id or not sid or not msg_norm:
+            return {"handled": False, "reason": "empty_dm_text"}
+
+        pending = self.store.find_pending_dm_states_for_account(acct_id, ig_user_id=sid)
+        resolved_uname = ""
+        if not pending:
+            acct_client = self._get_client_for_account(acct_id)
+            if acct_client is not None and hasattr(acct_client, "get_user_username"):
+                try:
+                    resolved_uname = str(acct_client.get_user_username(sid) or "").strip().lstrip("@")
+                except Exception:
+                    resolved_uname = ""
+                if resolved_uname:
+                    pending = self.store.find_pending_dm_states_for_account(
+                        acct_id, ig_user_id=sid, ig_username=resolved_uname
+                    )
+
+        if not pending:
+            return {"handled": False, "reason": "no_pending_dm_state"}
+
+        follow_confirm_phrases = (
+            "i've followed",
+            "ive followed",
+            "i'm following",
+            "im following",
+            "followed",
+            "following",
+            "done",
+            "verified",
+            "check",
+        )
+
+        for st in pending:
+            campaign = self.store.get_campaign(int(st["campaign_id"]))
+            if not campaign or campaign.get("status") != "LIVE":
+                continue
+            status = str(st.get("status") or "").upper()
+            open_btn = re.sub(r"\s+", " ", str(campaign.get("opening_dm_button") or "Send me the link").strip()).lower()
+
+            matched_action = None
+            if status == "OPENING_SENT":
+                if msg_norm == open_btn or (open_btn and open_btn in msg_norm) or (len(msg_norm) >= 4 and msg_norm in open_btn):
+                    matched_action = "OPEN_DM"
+            elif status == "WAITING_FOLLOW":
+                if any(ph in msg_norm for ph in follow_confirm_phrases) or (open_btn and msg_norm == open_btn):
+                    matched_action = "VERIFY_FOLLOW"
+
+            if not matched_action:
+                continue
+
+            if str(st.get("ig_user_id") or "").strip() != sid:
+                st = self.store.rebind_dm_state_user_id(st["id"], sid, ig_username=resolved_uname) or st
+
+            client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+            if client is None:
+                return {"handled": False, "reason": "no_client"}
+
+            if matched_action == "OPEN_DM":
+                updated = self._advance_to_follow_or_final(campaign, st, client, use_comment_id=False, is_reverify=False)
+                return {"handled": True, "action": "open_dm_text_advanced", "state": updated}
+
+            updated = self._advance_to_follow_or_final(campaign, st, client, use_comment_id=False, is_reverify=True)
+            return {"handled": True, "action": "verify_follow_text_checked", "state": updated}
+
+        return {"handled": False, "reason": "dm_text_did_not_match_button"}
+
     def handle_read_receipt(self, entry_ig_id: str, sender_id: str, watermark: Any, read_at: Optional[float] = None) -> int:
         if not entry_ig_id or not sender_id or watermark is None:
             return 0
@@ -590,7 +754,24 @@ class CampaignService:
             wm = float(watermark)
         except (TypeError, ValueError):
             return 0
-        return self.store.record_opening_read_receipt(str(entry_ig_id), str(sender_id), wm, read_at=read_at)
+        updated = self.store.record_opening_read_receipt(str(entry_ig_id), str(sender_id), wm, read_at=read_at)
+        if updated == 0:
+            # If Opening DM was stored under a synthetic user:<username> ID, resolve & rebind so 5-min fallback still works
+            acct_client = self._get_client_for_account(str(entry_ig_id))
+            if acct_client is not None and hasattr(acct_client, "get_user_username"):
+                try:
+                    uname = str(acct_client.get_user_username(str(sender_id)) or "").strip().lstrip("@")
+                except Exception:
+                    uname = ""
+                if uname:
+                    pending = self.store.find_pending_dm_states_for_account(
+                        str(entry_ig_id), ig_username=uname
+                    )
+                    for st in pending:
+                        if st.get("status") == "OPENING_SENT":
+                            self.store.rebind_dm_state_user_id(st["id"], str(sender_id), ig_username=uname)
+                    updated = self.store.record_opening_read_receipt(str(entry_ig_id), str(sender_id), wm, read_at=read_at)
+        return updated
 
     # ------------------------------------------------------------------
     # 7. 5-Minute Read Auto-Fallback Worker Tick
@@ -700,7 +881,43 @@ class CampaignService:
 
             summary["scanned"] += 1
 
+            # Always count every non-owner comment on the Reel (including pre-live, non-matching, and already-replied),
+            # deduplicated by comment_id so repeated polls never double-count.
+            new_count = self.store.increment_comment_count(campaign["id"], comment_id=cid)
+            campaign["current_comment_count"] = new_count
+
             existing = self.store.get_dm_state(campaign["id"], commenter_id)
+            if not existing and commenter_user:
+                existing = self.store.get_dm_state_by_username(campaign["id"], commenter_user)
+
+            # Skip comments the account owner already replied to manually/previously
+            replies = ((c.get("replies") or {}).get("data")) or []
+            already_replied = False
+            for r in replies:
+                rf = r.get("from") if isinstance(r.get("from"), dict) else {}
+                rid = str(rf.get("id") or "").strip()
+                ruser = str(rf.get("username") or r.get("username") or "").strip().lower()
+                if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
+                    already_replied = True
+                    break
+
+            is_match = bool(campaign.get("any_comment_dm")) or keyword_matches(text, campaign["comment_keyword"])
+
+            # If this comment pushed WAITING_THRESHOLD -> LIVE (even if non-matching or already_replied), flip & backfill now!
+            if (
+                campaign.get("status") == "WAITING_THRESHOLD"
+                and new_count >= int(campaign.get("auto_live_threshold") or 0)
+                and (existing or already_replied or not is_match)
+            ):
+                self.store.set_campaign_status(campaign["id"], "LIVE")
+                campaign["status"] = "LIVE"
+                bf = self.backfill_buffered_comments(campaign["id"])
+                summary["sent"] += bf
+                fresh = self.store.get_campaign(campaign["id"])
+                if not fresh or fresh.get("status") == "PAUSED":
+                    break
+                campaign = fresh
+
             if existing:
                 if include_failed and existing.get("status") == "FAILED" and campaign.get("status") == "LIVE":
                     if sends_done >= max_sends:
@@ -721,21 +938,10 @@ class CampaignService:
                     summary["skipped_already_sent"] += 1
                 continue
 
-            # Skip comments the account owner already replied to manually/previously
-            replies = ((c.get("replies") or {}).get("data")) or []
-            already_replied = False
-            for r in replies:
-                rf = r.get("from") if isinstance(r.get("from"), dict) else {}
-                rid = str(rf.get("id") or "").strip()
-                ruser = str(rf.get("username") or r.get("username") or "").strip().lower()
-                if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
-                    already_replied = True
-                    break
             if already_replied:
                 summary["skipped_already_sent"] += 1
                 continue
 
-            is_match = bool(campaign.get("any_comment_dm")) or keyword_matches(text, campaign["comment_keyword"])
             if not is_match:
                 continue
 
@@ -757,6 +963,10 @@ class CampaignService:
             action = str(ev.get("action") or "")
             if action == "buffered":
                 summary["buffered"] += 1
+            elif action == "threshold_reached_and_backfilled":
+                bf_cnt = int(ev.get("backfilled") or 0)
+                summary["sent"] += bf_cnt
+                sends_done += bf_cnt
             elif action == "FAILED":
                 summary["failed"] += 1
                 sends_done += 1
@@ -848,3 +1058,86 @@ class CampaignService:
                 "comments_count": int(m.get("comments_count") or 0),
             })
         return {"media": normalized, "api_host": getattr(client, "base_url", "")}
+
+    def sync_preexisting_comments_on_create(self, campaign: Dict[str, Any], limit: int = 100) -> Dict[str, Any]:
+        """Count (and buffer if WAITING_THRESHOLD) comments already posted on the Reel before campaign creation."""
+        if not campaign or campaign.get("status") == "PAUSED":
+            return {"counted": 0, "buffered": 0, "went_live": False}
+        client = self._get_client(campaign["user_id"], campaign["ig_account_id"])
+        if client is None or not hasattr(client, "list_media_comments"):
+            return {"counted": 0, "buffered": 0, "went_live": False}
+        try:
+            comments = client.list_media_comments(campaign["media_id"], limit=max(1, min(int(limit), 200)))
+        except Exception as exc:
+            log.debug("sync_preexisting_comments_on_create skipped for campaign #%s: %s", campaign.get("id"), exc)
+            return {"counted": 0, "buffered": 0, "went_live": False}
+
+        acct_id = str(campaign.get("ig_account_id") or "").strip()
+        acct_user = str(campaign.get("ig_username") or "").strip().lower()
+        counted = 0
+        buffered = 0
+
+        for c in reversed(list(comments or [])):
+            cid = str(c.get("id") or "").strip()
+            if not cid:
+                continue
+            text = str(c.get("text") or "").strip()
+            frm = c.get("from") if isinstance(c.get("from"), dict) else {}
+            commenter_user = str(frm.get("username") or c.get("username") or "").strip()
+            commenter_id = str(frm.get("id") or "").strip()
+            if not commenter_id:
+                commenter_id = f"user:{commenter_user.lower()}" if commenter_user else f"comment:{cid}"
+            if commenter_id == acct_id or (acct_user and commenter_user.lower() == acct_user):
+                continue
+
+            new_count = self.store.increment_comment_count(campaign["id"], comment_id=cid)
+            campaign["current_comment_count"] = new_count
+            counted += 1
+
+            # Buffer matching comments only while WAITING_THRESHOLD; LIVE campaigns deliver via poller/Rewind
+            if campaign.get("status") == "WAITING_THRESHOLD":
+                replies = ((c.get("replies") or {}).get("data")) or []
+                already_replied = False
+                for r in replies:
+                    rf = r.get("from") if isinstance(r.get("from"), dict) else {}
+                    rid = str(rf.get("id") or "").strip()
+                    ruser = str(rf.get("username") or r.get("username") or "").strip().lower()
+                    if (acct_id and rid == acct_id) or (acct_user and ruser == acct_user):
+                        already_replied = True
+                        break
+                is_match = bool(campaign.get("any_comment_dm")) or keyword_matches(text, campaign["comment_keyword"])
+                if not already_replied and is_match:
+                    st = self.store.create_dm_state_if_new(
+                        campaign_id=campaign["id"],
+                        user_id=campaign["user_id"],
+                        ig_account_id=acct_id,
+                        ig_user_id=commenter_id,
+                        ig_username=commenter_user,
+                        comment_id=cid,
+                        comment_text=text,
+                        status="BUFFERED",
+                    )
+                    if st:
+                        buffered += 1
+
+        # If media reports even more comments than the fetched page, honor the floor count
+        if hasattr(client, "get_media_summary"):
+            try:
+                ms = client.get_media_summary(campaign["media_id"])
+                if isinstance(ms, dict) and ms.get("comments_count") is not None:
+                    floor_cc = int(ms.get("comments_count") or 0)
+                    if floor_cc > int(campaign.get("current_comment_count") or 0):
+                        campaign["current_comment_count"] = self.store.sync_comment_count_floor(campaign["id"], floor_cc)
+            except Exception:
+                pass
+
+        went_live = False
+        if (
+            campaign.get("status") == "WAITING_THRESHOLD"
+            and int(campaign.get("current_comment_count") or 0) >= int(campaign.get("auto_live_threshold") or 0)
+        ):
+            self.store.set_campaign_status(campaign["id"], "LIVE")
+            self.backfill_buffered_comments(campaign["id"])
+            went_live = True
+
+        return {"counted": counted, "buffered": buffered, "went_live": went_live}
