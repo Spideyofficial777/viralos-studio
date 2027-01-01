@@ -126,9 +126,42 @@ class CloudUploaders:
     def list_drive_files(self, folder_id: str) -> List[Dict]:
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
         q = f"'{folder_id}' in parents and trashed = false"
-        return drive.files().list(
-            q=q, fields="files(id, name, mimeType, modifiedTime, size)", pageSize=100, supportsAllDrives=True, includeItemsFromAllDrives=True
-        ).execute().get("files", [])
+        all_files: List[Dict] = []
+        page_token: Optional[str] = None
+        while True:
+            kwargs = {
+                "q": q,
+                "fields": "nextPageToken, files(id, name, mimeType, modifiedTime, size)",
+                "pageSize": 100,
+                "supportsAllDrives": True,
+                "includeItemsFromAllDrives": True,
+            }
+            if page_token:
+                kwargs["pageToken"] = page_token
+            resp = drive.files().list(**kwargs).execute()
+            all_files.extend(resp.get("files", []) or [])
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+        return all_files
+
+    def get_drive_file_metadata(self, file_id: str, drive_service=None) -> Optional[Dict]:
+        """Fetch metadata for a single Google Drive file (returns None if missing or trashed)."""
+        drive = drive_service or build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)
+        try:
+            meta = drive.files().get(
+                fileId=file_id,
+                fields="id, name, mimeType, modifiedTime, size, parents, trashed",
+                supportsAllDrives=True,
+            ).execute()
+        except HttpError as exc:
+            status = getattr(exc, "status_code", None) or getattr(getattr(exc, "resp", None), "status", None)
+            if status == 404:
+                return None
+            raise
+        if meta.get("trashed"):
+            return None
+        return meta
 
     def download_from_drive(self, file_id: str, dest: Path) -> Path:
         drive = build("drive", "v3", credentials=self._drive_creds(), cache_discovery=False)

@@ -1,4 +1,4 @@
-"""Flask Blueprint routes for Gemini Watermark Remover settings and connection tests.
+"""Flask Blueprint routes for Gemini Watermark Remover settings, connection tests, and Drive folder cleanup.
 
 Mounted under ViralOS Studio's existing authenticated API (`/api/gem/*`) using
 the existing `@require_api_user` decorator — no new auth or user dashboard added.
@@ -11,6 +11,7 @@ from typing import Any, Callable, Optional
 from flask import Blueprint, g, jsonify, request
 
 from ViralOS.gem.client import GemWatermarkClient, GemWatermarkClientError, normalize_base_url
+from ViralOS.gem.processor import GemCoverProcessor
 from ViralOS.gem.store import GemStore
 
 
@@ -20,8 +21,19 @@ def create_gem_blueprint(
     require_api_user: Callable,
     *,
     client_factory: Optional[Callable[..., GemWatermarkClient]] = None,
+    processor: Optional[GemCoverProcessor] = None,
+    get_user_uploaders: Optional[Callable[[int], Any]] = None,
+    user_drive_folder: Optional[Callable[[int], str]] = None,
 ) -> Blueprint:
     bp = Blueprint("gem_watermark", __name__)
+
+    def _resolve_runtime_helpers():
+        from ViralOS.server.services import runtime as _rt
+
+        proc = _rt.resolve_app_attr("gem_processor", processor or _rt.gem_processor)
+        up_fn = _rt.resolve_app_attr("get_user_uploaders", get_user_uploaders or _rt.get_user_uploaders)
+        folder_fn = _rt.resolve_app_attr("user_drive_folder", user_drive_folder or _rt.user_drive_folder)
+        return proc, up_fn, folder_fn
 
     @bp.route("/api/gem/config", methods=["GET"])
     @require_api_user
@@ -108,5 +120,74 @@ def create_gem_blueprint(
             if exc.status_code in (401, 403):
                 http_status = exc.status_code
             return jsonify(status_payload), http_status
+
+    @bp.route("/api/gem/drive-images", methods=["GET"])
+    @require_api_user
+    def api_gem_drive_images():
+        """List all supported images in the logged-in user's Google Drive folder with watermark status."""
+        uid = int(g.api_user["id"])
+        proc, up_fn, folder_fn = _resolve_runtime_helpers()
+        folder_id = folder_fn(uid)
+        if not folder_id:
+            return jsonify({"error": "Set your Google Drive Folder ID in Integrations first."}), 400
+        user_up = up_fn(uid)
+        if not getattr(user_up, "drive_ready", False):
+            return jsonify({"error": "Connect your Google Drive account in Integrations first."}), 400
+        try:
+            images = proc.get_drive_folder_image_statuses(uid, user_up, folder_id)
+            return jsonify({
+                "ok": True,
+                "user_id": uid,
+                "folder_id": folder_id,
+                "total_images": len(images),
+                "images": images,
+            })
+        except Exception as exc:
+            return jsonify({"error": f"Could not list Google Drive images: {exc}"}), 502
+
+    @bp.route("/api/gem/process-drive-folder", methods=["POST"])
+    @require_api_user
+    def api_gem_process_drive_folder():
+        """Remove Gemini watermarks one by one from all images in the logged-in user's Drive folder."""
+        uid = int(g.api_user["id"])
+        body = request.get_json(silent=True) or {}
+        force = bool(body.get("force", False))
+
+        eff = store.get_effective_config(uid)
+        if not eff["enabled"]:
+            return jsonify({
+                "ok": False,
+                "error": "Enable automatic Gemini watermark removal first.",
+            }), 400
+        if not eff["api_url"] or not eff["api_key"]:
+            return jsonify({
+                "ok": False,
+                "error": "Configure your Gemini Watermark Remover API URL and API key first.",
+            }), 400
+
+        proc, up_fn, folder_fn = _resolve_runtime_helpers()
+        folder_id = folder_fn(uid)
+        if not folder_id:
+            return jsonify({
+                "ok": False,
+                "error": "Set your Google Drive Folder ID in Integrations first.",
+            }), 400
+        user_up = up_fn(uid)
+        if not getattr(user_up, "drive_ready", False):
+            return jsonify({
+                "ok": False,
+                "error": "Connect your Google Drive account in Integrations first.",
+            }), 400
+
+        try:
+            summary = proc.process_drive_folder_images_sequentially(
+                uid,
+                user_up,
+                folder_id,
+                force=force,
+            )
+            return jsonify(summary), 200
+        except Exception as exc:
+            return jsonify({"ok": False, "error": f"Drive folder watermark removal failed: {exc}"}), 502
 
     return bp

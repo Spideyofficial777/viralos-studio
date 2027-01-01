@@ -14,7 +14,7 @@ from ViralOS.gem.client import (
     detect_image_format,
     normalize_base_url,
 )
-from ViralOS.gem.processor import GemCoverProcessor
+from ViralOS.gem.processor import GemCoverProcessor, is_supported_drive_image
 from ViralOS.gem.routes import create_gem_blueprint
 from ViralOS.gem.store import GemStore, mask_api_key
 
@@ -29,6 +29,7 @@ __all__ = [
     "StorageCleaner",
     "create_gem_blueprint",
     "detect_image_format",
+    "is_supported_drive_image",
     "mask_api_key",
     "normalize_base_url",
 ]

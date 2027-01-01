@@ -143,6 +143,25 @@ def _execute_job_inner(job_id: str):
             has_thumb = False
         db.update_job(job_id, duration_sec=info["duration_sec"], thumbnail=f"/thumbs/{thumb_name}" if has_thumb else "")
 
+        # Pre-upload gate: verify Gemini watermark has been removed before uploading the video
+        if src_type == "drive" and getattr(user_up, "drive_ready", False):
+            _gem_proc = resolve_app_attr("gem_processor", gem_processor)
+            if hasattr(_gem_proc, "verify_or_clean_before_video_upload"):
+                db.update_job(job_id, error="Checking Gemini watermark removal before upload...")
+                wm_check = _gem_proc.verify_or_clean_before_video_upload(
+                    uid,
+                    user_up,
+                    job,
+                    user_drive_folder(uid),
+                )
+                if not wm_check.get("verified", True):
+                    raise RuntimeError(
+                        f"Pre-upload Gemini watermark check failed: "
+                        f"{wm_check.get('detail') or 'Gemini watermark not removed yet.'}"
+                    )
+                if wm_check.get("drive_file_id") and not job.get("cover_ref"):
+                    job["cover_ref"] = wm_check["drive_file_id"]
+
         if "youtube" in platforms and not yt_url:
             db.update_job(job_id, error="Step 2/2: Uploading to YouTube Shorts...")
             yt_url = user_up.upload_youtube_shorts(media_path, yt_title, yt_desc, tags, privacy)
@@ -265,6 +284,10 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
     if not folder_id or not user_up.drive_ready:
         return []
     files = user_up.list_drive_files(folder_id)
+    # Process all supported images in this login ID's Drive folder strictly one by one
+    if hasattr(_gem_proc, "process_drive_folder_images_sequentially"):
+        _gem_proc.process_drive_folder_images_sequentially(uid, user_up, folder_id, files=files)
+
     by_stem = {}
     for f in files:
         by_stem.setdefault(Path(f["name"]).stem, {})[Path(f["name"]).suffix.lower()] = f
@@ -324,7 +347,7 @@ def scan_drive_folder_for_user(uid: int) -> List[str]:
         raw_plats = meta.get("platforms") or enabled_plats
         final_plats = [pl for pl in raw_plats if pl in enabled_plats] or enabled_plats
         cover_file = group.get(".jpg") or group.get(".jpeg") or group.get(".png") or group.get(".webp")
-        if cover_file:
+        if cover_file and not hasattr(_gem_proc, "process_drive_folder_images_sequentially"):
             _gem_proc.process_drive_cover_if_needed(uid, user_up, cover_file, folder_id)
         try:
             db.create_job({

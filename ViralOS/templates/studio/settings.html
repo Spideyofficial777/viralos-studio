@@ -197,7 +197,7 @@
         <label class="v-inset flex items-center justify-between gap-3 p-3.5 rounded-xl cursor-pointer">
           <div>
             <p class="font-semibold text-white">Enable automatic watermark removal</p>
-            <p class="text-[11px]" style="color: var(--v-text-muted);">Processes Drive cover images in memory (0 disk storage) and updates Drive in-place (preserving file ID).</p>
+            <p class="text-[11px]" style="color: var(--v-text-muted);">Processes all images in your Drive folder one by one in memory (0 disk storage) and verifies removal before video upload.</p>
           </div>
           <input id="gemEnabled" type="checkbox" class="v-switch is-live" />
         </label>
@@ -224,6 +224,10 @@
           <button type="button" id="testGemBtn" onclick="testGemConnection()" class="btn-soft border text-xs px-4 py-2.5 disabled:opacity-60"
             style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
             Test Connection
+          </button>
+          <button type="button" id="cleanDriveGemBtn" onclick="cleanDriveImagesOneByOne()" class="btn-soft border text-xs px-4 py-2.5 disabled:opacity-60"
+            style="background: var(--v-inset); border-color: var(--v-border); color: var(--v-text);">
+            Clean Drive Images (1-by-1)
           </button>
         </div>
       </div>
@@ -495,6 +499,38 @@
     } finally {
       btn.disabled = false;
       btn.textContent = 'Test Connection';
+    }
+  }
+
+  async function cleanDriveImagesOneByOne() {
+    const btn = document.getElementById('cleanDriveGemBtn');
+    btn.disabled = true;
+    btn.textContent = 'Cleaning 1-by-1...';
+    try {
+      const r = await fetch('/api/gem/process-drive-folder', {
+        method: 'POST',
+        headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) {
+        return toast(d.error || d.detail || 'Drive folder watermark removal failed.', false);
+      }
+      if (d.total_images === 0) {
+        toast('No supported images found in your Google Drive folder.');
+      } else {
+        toast(
+          `Processed ${d.total_images} image(s) one by one: ${d.replaced} cleaned, ` +
+          `${d.already_processed} already done, ${d.unchanged} unchanged, ${d.failed} failed.`,
+          d.failed === 0
+        );
+      }
+      await loadGemConfig();
+    } catch (e) {
+      toast('Network error while cleaning Drive images.', false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Clean Drive Images (1-by-1)';
     }
   }
 </script>

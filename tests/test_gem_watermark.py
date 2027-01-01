@@ -741,5 +741,266 @@ class TestGemWatermarkIntegration(unittest.TestCase):
         self.assertEqual(data["error"], "Page Not Found")
 
 
+    def test_11_drive_folder_images_processed_one_by_one_per_login_id(self):
+        """All images in a particular login ID's Drive folder are cleaned strictly one by one and isolated per user."""
+        app_mod.gem_store.save_user_config(
+            self.uid,
+            enabled=True,
+            api_url="https://gemini-watermark-remover-api.onrender.com",
+            api_key="gwr_live_batch_key_7777",
+        )
+        app_mod.db.set_setting(self.uid, "drive_folder_id", "folder-user-a")
+
+        # Create a second user (different login ID) with their own Drive folder
+        u2_email = f"other_{os.urandom(4).hex()}@example.com"
+        u2 = app_mod.db.create_user(u2_email, "Other User", "StrongPass123!", role="user", is_verified=True)
+        uid2 = int(u2["id"] if isinstance(u2, dict) else u2)
+        app_mod.db.set_setting(uid2, "drive_folder_id", "folder-user-b")
+
+        up_a = _FakeDriveUploaders(
+            files_map={
+                "img-3": {"id": "img-3", "name": "c_thumb.webp", "mimeType": "image/webp", "modifiedTime": "2026-12-20T01:00:00Z"},
+                "img-1": {"id": "img-1", "name": "a_cover.jpg", "mimeType": "image/jpeg", "modifiedTime": "2026-12-20T01:00:00Z"},
+                "img-2": {"id": "img-2", "name": "b_banner.png", "mimeType": "image/png", "modifiedTime": "2026-12-20T01:00:00Z"},
+                "vid-1": {"id": "vid-1", "name": "clip.mp4", "mimeType": "video/mp4", "modifiedTime": "2026-12-20T01:00:00Z"},
+                "meta-1": {"id": "meta-1", "name": "clip.json", "mimeType": "application/json", "modifiedTime": "2026-12-20T01:00:00Z"},
+            },
+            bytes_map={
+                "img-1": SAMPLE_JPG_ORIG,
+                "img-2": SAMPLE_PNG_ORIG,
+                "img-3": SAMPLE_WEBP_ORIG,
+                "vid-1": b"\x00\x00\x00\x18ftypmp42FAKE",
+                "meta-1": b"{}",
+            },
+            folder_id="folder-user-a",
+        )
+        up_b = _FakeDriveUploaders(
+            files_map={
+                "b-img-1": {"id": "b-img-1", "name": "user_b_only.jpg", "mimeType": "image/jpeg", "modifiedTime": "2026-12-20T01:00:00Z"},
+            },
+            bytes_map={"b-img-1": SAMPLE_JPG_ORIG},
+            folder_id="folder-user-b",
+        )
+
+        call_order = []
+        active_calls = {"count": 0, "max_concurrent": 0}
+
+        def fake_post(url, **kwargs):
+            active_calls["count"] += 1
+            active_calls["max_concurrent"] = max(active_calls["max_concurrent"], active_calls["count"])
+            try:
+                fname = kwargs["files"]["image"][0]
+                call_order.append(fname)
+                if fname.endswith(".png"):
+                    content, ctype = SAMPLE_PNG_CLEAN, "image/png"
+                elif fname.endswith(".webp"):
+                    content, ctype = SAMPLE_WEBP_CLEAN, "image/webp"
+                else:
+                    content, ctype = SAMPLE_JPG_CLEAN, "image/jpeg"
+                return _FakeResponse(
+                    status_code=200,
+                    content=content,
+                    headers={
+                        "Content-Type": ctype,
+                        "X-GWR-Watermark-Detected": "true",
+                        "X-GWR-Watermark-Removed": "true",
+                        "X-GWR-Processing-Ms": "18",
+                    },
+                )
+            finally:
+                active_calls["count"] -= 1
+
+        fake_session = _FakeSession(post_fn=fake_post)
+        custom_proc = GemCoverProcessor(
+            app_mod.db,
+            app_mod.gem_store,
+            app_mod.DATA_DIR,
+            client_factory=lambda u, k, **kw: GemWatermarkClient(u, k, session=fake_session, **kw),
+        )
+
+        def _up_for_uid(target_uid):
+            return up_a if int(target_uid) == self.uid else up_b
+
+        with mock.patch.object(app_mod, "get_user_uploaders", side_effect=_up_for_uid),              mock.patch.object(app_mod, "gem_processor", custom_proc):
+            resp = self.client.post("/api/gem/process-drive-folder", headers=self._auth_headers(), json={})
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["user_id"], self.uid)
+            self.assertEqual(data["folder_id"], "folder-user-a")
+            self.assertEqual(data["total_images"], 3)
+            self.assertEqual(data["replaced"], 3)
+            self.assertEqual(data["failed"], 0)
+            # Strictly sequential (one by one) in deterministic order
+            self.assertEqual(call_order, ["a_cover.jpg", "b_banner.png", "c_thumb.webp"])
+            self.assertEqual(active_calls["max_concurrent"], 1)
+            self.assertEqual(up_a.bytes_map["img-1"], SAMPLE_JPG_CLEAN)
+            self.assertEqual(up_a.bytes_map["img-2"], SAMPLE_PNG_CLEAN)
+            self.assertEqual(up_a.bytes_map["img-3"], SAMPLE_WEBP_CLEAN)
+            # Other login ID's folder was NOT touched
+            self.assertEqual(up_b.bytes_map["b-img-1"], SAMPLE_JPG_ORIG)
+            self.assertEqual(len(up_b.update_calls), 0)
+
+            # Status endpoint reports all 3 images handled for this login ID
+            st_resp = self.client.get("/api/gem/drive-images", headers=self._auth_headers())
+            self.assertEqual(st_resp.status_code, 200)
+            st_data = st_resp.get_json()
+            self.assertEqual(st_data["total_images"], 3)
+            self.assertTrue(all(im["already_handled"] and im["watermark_removed"] for im in st_data["images"]))
+
+            # Second run skips all 3 as already_processed (0 new API calls)
+            resp2 = self.client.post("/api/gem/process-drive-folder", headers=self._auth_headers(), json={})
+            self.assertEqual(resp2.status_code, 200)
+            d2 = resp2.get_json()
+            self.assertEqual(d2["already_processed"], 3)
+            self.assertEqual(d2["replaced"], 0)
+            self.assertEqual(len(call_order), 3)
+
+    def test_12_pre_upload_check_verifies_auto_cleans_and_blocks_on_failure(self):
+        """Before video upload, ViralOS checks Gemini watermark status, auto-cleans if needed, or blocks on failure."""
+        import uuid as _uuid
+
+        app_mod.gem_store.save_user_config(
+            self.uid,
+            enabled=True,
+            api_url="https://gemini-watermark-remover-api.onrender.com",
+            api_key="gwr_live_preupload_key_8888",
+        )
+        app_mod.db.set_setting(self.uid, "drive_folder_id", "folder-preupload")
+        app_mod.db.set_setting(self.uid, "attach_drive_cover", "true")
+        app_mod.db.set_setting(self.uid, "auto_delete_drive_after_upload", "false")
+
+        # --- Case A: Cover NOT yet cleaned -> pre-upload gate cleans it BEFORE Instagram upload ---
+        tok_a = _uuid.uuid4().hex[:8]
+        mp4_a, cov_a, job_a = f"mp4-pre-{tok_a}", f"cov-pre-{tok_a}", f"jobpre{tok_a}"
+        up_a = _FakeDriveUploaders(
+            files_map={
+                mp4_a: {"id": mp4_a, "name": "clip_a.mp4", "mimeType": "video/mp4"},
+                cov_a: {"id": cov_a, "name": "clip_a.jpg", "mimeType": "image/jpeg", "modifiedTime": "2026-12-20T02:00:00Z"},
+            },
+            bytes_map={
+                mp4_a: b"\x00\x00\x00\x18ftypmp42FAKE_VIDEO_A",
+                cov_a: SAMPLE_JPG_ORIG,
+            },
+            folder_id="folder-preupload",
+        )
+        events_order = []
+        orig_ig_upload = up_a.upload_instagram_reels
+
+        def tracked_ig_upload(video_url, caption, cover_url=""):
+            events_order.append(("ig_upload", up_a.bytes_map[cov_a] == SAMPLE_JPG_CLEAN))
+            return orig_ig_upload(video_url, caption, cover_url=cover_url)
+
+        up_a.upload_instagram_reels = tracked_ig_upload
+
+        def ok_post(url, **kw):
+            events_order.append(("wm_remove", True))
+            return _FakeResponse(
+                status_code=200,
+                content=SAMPLE_JPG_CLEAN,
+                headers={
+                    "Content-Type": "image/jpeg",
+                    "X-GWR-Watermark-Detected": "true",
+                    "X-GWR-Watermark-Removed": "true",
+                    "X-GWR-Processing-Ms": "22",
+                },
+            )
+
+        proc_ok = GemCoverProcessor(
+            app_mod.db,
+            app_mod.gem_store,
+            app_mod.DATA_DIR,
+            client_factory=lambda u, k, **kw: GemWatermarkClient(u, k, session=_FakeSession(post_fn=ok_post), **kw),
+        )
+        app_mod.db.create_job({
+            "job_id": job_a,
+            "user_id": self.uid,
+            "source_key": f"drive:{mp4_a}",
+            "title": "Clip A Precheck",
+            "platforms": ["instagram"],
+            "source_type": "drive",
+            "source_ref": mp4_a,
+            "cover_ref": cov_a,
+            "status": "queued",
+            "max_retries": 0,
+        })
+        with mock.patch.object(app_mod, "get_user_uploaders", return_value=up_a),              mock.patch.object(app_mod, "gem_processor", proc_ok),              mock.patch.object(app_mod, "get_user_mailsetu") as mock_umail:
+            mock_umail.return_value.notify_upload_success.return_value = True
+            app_mod.execute_job(job_a)
+
+        # Watermark removal MUST happen BEFORE ig_upload, and cover bytes MUST already be clean
+        self.assertEqual(events_order, [("wm_remove", True), ("ig_upload", True)])
+        self.assertEqual(app_mod.db.get_job(job_a)["status"], "done")
+
+        # --- Case B: Already cleaned -> pre-upload check verifies with 0 extra API calls ---
+        tok_b = _uuid.uuid4().hex[:8]
+        job_b = f"jobpre{tok_b}"
+        events_order.clear()
+        app_mod.db.create_job({
+            "job_id": job_b,
+            "user_id": self.uid,
+            "source_key": f"drive:{mp4_a}:second:{tok_b}",
+            "title": "Clip A Already Clean",
+            "platforms": ["instagram"],
+            "source_type": "drive",
+            "source_ref": mp4_a,
+            "cover_ref": cov_a,
+            "status": "queued",
+            "max_retries": 0,
+        })
+        with mock.patch.object(app_mod, "get_user_uploaders", return_value=up_a),              mock.patch.object(app_mod, "gem_processor", proc_ok),              mock.patch.object(app_mod, "get_user_mailsetu") as mock_umail:
+            mock_umail.return_value.notify_upload_success.return_value = True
+            app_mod.execute_job(job_b)
+
+        # Only ig_upload happened; no duplicate wm_remove call!
+        self.assertEqual(events_order, [("ig_upload", True)])
+        self.assertEqual(app_mod.db.get_job(job_b)["status"], "done")
+
+        # --- Case C: Watermark API fails -> video upload MUST be blocked ---
+        tok_c = _uuid.uuid4().hex[:8]
+        mp4_c, cov_c, job_c = f"mp4-fail-{tok_c}", f"cov-fail-{tok_c}", f"jobfail{tok_c}"
+        up_c = _FakeDriveUploaders(
+            files_map={
+                mp4_c: {"id": mp4_c, "name": "clip_c.mp4", "mimeType": "video/mp4"},
+                cov_c: {"id": cov_c, "name": "clip_c.jpg", "mimeType": "image/jpeg", "modifiedTime": "2026-12-20T03:00:00Z"},
+            },
+            bytes_map={
+                mp4_c: b"\x00\x00\x00\x18ftypmp42FAKE_VIDEO_C",
+                cov_c: SAMPLE_JPG_ORIG,
+            },
+            folder_id="folder-preupload",
+        )
+        proc_fail = GemCoverProcessor(
+            app_mod.db,
+            app_mod.gem_store,
+            app_mod.DATA_DIR,
+            client_factory=lambda u, k, **kw: GemWatermarkClient(
+                u,
+                k,
+                session=_FakeSession(post_fn=lambda url, **kw: _FakeResponse(status_code=503, json_data={"error": "API unavailable"})),
+                **kw,
+            ),
+        )
+        app_mod.db.create_job({
+            "job_id": job_c,
+            "user_id": self.uid,
+            "source_key": f"drive:{mp4_c}",
+            "title": "Clip C Blocked",
+            "platforms": ["instagram"],
+            "source_type": "drive",
+            "source_ref": mp4_c,
+            "cover_ref": cov_c,
+            "status": "queued",
+            "max_retries": 0,
+        })
+        with mock.patch.object(app_mod, "get_user_uploaders", return_value=up_c),              mock.patch.object(app_mod, "gem_processor", proc_fail),              mock.patch.object(app_mod, "get_user_mailsetu") as mock_umail:
+            mock_umail.return_value.notify_upload_failure.return_value = True
+            app_mod.execute_job(job_c)
+
+        self.assertEqual(len(up_c.ig_calls), 0)
+        failed_job = app_mod.db.get_job(job_c)
+        self.assertIn(failed_job["status"], ("scheduled", "failed"))
+        self.assertIn("Pre-upload Gemini watermark check failed", failed_job["error"])
+
 if __name__ == "__main__":
     unittest.main()
